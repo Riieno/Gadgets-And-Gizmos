@@ -74,7 +74,7 @@ public record ContraptionNetworkLinkerSyncPayload(
                 return;
             }
             ItemStack stack = player.getItemInHand(payload.hand());
-            if (!(stack.getItem() instanceof ContraptionNetworkLinkerItem)) {
+            if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)) {
                 return;
             }
             CompoundTag incomingRoot = payload.linkerRoot() == null ? new CompoundTag() : payload.linkerRoot();

@@ -72,6 +72,7 @@ public final class CTClientEvents {
     public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut evt) {
         AdvancedControllerGraphSnapshotPayload.clearClientState();
         ContraptionNetworkLinkerSnapshotPayload.clearClientState();
+        com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSnapshots.clear();
         AdvancedHudImageClient.clearServerImages();
         AccDisplayGuiProjection.clear();
         AccHologramWidgetClient.clear();

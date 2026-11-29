@@ -312,6 +312,30 @@
             "weight": 0.75,
             "propulsion": 0.8,
             "particle": "default"
+        },
+        "createpropulsion:turpentine": {
+            "burn_time": 180,
+            "weight": 0.5,
+            "propulsion": 1.0,
+            "particle": "default"
+        },
+        "createpropulsion:flowing_turpentine": {
+            "burn_time": 180,
+            "weight": 0.5,
+            "propulsion": 1.0,
+            "particle": "default"
+        },
+        "createpropulsion:coral": {
+            "burn_time": 180,
+            "weight": 1.0,
+            "propulsion": 1.0,
+            "particle": "default"
+        },
+        "createpropulsion:flowing_coral": {
+            "burn_time": 180,
+            "weight": 1.0,
+            "propulsion": 1.0,
+            "particle": "default"
         }
     },
     "solid": {

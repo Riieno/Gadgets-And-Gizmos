@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerItem;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 import java.util.function.Consumer;
@@ -33,6 +32,9 @@ public class ClientContraptionNetworkLinkerItem extends ContraptionNetworkLinker
     @SuppressWarnings("removal")
     @Override
     public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new ContraptionNetworkLinkerItemRenderer()));
+        consumer.accept(new IClientItemExtensions(){
+            private final ContraptionNetworkLinkerItemRenderer renderer = new ContraptionNetworkLinkerItemRenderer();
+            @Override public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer(){ return renderer; }
+        });
     }
 }

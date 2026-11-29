@@ -40,10 +40,12 @@ public final class PlayerMannequinVariants {
             "zelaux_", UUID.fromString("4260a245-0d34-4475-9f8b-038a1eee3d9c"),
             "riieno", UUID.fromString("94899ef5-d6ad-4dd2-90b1-2f2b4333b6cd"),
             "waniiii_", UUID.fromString("d7c18b2f-2ab7-4363-a024-49c8600a5181"),
-            "bigjim", UUID.fromString("413828f5-3633-447c-a291-0a564198ead9"));
+            "bigjim", UUID.fromString("413828f5-3633-447c-a291-0a564198ead9"),
+            "goshva", UUID.fromString("ad8af595-cb48-4507-aa02-f102634741fc"));
 
     public static final PlayerMannequinVariant RIIENO = registerBuiltIn("riieno", Component.translatable("createthrusters.text.riieno"));
     public static final PlayerMannequinVariant BIGJIM = registerBuiltIn("bigjim", Component.translatable("createthrusters.text.bigjim"));
+    public static final PlayerMannequinVariant GOSHVA = registerBuiltIn("goshva", Component.translatable("createthrusters.text.goshva"));
     public static final PlayerMannequinVariant CHRISTEROPH =
             registerBuiltIn("christeroph", Component.translatable("createthrusters.text.christeroph"), true);
     public static final PlayerMannequinVariant RAYRAY = registerBuiltIn("rayray", Component.translatable("createthrusters.text.rayray"));

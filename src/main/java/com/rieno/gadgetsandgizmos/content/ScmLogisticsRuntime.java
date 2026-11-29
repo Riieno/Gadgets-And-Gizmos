@@ -14,16 +14,11 @@ import com.simibubi.create.content.processing.burner.BlazeBurnerBlockEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.RangedWrapper;
-
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -106,8 +101,11 @@ public final class ScmLogisticsRuntime{
         }
         for(int idx : changed){
             BlockEntity consumer = consumers.get(idx);
-            if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged();
+// Consumer integration: addon_ScmLogisticsRuntime_1
+if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged();
+
             else consumer.setChanged();
+// End consumer integration: addon_ScmLogisticsRuntime_1
         }
         consumerCursor = count == 0 ? 0 : (consumerCursor + 1) % count;
         Map<String, Double> after = fuelAmounts(false);
@@ -145,7 +143,9 @@ public final class ScmLogisticsRuntime{
                 if(handler.isItemValid(slot, stack)) return true;
             }
         }
+        // Consumer integration: addon_ScmLogisticsRuntime_2
         return consumers.isEmpty() && (ThrusterBlockEntity.canUseAsSolidFuel(stack) || CreateFuelConsumers.burnTicks(stack) > 0);
+        // End consumer integration: addon_ScmLogisticsRuntime_2
     }
 
     public boolean acceptsFuel(FluidStack stack){
@@ -185,9 +185,11 @@ public final class ScmLogisticsRuntime{
                 var root = ContainerStorageIdentity.position(be.getLevel(), be.getBlockPos());
                 String key = endpoint.subLevelId() + ":" + root + ":" + endpoint.face();
                 if(!seen.add(key)) continue;
+                // Consumer integration: addon_ScmLogisticsRuntime_3
                 Pool access = be instanceof ThrusterBlockEntity
                         ? thrusterAccess.computeIfAbsent(be, value -> access(value, endpoint.face(), true))
                         : access(be, endpoint.face(), false);
+                // End consumer integration: addon_ScmLogisticsRuntime_3
                 if(group == Group.FUEL && be instanceof com.rieno.gadgetsandgizmos.lib.inventory.FuelResourceStorage selectedFuel){
                     access = selectedFuel.fuelResources();
                 }
@@ -207,9 +209,11 @@ public final class ScmLogisticsRuntime{
             if(be == null || DockingConnectorAutomation.isDockingConnector(be)) continue;
             for(BlockEntity consumer : CreateFuelConsumers.expand(be)){
                 String key = SimulatedHelper.getContainingSubLevelId(consumer) + ":" + consumer.getBlockPos();
+                // Consumer integration: addon_ScmLogisticsRuntime_4
                 Pool input = consumer instanceof ThrusterBlockEntity
                         ? thrusterAccess.computeIfAbsent(consumer, value -> access(value, endpoint.face(), true))
                         : access(consumer, endpoint.face(), true);
+                // End consumer integration: addon_ScmLogisticsRuntime_4
                 if(input.isEmpty()) continue;
                 if(selected.putIfAbsent(key, consumer) == null) accesses.add(input);
             }
@@ -225,8 +229,10 @@ public final class ScmLogisticsRuntime{
         for(int idx = 0; idx < consumers.size(); idx++){
             BlockEntity consumer = consumers.get(idx);
             // Internal routing may redistribute FE without exposing an external output capability.
+            // Consumer integration: addon_ScmLogisticsRuntime_5
             buffers.add(consumer instanceof ThrusterBlockEntity thruster && thruster.isFocusedMode()
                     ? new Pool(List.of(), List.of(), List.of(thruster.getEnergyStorage())) : accesses.get(idx));
+            // End consumer integration: addon_ScmLogisticsRuntime_5
         }
         consumerBuffers = List.copyOf(buffers);
         pools.put(Group.FUEL_CONSUMER, combine(accesses));
@@ -239,12 +245,15 @@ public final class ScmLogisticsRuntime{
     // Unsided handlers take precedence; sided-only machines keep their native face restrictions
     public static Pool access(BlockEntity be, Direction face, boolean consumer){
         if(be == null || be.isRemoved() || be.getLevel() == null || !be.getLevel().isLoaded(be.getBlockPos())) return Pool.EMPTY;
-        if(consumer && be instanceof ThrusterBlockEntity thruster){
+// Consumer integration: addon_ScmLogisticsRuntime_6
+if(consumer && be instanceof ThrusterBlockEntity thruster){
             if(thruster.isFocusedMode()) return new Pool(List.of(), List.of(), List.of(thruster.getFocusInput()));
-            return new Pool(List.of(new RangedWrapper((net.neoforged.neoforge.items.IItemHandlerModifiable)thruster.getItemInventory(), ThrusterBlockEntity.SLOT_SOLID_FUEL,
+            return new Pool(List.of(new net.neoforged.neoforge.items.wrapper.RangedWrapper((net.neoforged.neoforge.items.IItemHandlerModifiable)thruster.getItemInventory(), ThrusterBlockEntity.SLOT_SOLID_FUEL,
                     ThrusterBlockEntity.SLOT_SOLID_FUEL + 1)), List.of(thruster.getFuelTank()),
                     List.of());
         }
+// End consumer integration: addon_ScmLogisticsRuntime_6
+
         if(consumer && be instanceof BlazeBurnerBlockEntity burner){
             return new Pool(List.of(CreateFuelConsumers.burnerInput(burner)), List.of(), List.of());
         }
@@ -298,9 +307,12 @@ public final class ScmLogisticsRuntime{
         if(acceptsEnergyFuel()) for(IEnergyStorage handler : fuel.energy()) amounts.merge("energy",
                 (double)(capacity ? handler.getMaxEnergyStored() : handler.getEnergyStored()), Double::sum);
         if(includeConsumers) for(BlockEntity consumer : consumers){
-            if(consumer instanceof ThrusterBlockEntity thruster && thruster.getSolidFuelTicks() > 0){
+// Consumer integration: addon_ScmLogisticsRuntime_7
+if(consumer instanceof ThrusterBlockEntity thruster && thruster.getSolidFuelTicks() > 0){
                 amounts.merge("solid", thruster.getSolidFuelTicks() * solidFuelScale(thruster), Double::sum);
-            }else if(consumer instanceof BlazeBurnerBlockEntity burner && !burner.isCreative()){
+            }
+else if(consumer instanceof BlazeBurnerBlockEntity burner && !burner.isCreative()){
+// End consumer integration: addon_ScmLogisticsRuntime_7
                 amounts.merge("solid", (double)(capacity ? BlazeBurnerBlockEntity.MAX_HEAT_CAPACITY : burner.getRemainingBurnTime()), Double::sum);
             }
         }
@@ -316,6 +328,7 @@ public final class ScmLogisticsRuntime{
 
     private static String fuelKey(ItemStack stack){
         return fuelUnits(stack) > 0.0D ? "solid" : "item:" + BuiltInRegistries.ITEM.getKey(stack.getItem());
+    // Consumer integration: addon_ScmLogisticsRuntime_8
     }
 
     // Convert configured thruster durations to the same units as the stored item reserves
@@ -326,6 +339,7 @@ public final class ScmLogisticsRuntime{
         var profile = com.rieno.gadgetsandgizmos.util.ThrusterFuelData.getSolidFuelProfile(stack);
         if(profile == null || profile.burnTicks() <= 0) return 1.0D;
         return Math.max(1.0D, fuelUnits(stack)) / profile.burnTicks();
+    // End consumer integration: addon_ScmLogisticsRuntime_8
     }
 
     // Finish filling the engines before treating a full supply group as refuelled
@@ -346,14 +360,18 @@ public final class ScmLogisticsRuntime{
         Set<String> required = new LinkedHashSet<>();
         Map<String, Double> measured = burn.rates();
         boolean infinite = !consumers.isEmpty() && consumers.stream().allMatch(consumer ->
+                // Consumer integration: addon_ScmLogisticsRuntime_9
                 consumer instanceof ThrusterBlockEntity thruster && thruster.hasInfiniteSolidFuel()
                 || consumer instanceof BlazeBurnerBlockEntity burner && burner.isCreative());
+                // End consumer integration: addon_ScmLogisticsRuntime_9
         for(BlockEntity consumer : consumers){
             Pool input = access(consumer, null, true);
             if(input.energy().stream().anyMatch(IEnergyStorage::canReceive)) required.add("energy");
             if(consumer instanceof BlazeBurnerBlockEntity burner && !burner.isCreative()) required.add("solid");
+            // Consumer integration: addon_ScmLogisticsRuntime_10
             for(var handler : consumer instanceof ThrusterBlockEntity thruster && thruster.getSolidFuelTicks() > 0
                     ? List.<IFluidHandler>of() : input.fluids()) for(int idx = 0; idx < handler.getTanks(); idx++){
+            // End consumer integration: addon_ScmLogisticsRuntime_10
                 FluidStack current = handler.getFluidInTank(idx);
                 if(!current.isEmpty()) required.add("fluid:" + BuiltInRegistries.FLUID.getKey(current.getFluid()));
                 else for(var entry : fuelFluids.entrySet()){
@@ -361,14 +379,19 @@ public final class ScmLogisticsRuntime{
                     if(measured.containsKey(key) && handler.isFluidValid(idx, entry.getValue())) required.add(key);
                 }
             }
+            // Consumer integration: addon_ScmLogisticsRuntime_11
             if(!(consumer instanceof ThrusterBlockEntity)) for(var handler : input.items()) for(int idx = 0; idx < handler.getSlots(); idx++){
+            // End consumer integration: addon_ScmLogisticsRuntime_11
                 for(var entry : fuelItems.entrySet()){
                     String key = fuelKey(entry.getValue());
                     if(measured.containsKey(key) && handler.isItemValid(idx, entry.getValue())) required.add(key);
                 }
             }
+            // Consumer integration: addon_ScmLogisticsRuntime_12
             if(!(consumer instanceof ThrusterBlockEntity thruster)) continue;
+            // End consumer integration: addon_ScmLogisticsRuntime_12
 
+            // Consumer integration: addon_ScmLogisticsRuntime_13
             FluidStack fluid = thruster.getFuelTank().getFluid();
             double rate = thruster.getEstimatedFuelConsumptionMbPerTick((float)expectedThrottle);
             if(thruster.getSolidFuelTicks() > 0) rate *= solidFuelScale(thruster);
@@ -376,6 +399,7 @@ public final class ScmLogisticsRuntime{
                     : fluid.isEmpty() ? "" : "fluid:" + BuiltInRegistries.FLUID.getKey(fluid.getFluid());
             if(!key.isEmpty()) required.add(key);
             if(!key.isEmpty() && rate > 0) fallback.merge(key, rate, Double::sum);
+            // End consumer integration: addon_ScmLogisticsRuntime_13
         }
         double fraction = 1.0D;
         for(var entry : capacities.entrySet()) if(entry.getValue() > 0.0D && (required.isEmpty() || required.contains(entry.getKey()))){

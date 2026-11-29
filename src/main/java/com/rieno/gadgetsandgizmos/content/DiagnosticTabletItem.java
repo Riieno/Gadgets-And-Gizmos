@@ -345,7 +345,7 @@ public class DiagnosticTabletItem extends BlockItem {
         if (target instanceof AdvancedContraptionControllerBlockEntity) return "controller";
         if (isRemoteComputer(target)) return "computer";
         if (target instanceof ShipDockBlockEntity) return "dock";
-        if (clickedState.getBlock() instanceof ShipControlModuleBlock) return "scm";
+        if (clickedState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount) return "scm";
         return "block";
     }
 

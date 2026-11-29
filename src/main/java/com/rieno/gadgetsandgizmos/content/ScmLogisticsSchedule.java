@@ -16,6 +16,7 @@ final class ScmLogisticsSchedule{
 
     static int exchange(AdvancedContraptionControllerBlockEntity controller, ShipDockRegistry.Dock dock,
                         BlockEntity ship, BlockEntity station, ScheduleEntry entry, int[] progress, boolean autoRefuel){
+        // Consumer integration: addon_ScmLogisticsSchedule_1
         if(controller.getLevel() == null || !DockingConnectorAutomation.isLockedPair(ship, station)
                 || !SimulatedDockingApi.hasPhysicalConnection(ship)) return 0;
         return ScmDockingAccess.nativeAccess(() -> {
@@ -81,6 +82,7 @@ final class ScmLogisticsSchedule{
             }
             return moved;
         });
+        // End consumer integration: addon_ScmLogisticsSchedule_1
     }
 
     static long demand(CargoThresholdCondition.Ops operator, long amount, long threshold){

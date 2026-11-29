@@ -1,5 +1,5 @@
 {
-  "parent": "createthrusters:advanced_contraption_controller",
+  "parent": "createthrusters:gadgets_and_gizmos",
   "display": {
     "icon": { "id": "createthrusters:bidirectional_gearbox" },
     "title": { "translate": "advancement.createthrusters.perpetual_engine.title" },

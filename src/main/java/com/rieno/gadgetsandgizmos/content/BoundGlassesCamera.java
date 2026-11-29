@@ -36,7 +36,15 @@ public final class BoundGlassesCamera{
         return node.data().getCompound("TargetData");
     }
 
+    // Preserve existing camera integrations while sharing foreign-controller bindings
     public static @Nullable EntityViewSource source(AdvancedContraptionControllerBlockEntity controller, CompoundTag data){
+        return source((com.rieno.gadgetsandgizmos.lib.control.ControlComputer)controller, data);
+    }
+    public static CompoundTag frame(AdvancedContraptionControllerBlockEntity controller, CompoundTag data){
+        return frame((com.rieno.gadgetsandgizmos.lib.control.ControlComputer)controller, data);
+    }
+
+    public static @Nullable EntityViewSource source(com.rieno.gadgetsandgizmos.lib.control.ControlComputer controller, CompoundTag data){
         UUID pair = pairId(data);
         if(controller == null || pair == null || !controller.getGogglesTrackerPairLabels().containsKey(pair)
                 || controller.getLevel() == null || controller.getLevel().getServer() == null) return null;
@@ -47,7 +55,7 @@ public final class BoundGlassesCamera{
         return new EntityViewSource(player);
     }
 
-    public static CompoundTag frame(AdvancedContraptionControllerBlockEntity controller, CompoundTag data){
+    public static CompoundTag frame(com.rieno.gadgetsandgizmos.lib.control.ControlComputer controller, CompoundTag data){
         var source = source(controller, data);
         CompoundTag frame = new CompoundTag();
         if(source != null){

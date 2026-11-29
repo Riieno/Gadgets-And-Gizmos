@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "createthrusters:item/compute_module_upgrades/cpu_tier_2"
+  }
+}

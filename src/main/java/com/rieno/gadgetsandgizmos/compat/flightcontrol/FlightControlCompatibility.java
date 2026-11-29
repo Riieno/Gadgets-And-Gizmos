@@ -21,7 +21,16 @@ public final class FlightControlCompatibility{
 
     public static void register(){
         loaded = ModList.get().isLoaded("create_flight_control");
-        if(loaded) FlightControlIntegration.register();
+        if(loaded){
+            FlightControlIntegration.register();
+            com.rieno.gadgetsandgizmos.lib.control.ControllerRuntimeHooks.register(
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"),
+                    new com.rieno.gadgetsandgizmos.lib.control.ControllerRuntimeHooks.Provider(){
+                        public boolean computing(){ return FlightControlRequests.computing(); }
+                        public boolean managed(net.minecraft.world.level.block.entity.BlockEntity component){ return FlightControlRequests.managed(component); }
+                        public net.minecraft.world.level.block.entity.BlockEntity controller(net.minecraft.world.level.block.entity.BlockEntity component){ return FlightControlIntegration.engineComputer(component); }
+                    });
+        }
     }
 
     public static void tick(AdvancedContraptionControllerBlockEntity controller){

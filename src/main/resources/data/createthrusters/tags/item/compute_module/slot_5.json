@@ -1,0 +1,69 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "createthrusters:minidisk_white",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_orange",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_magenta",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_light_blue",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_yellow",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_lime",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_pink",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_gray",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_light_gray",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_cyan",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_purple",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_blue",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_brown",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_green",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_red",
+      "required": false
+    },
+    {
+      "id": "createthrusters:minidisk_black",
+      "required": false
+    }
+  ]
+}

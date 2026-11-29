@@ -119,7 +119,7 @@ final class AdvancedGraphScreenSupport {
     static boolean isAccDisplayTarget(ControllerDiscoveryNode target) {
         if (target == null) return false;
         return target.kind() == ControllerDiscoveryKind.DISPLAY
-                || target.blockId().startsWith("createthrusters:acc_display");
+                || com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.isDisplay(target.blockId());
     }
 
     // Check if a discovery target is a display adapter

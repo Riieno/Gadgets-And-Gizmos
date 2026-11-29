@@ -23,8 +23,7 @@ import com.rieno.gadgetsandgizmos.lib.view.ViewTargetFraming;
 import com.rieno.gadgetsandgizmos.lib.view.ViewTrackingTargets;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
-import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.rieno.gadgetsandgizmos.lib.blockentity.SyncedBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -42,7 +41,7 @@ import java.util.List;
 import java.util.Set;
 
 // Own the Camera block's saved configuration and ray samples
-public final class CameraBlockEntity extends SmartBlockEntity implements ControlledViewSource, RaycastViewSource,
+public final class CameraBlockEntity extends SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.view.GraphViewSource,
         com.rieno.gadgetsandgizmos.lib.view.PredictedViewSource{
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -97,9 +96,6 @@ public final class CameraBlockEntity extends SmartBlockEntity implements Control
     public CameraBlockEntity(BlockPos pos, BlockState state){
         super(CTBlockEntities.CAMERA.get(), pos, state);
     }
-    // Retain Create's standard block entity lifecycle
-    @Override
-    public void addBehaviours(List<BlockEntityBehaviour> behaviours){}
     // Sample the active lens on the owning server thread
     @Override
     public void tick(){
@@ -123,6 +119,8 @@ public final class CameraBlockEntity extends SmartBlockEntity implements Control
     // Release the projected light when the camera is removed or its chunk unloads
     @Override
     public void invalidate(){ if(floodlight != null) floodlight.close(); super.invalidate(); }
+    @Override
+    public void onChunkUnloaded(){ invalidate(); super.onChunkUnloaded(); }
     // Apply graph configuration while a remote viewer retains mouse ownership
     public void configure(double length, double count, ViewRaycast.Filter filter, ViewRig.Mode mode,
                           ViewRig.Orientation orientation, double pan, double tilt){
@@ -299,6 +297,8 @@ public final class CameraBlockEntity extends SmartBlockEntity implements Control
         return tag;
     }
     // Read the nearest sample and the complete ray list
+    @Override public ViewReference viewReference(){ return ViewReference.of(this); }
+
     public GraphValue graphValue(String port){
         sampleRays();
         return switch(port){

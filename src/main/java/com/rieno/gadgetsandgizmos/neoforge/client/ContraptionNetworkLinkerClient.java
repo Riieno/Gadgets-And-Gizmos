@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import net.createmod.catnip.gui.ScreenOpener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -42,12 +41,12 @@ public final class ContraptionNetworkLinkerClient {
         if (minecraft.player == null) {
             return;
         }
-        ScreenOpener.open(new ContraptionNetworkLinkerScreen(hand, stack));
+        minecraft.setScreen(new ContraptionNetworkLinkerScreen(hand, stack));
     }
 
     public static void openAreaConfiguration(ContraptionNetworkLinkerAreaConfigPayload area){
         Minecraft minecraft = Minecraft.getInstance();
         if(minecraft.player == null || minecraft.screen != null) return;
-        ScreenOpener.open(new ContraptionNetworkLinkerAreaScreen(area));
+        minecraft.setScreen(new ContraptionNetworkLinkerAreaScreen(area));
     }
 }

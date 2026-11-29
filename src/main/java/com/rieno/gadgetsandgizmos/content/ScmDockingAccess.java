@@ -42,6 +42,7 @@ public final class ScmDockingAccess{
 
     // Station connectors expose only a loaded Ship Dock's explicitly linked storage network
     private static Pool dockNetwork(BlockEntity requester, BlockEntity connector){
+        // Consumer integration: addon_ScmDockingAccess_1
         if(ACTIVE.get() || requester == null || connector == null || connector.getLevel() == null
                 || connector.getLevel().isClientSide || !DockingConnectorAutomation.isLockedPair(requester, connector)
                 || !SimulatedDockingApi.hasPhysicalConnection(connector)) return Pool.EMPTY;
@@ -52,6 +53,7 @@ public final class ScmDockingAccess{
         var target = SimulatedHelper.findLoadedBlockEntityExact(level, dock.subLevelId(), dock.pos());
         return target instanceof ShipDockBlockEntity
                 ? com.rieno.gadgetsandgizmos.lib.inventory.ContainerNetworkAccess.pool(target) : Pool.EMPTY;
+        // End consumer integration: addon_ScmDockingAccess_1
     }
 
     private static Pool resources(BlockEntity requester, BlockEntity connector, Group kind){

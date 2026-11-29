@@ -1,0 +1,620 @@
+{
+  "version": 2,
+  "title": "Lua: peripherals",
+  "screen": "createthrusters:acc/lua",
+  "block": "createthrusters:advanced_contraption_controller",
+  "trigger": "manual",
+  "priority": 10,
+  "revision": 1,
+  "sandbox": {
+    "tab": "lua",
+    "graph": "empty",
+    "lua_script": "first_script",
+    "lua_source": "outputs.result = inputs.value * 2\n",
+    "demo": {
+      "linker_targets": [
+        {
+          "value": "thruster"
+        },
+        {
+          "value": "joystick"
+        }
+      ]
+    }
+  },
+  "overlay": {
+    "dim_color": "#05080A",
+    "dim_opacity": 0.68,
+    "highlight_color": "#C6873F",
+    "highlight_thickness": 2,
+    "highlight_padding": 3,
+    "highlight_pulse": true
+  },
+  "steps": [
+    {
+      "id": "results",
+      "title": "Lua Nodes and Peripherals",
+      "body": "This guide will show you how to setup, interact with, and pass data to and from Lua Nodes.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/results",
+          "style": "both"
+        },
+        {
+          "target": "lua/terminal",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4921875,
+        "y": 0.5107937489669586,
+        "width": 0.3125,
+        "height": 0.13399625705800491
+      },
+      "setup": [
+        {
+          "type": "tab",
+          "target": "main_graph",
+          "value": ""
+        }
+      ],
+      "require": []
+    },
+    {
+      "id": "step_b0d7c6f7",
+      "title": "Lua Node",
+      "body": "Use the Node Library to add a `New Lua Function` to the graph",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "node_browser",
+          "style": "both"
+        },
+        {
+          "target": "browser/category/lua_nodes",
+          "style": "both"
+        },
+        {
+          "target": "browser/createthrusters:lua",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.311328125,
+        "y": 0.5308712737199618,
+        "width": 0.25859375,
+        "height": 0.1245162700676609
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[{Data:{Defaults:{name:{Payload:{Value:\"first_script\"},Type:\"string\"},value:{Payload:{Value:0.0d},Type:\"number\"}},DynamicInputs:{value:\"any\"},DynamicOutputs:{result:\"any\"},LuaPortOwnershipTracked:1b,LuaSource:\"outputs.result = inputs.value * 2\n\"},Id:\"cd0f635b-f22f-4dc6-9ac9-78e16125e61f\",Name:\"first_script\"}],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:371.0f,ViewportY:74.49599f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "events",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud",
+            "core",
+            "list_map"
+          ],
+          "browser_scroll": 306,
+          "library_collapsed": false,
+          "inspectors": []
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "browser/createthrusters:lua",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "step_160299d1",
+      "title": "Name the Lua Function",
+      "body": "Name the New Lua Function \"peripherals\".",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "modal/lua_name",
+          "style": "both"
+        },
+        {
+          "target": "modal/lua_name/field",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.492578125,
+        "y": 0.6997392736986345,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "text_contains",
+          "target": "modal/lua_name/field",
+          "value": "peripherals"
+        }
+      ]
+    },
+    {
+      "id": "step_ec79f2b1",
+      "title": "Create the node",
+      "body": "Click \"Create\" to finish creating the node",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "modal/lua_name",
+          "style": "both"
+        },
+        {
+          "target": "modal/lua_name/accept",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "modal/lua_name/accept",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "step_00b2bafe",
+      "title": "Inspection",
+      "body": "Right click the node to open the node context menu and click \"node inspector\" to enable the node inspector bubble.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        },
+        {
+          "target": "node/createthrusters:lua",
+          "style": "both"
+        },
+        {
+          "target": "inspector/createthrusters:lua",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5142578125,
+        "y": 0.2837043395733473,
+        "width": 0.328515625,
+        "height": 0.15281013900070914
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[{Data:{Defaults:{name:{Payload:{Value:\"first_script\"},Type:\"string\"},value:{Payload:{Value:0.0d},Type:\"number\"}},DynamicInputs:{value:\"any\"},DynamicOutputs:{result:\"any\"},LuaPortOwnershipTracked:1b,LuaSource:\"outputs.result = inputs.value * 2\n\"},Id:\"cd0f635b-f22f-4dc6-9ac9-78e16125e61f\",Name:\"first_script\"},{Data:{Defaults:{name:{Payload:{Value:\"peripherals\"},Type:\"string\"},value:{Payload:{Value:0.0d},Type:\"number\"}},DynamicInputs:{value:\"any\"},DynamicOutputs:{result:\"any\"},LuaPortOwnershipTracked:1b,LuaSource:\"outputs.result = inputs.value\n\"},Id:\"70b2f613-01f5-4082-a697-d401d342b937\",Name:\"peripherals\"}],Nodes:[{Data:{Defaults:{name:{Payload:{Value:\"peripherals\"},Type:\"string\"},value:{Payload:{Value:0.0d},Type:\"number\"}},DynamicInputs:{value:\"any\"},DynamicOutputs:{result:\"any\"},LuaAppliedVersion:-1688245854,LuaFunctionId:\"70b2f613-01f5-4082-a697-d401d342b937\",LuaPortOwnershipTracked:1b,LuaSource:\"outputs.result = inputs.value\n\"},Id:\"52ac4cfb-d4f1-47c9-a364-54ec25e4bccc\",Label:\"\",Type:\"createthrusters:lua\",X:157.0d,Y:242.50401306152344d}],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:371.0f,ViewportY:74.49599f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [
+            "52ac4cfb-d4f1-47c9-a364-54ec25e4bccc"
+          ],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "events",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud",
+            "core",
+            "list_map"
+          ],
+          "browser_scroll": 170,
+          "library_collapsed": false,
+          "inspectors": []
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "inspecting",
+          "target": "node/createthrusters:lua",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "step_11a75e46",
+      "title": "Node inspector",
+      "body": "The node inspector shows real time information about the node.\n\nMost nodes have 2 inspector modes \"Simple\" and \"Advanced\", some special nodes have an additional mode \"GUI\".\n\nCycle through the modes.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        },
+        {
+          "target": "inspector/createthrusters:lua",
+          "style": "both"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.72,
+            "y": 0.003472222222222222,
+            "width": 0.20666666666666667,
+            "height": 0.09027777777777778
+          },
+          "style": "both",
+          "anchor": "inspector/createthrusters:lua"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.530859375,
+        "y": 0.32168027170986335,
+        "width": 0.32890625,
+        "height": 0.17620725874819387
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_32c6c2a2",
+      "title": "Node options",
+      "body": "The Lua node comes with some default ports already applied \"Value\" and \"Result\".\n\nYou can add additional data ports using the \"Add Input/Output\" buttons.\n\nClick \"Open Editor\" when you're ready to progress.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "node/createthrusters:lua",
+          "style": "both"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.0,
+            "y": 0.2890995260663507,
+            "width": 1.0,
+            "height": 0.24644549763033174
+          },
+          "style": "both",
+          "anchor": "node/createthrusters:lua"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5396484375,
+        "y": 0.2574264341279532,
+        "width": 0.329296875,
+        "height": 0.19368498504422751
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "tab",
+          "target": "lua",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "step_56b93000",
+      "title": "Ports assignment",
+      "body": "Input/Output data and execution ports can be added in code.\n\nDelete line one removing the placeholder \"outputs.result = inputs.value\"\n\nAdd one of each by typing:\nnode.addInputPort(\"throttle\")\nnode.addOutputPort(\"throttle\")\nnode.addExecIn(\"update\")\nnode.addExecOut(\"complete\")",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.493359375,
+        "y": 0.8012108577308813,
+        "width": 0.32890625,
+        "height": 0.2670701081827537
+      },
+      "setup": [
+        {
+          "type": "tab",
+          "target": "lua",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "node.addInputPort(\"throttle\")"
+        },
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "node.addOutputPort(\"throttle\")"
+        },
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "node.addExecIn(\"update\")"
+        },
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "node.addExecOut(\"complete\")"
+        }
+      ]
+    },
+    {
+      "id": "step_a7a998ab",
+      "title": "Execution",
+      "body": "Using the Execution ports is simple.\n\nType `execEvent.on(\"update\").run = function()` onto line 6",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.491015625,
+        "y": 0.8056474703150576,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "execEvent.on(\"update\").run = function()"
+        }
+      ]
+    },
+    {
+      "id": "step_c6e46618",
+      "title": "Execution",
+      "body": "On line 8 type `end`",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.535546875,
+        "y": 0.324281669714694,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "end"
+        }
+      ]
+    },
+    {
+      "id": "step_17d0f900",
+      "title": "Peripheral Control",
+      "body": "Starting on line 7 type the following:\n\nlocal throttle = inputs.throttle",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.49609375,
+        "y": 0.8474153972477112,
+        "width": 0.328125,
+        "height": 0.1590643711377584
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "local throttle = inputs.throttle"
+        }
+      ]
+    },
+    {
+      "id": "step_555d6c47",
+      "title": "Peripheral control",
+      "body": "Click \"Wrap Peripheral\" to open the peripheral target selector then select \"Thruster 1\"",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.33125,
+            "y": 0.11678832116788321,
+            "width": 0.0875,
+            "height": 0.040875912408759124
+          },
+          "style": "both"
+        },
+        {
+          "target": "modal/target_picker",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.1484375,
+        "y": 0.24828821719727223,
+        "width": 0.2453125,
+        "height": 0.17173705565893377
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "local Thruster_1 = peripheral.wrap(\"Thruster 1\")"
+        }
+      ]
+    },
+    {
+      "id": "step_42285c87",
+      "title": "Peripheral Control",
+      "body": "On a new line add type the following:\n\nThruster_1.setThrottle(throttle)",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.365234375,
+        "y": 0.4601280704654151,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "Thruster_1.setThrottle(throttle)"
+        }
+      ]
+    },
+    {
+      "id": "step_f1b413ec",
+      "title": "Execution Output",
+      "body": "On a new line type the following:\n\nexecEvent.pulse(\"complete\")\n\nThis will pulse the Output execution port after setting the throttle amount.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.369921875,
+        "y": 0.4878743608473339,
+        "width": 0.328515625,
+        "height": 0.17897980837416622
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "peripherals",
+          "value": "execEvent.pulse(\"complete\")"
+        }
+      ]
+    },
+    {
+      "id": "step_cbc4eb5a",
+      "title": "Final checks",
+      "body": "Your script should look something like this now:\n\nnode.addInputPort(\"throttle\")\nnode.addOutputPort(\"throttle\")\nnode.addExecIn(\"update\")\nnode.addExecOut(\"complete\")\n\nexecEvent.on(\"update\").run = function()\n  local throttle = inputs.throttle\n  local Thruster_1 = peripheral.wrap(\"Thruster 1\")\n  Thruster_1.setThrottle(throttle)\n  execEvent.pulse(\"complete\")\nend",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.3359375,
+        "y": 0.5615911235757359,
+        "width": 0.26328125,
+        "height": 0.3484583024531733
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_49973ad3",
+      "title": "Complete",
+      "body": "This concludes the explanation of adding and using ports.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    }
+  ],
+  "next": []
+}

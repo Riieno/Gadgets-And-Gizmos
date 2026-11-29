@@ -6,8 +6,6 @@ import com.rieno.gadgetsandgizmos.lib.color.ColorEffectPreset;
 import com.rieno.gadgetsandgizmos.lib.color.ColorEffectState;
 import com.rieno.gadgetsandgizmos.lib.color.ColorEffectTarget;
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
-import dev.propulsionteam.propulsionsimulated.content.thruster.thruster.ThrusterBlockEntity;
-import dev.propulsionteam.propulsionsimulated.content.thruster.thruster.creative_thruster.CreativeThrusterBlockEntity;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.nbt.CompoundTag;
@@ -30,9 +28,7 @@ public abstract class PropulsionThrusterDyeMixin implements ColorEffectTarget{
 
     @Override public ColorEffectTarget colorEffectTarget(){
         var owner = (AbstractThrusterBlockEntity) (Object) this;
-        // Multiblock variants keep their controller separately from the base thruster
-        var controller = owner instanceof ThrusterBlockEntity thruster ? thruster.getControllerBE()
-                : owner instanceof CreativeThrusterBlockEntity creative ? creative.getControllerBE() : owner;
+        var controller = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.controller(owner);
         return controller instanceof ColorEffectTarget target ? target : this;
     }
 

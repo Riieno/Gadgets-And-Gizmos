@@ -138,6 +138,7 @@ final class DigisableApp{
     }
 
     private static CompoundTag accessibleArchive(TabletActionContext ctx, UUID id) throws Exception{
+        SubLevelArchiveApi.recover(ctx.player().serverLevel());
         CompoundTag archive = SubLevelArchiveStore.forServer(ctx.player().server).entry(id);
         if(archive.isEmpty() || !"stored".equals(archive.getString("State"))) throw new UserMessageException(Component.translatable("createthrusters.text.stored_sublevel_is_unavailable"));
         if(!ctx.player().hasPermissions(2) && !ctx.player().getUUID().equals(archive.getUUID("Owner"))) throw new UserMessageException(Component.translatable("createthrusters.text.this_archive_belongs_to_another_player"));
@@ -194,6 +195,8 @@ final class DigisableApp{
         }
         data.put("Sublevels", live);
         ListTag archives = new ListTag();
+        // Settle unfinished transactions so every listed archive can be extracted
+        SubLevelArchiveApi.recover(ctx.player().serverLevel());
         SubLevelArchiveStore.forServer(ctx.player().server).catalogue(ctx.player().getUUID(), ctx.player().hasPermissions(2))
                 .stream().limit(128).forEach(archives::add);
         data.put("Archives", archives);

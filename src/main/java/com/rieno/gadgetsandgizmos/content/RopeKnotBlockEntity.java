@@ -208,7 +208,7 @@ public class RopeKnotBlockEntity extends SmartBlockEntity implements RopeStrandH
         ServerLevelRopeManager manager = ServerLevelRopeManager.getOrCreate(serverLevel);
         ServerRopeStrand strand = manager == null ? null : manager.getStrand(anchor.strandId());
         if (strand == null && anchor.ownerPos() != null) {
-            if (!SubLevelBlockEntityCollector.isTargetLoaded(serverLevel, anchor.ownerSubLevelId(), anchor.ownerPos())) {
+            if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(serverLevel, anchor.ownerSubLevelId(), anchor.ownerPos())) {
                 return true;
             }
             BlockEntity owner = BlockEntityLookupApi.findLoadedExact(serverLevel, anchor.ownerSubLevelId(), anchor.ownerPos());

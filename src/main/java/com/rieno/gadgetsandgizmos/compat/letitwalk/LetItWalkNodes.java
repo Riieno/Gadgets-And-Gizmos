@@ -63,12 +63,12 @@ public final class LetItWalkNodes{
             if(defaults.containsKey(key)) inputs.put(key, defaults.get(key).type());
         }
         String type = PREFIX + action;
-        GraphApi.nodes().register(new GraphNodeDefinition(type, "let_it_walk", inputs,
+        GraphApi.nodes("createthrusters").register(new GraphNodeDefinition(type, "let_it_walk", inputs,
                 Map.of("exec", "exec", "available", "boolean", "assembled", "boolean", "powered", "boolean",
                         "parked", "boolean", "flying", "boolean", "rpm", "number", "gear", "number", "legs", "number"), true));
         GraphNodePresentationRegistry.register(type,
                 new GraphNodePresentationRegistry.Presentation(defaults, List.of(), Map.of()));
-        GraphApi.runtimes().register(type, (ctx, vals) -> {
+        GraphApi.runtimes("createthrusters").register(type, (ctx, vals) -> {
             var host = ctx.service(GraphHostServices.BLOCK_ENTITY).orElse(null);
             WalkerCoreBlockEntity core = LetItWalkCompatibility.findCore(host);
             boolean available = core != null && host != null && host.getLevel() != null && !host.getLevel().isClientSide;

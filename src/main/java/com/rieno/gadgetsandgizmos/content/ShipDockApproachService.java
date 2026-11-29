@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.navigation.WaypointSplineData;
-import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.navigation.DockingApproachPath;
 import com.rieno.gadgetsandgizmos.lib.navigation.DockingApproachAxis;
 import com.rieno.gadgetsandgizmos.lib.navigation.DockingApproachLanes;
@@ -17,17 +16,14 @@ import com.rieno.gadgetsandgizmos.lib.navigation.SplinePathNetwork;
 import com.rieno.gadgetsandgizmos.neoforge.network.ShipDockApproachPayload;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 // Bind approach drafts to the loaded dock and validate every confirmed edit on the server
@@ -55,11 +51,12 @@ public final class ShipDockApproachService{
     public static void clear(){ SESSIONS.clear(); }
 
     public static void handle(ServerPlayer player, ShipDockApproachPayload payload){
+        // Consumer integration: addon_ShipDockApproachService_1
         if(payload.action() != ShipDockApproachPayload.CONFIGURE && payload.action() != ShipDockApproachPayload.CONFIRM
                 && payload.action() != ShipDockApproachPayload.RESET) return;
-        if(!(SimulatedHelper.findLoadedBlockEntityExact(player.level(), payload.subLevelId(), payload.pos()) instanceof ShipDockBlockEntity dock)) return;
+        if(!(com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(player.level(), payload.subLevelId(), payload.pos()) instanceof ShipDockBlockEntity dock)) return;
         if(player.isSpectator() || !player.mayBuild() || player.position().distanceToSqr(
-                SimulatedHelper.toGlobalWorldPosition(dock, dock.getBlockPos().getCenter())) > 100.0D) return;
+                com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.toGlobalWorldPosition(dock, dock.getBlockPos().getCenter())) > 100.0D) return;
         if(payload.action() == ShipDockApproachPayload.RESET){
             dock.configureApproaches(Map.of());
             ShipControlModuleRuntime.resetApproachRoutes(dock.getDockId());
@@ -88,14 +85,14 @@ public final class ShipDockApproachService{
             reject(player, payload, true);
             return;
         }
-        ListTag targets = draft.getList("Connectors", Tag.TAG_COMPOUND);
+        ListTag targets = draft.getList("Connectors", net.minecraft.nbt.Tag.TAG_COMPOUND);
         if(targets.size() != session.record().connectorTargets().size() || targets.size() != record.connectorTargets().size()){
             reject(player, payload, true); return;
         }
         SplinePathNetwork network;
         try{
-            network = draft.contains("Network", Tag.TAG_COMPOUND) ? SplinePathNetwork.fromTag(draft.getCompound("Network"))
-                    : SplinePathNetwork.linear(WaypointSplineData.readPoints(draft.getList("Corridor", Tag.TAG_COMPOUND), DockingApproachPath.MAX_POINTS));
+            network = draft.contains("Network", net.minecraft.nbt.Tag.TAG_COMPOUND) ? SplinePathNetwork.fromTag(draft.getCompound("Network"))
+                    : SplinePathNetwork.linear(WaypointSplineData.readPoints(draft.getList("Corridor", net.minecraft.nbt.Tag.TAG_COMPOUND), DockingApproachPath.MAX_POINTS));
         }catch(IllegalArgumentException ex){ reject(player, payload, false); return; }
         if(!network.routable() || !DockingApproachLanes.structured(network) || network.nodes().stream().anyMatch(node -> !finite(node.position())
                 || node.position().distanceToSqr(session.record().worldPosition()) > 128.0D * 128.0D)){
@@ -107,17 +104,17 @@ public final class ShipDockApproachService{
         if(traffic.nodes().stream().anyMatch(node -> node.position().distanceToSqr(record.worldPosition()) > 128.0D * 128.0D)){
             reject(player, payload, false); return;
         }
-        Map<ShipDockBlockEntity.ConnectorReference, DockingApproachPath> paths = new LinkedHashMap<>();
+        Map<ShipDockBlockEntity.ConnectorReference, DockingApproachPath> paths = new java.util.LinkedHashMap<>();
         int connectionCount = 0, controlCount = 0;
         for(int idx = 0; idx < targets.size(); idx++){
             CompoundTag val = targets.getCompound(idx);
             ShipDockRegistry.ConnectorTarget original = session.record().connectorTargets().get(idx);
             ShipDockRegistry.ConnectorTarget current = record.connectorTargets().get(idx);
-            if(!original.pos().equals(current.pos()) || !Objects.equals(original.subLevelId(), current.subLevelId())
+            if(!original.pos().equals(current.pos()) || !java.util.Objects.equals(original.subLevelId(), current.subLevelId())
                     || !original.approachPath().equals(current.approachPath())){ reject(player, payload, true); return; }
             var axis = new DockingApproachAxis(original.worldPosition(), original.facing(), DockingApproachAxis.MAX_DISTANCE).followLanes(network);
             List<DockingApproachPath.Connection> connections;
-            try{ connections = DockingApproachPath.readConnections(val.getList("Connections", Tag.TAG_COMPOUND)); }
+            try{ connections = DockingApproachPath.readConnections(val.getList("Connections", net.minecraft.nbt.Tag.TAG_COMPOUND)); }
             catch(IllegalArgumentException ex){ reject(player, payload, false); return; }
             connectionCount += connections.size();
             controlCount += connections.stream().mapToInt(connection -> connection.controls().size()).sum();
@@ -132,6 +129,7 @@ public final class ShipDockApproachService{
         dock.configureApproaches(paths);
         SESSIONS.remove(player.getUUID());
         send(player, payload, ShipDockApproachPayload.HIDE, new CompoundTag());
+        // End consumer integration: addon_ShipDockApproachService_1
     }
 
     // Start with the connector-aligned primary and an outward traffic lane

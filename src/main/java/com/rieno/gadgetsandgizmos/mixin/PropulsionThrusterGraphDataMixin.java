@@ -73,6 +73,17 @@ public abstract class PropulsionThrusterGraphDataMixin
         }
     }
 
+    // Return control to native peripherals and redstone when they explicitly change their input
+    @Inject(method = "setDigitalInput", at = @At("HEAD"), require = 0)
+    private void createThrusters$nativeThrottle(float throttle, CallbackInfo callback){
+        createThrusters$clearDirectThrottle();
+    }
+
+    @Inject(method = "setControlMode", at = @At("HEAD"), require = 0)
+    private void createThrusters$nativeControlMode(AbstractThrusterBlockEntity.ControlMode mode, CallbackInfo callback){
+        createThrusters$clearDirectThrottle();
+    }
+
     // Write the direct throttle for client
     @Inject(method = "write", at = @At("TAIL"), require = 0)
     private void createThrusters$writeDirectThrottleForClient(

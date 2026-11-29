@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NCN",
+    "NNN"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:gold_nugget"
+    },
+    "C": {
+      "item": "createthrusters:ram_tier_1"
+    }
+  },
+  "result": {
+    "id": "createthrusters:ram_tier_2",
+    "count": 1
+  }
+}

@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.compat.createpropulsion;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import dev.propulsionteam.propulsionsimulated.content.thruster.AbstractThrusterBlockEntity;
-import dev.propulsionteam.propulsionsimulated.content.thruster.thruster.ThrusterBlockEntity;
 import net.minecraft.util.Mth;
 
 // Handle precise Propulsion throttle values
@@ -44,13 +43,11 @@ public final class PropulsionPreciseThrottle {
 
     // Resolve the controller
     public static AbstractThrusterBlockEntity resolveController(AbstractThrusterBlockEntity thruster) {
-        if (thruster instanceof ThrusterBlockEntity multiblockThruster) {
-            ThrusterBlockEntity controller = multiblockThruster.getControllerBE();
-            if (controller != null) {
-                return controller;
-            }
-        }
-        return thruster;
+// Consumer integration: addon_PropulsionPreciseThrottle_1
+// End consumer integration: addon_PropulsionPreciseThrottle_1
+
+        Object controller = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.controller(thruster);
+        return controller instanceof AbstractThrusterBlockEntity target ? target : thruster;
     }
 
     // Apply the propulsion precise throttle

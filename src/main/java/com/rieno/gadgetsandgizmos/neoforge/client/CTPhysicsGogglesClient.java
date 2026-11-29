@@ -22,8 +22,12 @@ import com.google.gson.JsonObject;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerMenu;
+// Consumer integration: addon_goggles_LecternPortableContraptionController
 import com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController;
+// End consumer integration: addon_goggles_LecternPortableContraptionController
+// Consumer integration: addon_goggles_PortableContraptionControllerItem
 import com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem;
+// End consumer integration: addon_goggles_PortableContraptionControllerItem
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphCatalog;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphLiveValue;
@@ -33,21 +37,19 @@ import com.rieno.gadgetsandgizmos.lib.client.view.ViewFeedRenderer;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudElementStyle;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudImageSource;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudInteractions;
-import com.rieno.gadgetsandgizmos.content.ThrusterBearingBlockEntity;
-import com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget;
-import com.rieno.gadgetsandgizmos.lib.client.render.SimulatedDiagramMiniRenderer;
+import com.rieno.gadgetsandgizmos.lib.client.render.DiagramRenderer;
+import com.rieno.gadgetsandgizmos.lib.client.render.DiagramRenderers;
+import com.rieno.gadgetsandgizmos.lib.physics.ForceUnits;
 import com.rieno.gadgetsandgizmos.lib.client.render.PhysicsGogglesOverlayRegistry;
 import com.rieno.gadgetsandgizmos.lib.display.DisplayWidgetProjection;
-import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerProfilerPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedHudInteractionPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.PhysicsGogglesDataPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.PhysicsGogglesDataRequestPayload;
-import com.rieno.gadgetsandgizmos.util.CTPropulsionTelemetry;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
-import dev.ryanhcode.sable.api.block.propeller.BlockEntityPropeller;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import com.rieno.gadgetsandgizmos.lib.client.render.ClientViewOwnership;
@@ -153,7 +155,11 @@ public final class CTPhysicsGogglesClient {
 
     private static final Map<OverlayId, OverlayBox> OVERLAY_BOXES = new EnumMap<>(OverlayId.class);
     private static final Map<String, OverlayBox> CUSTOM_HUD_BOXES = new HashMap<>();
-    private static final SimulatedDiagramMiniRenderer DIAGRAM_RENDERER = new SimulatedDiagramMiniRenderer();
+    private static DiagramRenderer diagramRenderer;
+    private static DiagramRenderer diagramRenderer(){
+        if(diagramRenderer == null) diagramRenderer = DiagramRenderers.create();
+        return diagramRenderer;
+    }
     private static final List<HudInteractionTarget> HUD_INTERACTION_TARGETS = new ArrayList<>();
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -240,24 +246,29 @@ public final class CTPhysicsGogglesClient {
         }
 
         while (TOGGLE_FORCE_GIZMO.consumeClick()) {
+            if(!com.rieno.gadgetsandgizmos.lib.physics.PhysicsSnapshot.isAvailable()) continue;
             boolean visible = toggleOverlayVisibility(OverlayId.FORCE_GIZMO);
             player.displayClientMessage(Component.translatable(visible
                     ? "createthrusters.physics_goggles.force_gizmo.visible"
                     : "createthrusters.physics_goggles.force_gizmo.hidden"), true);
         }
         while (TOGGLE_DIAGRAM.consumeClick()) {
+            if(!DiagramRenderers.isAvailable()) continue;
             boolean visible = toggleOverlayVisibility(OverlayId.DIAGRAM);
             player.displayClientMessage(Component.translatable(visible
                     ? "createthrusters.physics_goggles.diagram.visible"
                     : "createthrusters.physics_goggles.diagram.hidden"), true);
         }
         while (TOGGLE_PROPULSION.consumeClick()) {
+            if(!com.rieno.gadgetsandgizmos.lib.physics.PhysicsSnapshot.isAvailable()) continue;
             boolean visible = toggleOverlayVisibility(OverlayId.PROPULSION);
             player.displayClientMessage(Component.translatable(visible
                     ? "createthrusters.physics_goggles.propulsion.visible"
                     : "createthrusters.physics_goggles.propulsion.hidden"), true);
         }
         while (DIAGRAM_INTERACTIVE_MODE.consumeClick()) {
+            // HUD node elements stay interactive without the optional diagram backend
+            if(!DiagramRenderers.isAvailable() && boundControllerBinding(minecraft) == null) continue;
             openInteractionScreen(OverlayMode.DIAGRAM);
         }
         while (EDIT_OVERLAYS_MODE.consumeClick()) {
@@ -299,7 +310,7 @@ public final class CTPhysicsGogglesClient {
         }
 
         if (isOverlayVisible(OverlayId.DIAGRAM) && latestData != null) {
-            DIAGRAM_RENDERER.tickHosted(requestedSubLevel, latestData);
+            diagramRenderer().tickHosted(requestedSubLevel, latestData);
         }
     }
 
@@ -377,6 +388,12 @@ public final class CTPhysicsGogglesClient {
 
     // Draw the overlay
     private static void renderOverlay(GuiGraphics graphics, OverlayMode mode, int mouseX, int mouseY, float partialTick) {
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiTextShadows.withPolicy(
+                () -> renderOverlayContents(graphics, mode, mouseX, mouseY, partialTick));
+    }
+
+    // Draw screen-independent overlays with the shared text contrast rule
+    private static void renderOverlayContents(GuiGraphics graphics, OverlayMode mode, int mouseX, int mouseY, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         List<Rect> occupied = new ArrayList<>();
         occupied.add(reservedGoggleTooltipRect(graphics));
@@ -403,10 +420,10 @@ public final class CTPhysicsGogglesClient {
             }
         }
 
-        if ((mode == OverlayMode.EDIT || isOverlayVisible(OverlayId.DIAGRAM)) && hasFreshData()) {
+        if ((mode == OverlayMode.EDIT || isOverlayVisible(OverlayId.DIAGRAM)) && hasFreshData() && DiagramRenderers.isAvailable()) {
             Rect rect = placeOverlay(graphics, OverlayId.DIAGRAM, new Size(DIAGRAM_MINIMAP_WIDTH, DIAGRAM_MINIMAP_HEIGHT), occupied);
             if (rect != null) {
-                if (!DIAGRAM_RENDERER.render(graphics, rect.x(), rect.y(), rect.width(), rect.height(),
+                if (!diagramRenderer().render(graphics, rect.x(), rect.y(), rect.width(), rect.height(),
                         mouseX, mouseY, partialTick, requestedSubLevel, latestData)) {
                     drawDiagramUnavailable(graphics, rect);
                 } else if (mode == OverlayMode.EDIT && rect.contains(mouseX, mouseY)) {
@@ -505,37 +522,9 @@ public final class CTPhysicsGogglesClient {
 
     // Get the propulsion look lines
     private static List<String> getPropulsionLookLines(Minecraft minecraft) {
-        BlockEntity blockEntity = getLookedAtBlockEntity(minecraft);
-        if (blockEntity != null) {
-            if (blockEntity instanceof ThrusterBlockEntity thruster) {
-            Vec3 dir = thruster.getWorldThrustDirection();
-            return List.of(
-                Component.translatable("createthrusters.physics_goggles.propulsion").getString(),
-                Component.translatable("createthrusters.physics_goggles.thrust",
-                    CTPropulsionTelemetry.thrustComponent(thruster.getRealThrust()).getString()).getString(),
-                Component.translatable("createthrusters.physics_goggles.lift",
-                    CTPropulsionTelemetry.liftComponent(thruster.getLiftCapacity()).getString()).getString(),
-                Component.translatable("createthrusters.physics_goggles.direction", vectorString(dir)).getString());
-            }
-            if (blockEntity instanceof ThrusterBearingBlockEntity bearing && !bearing.getAttachedThrustersById().isEmpty()) {
-            return List.of(
-                Component.translatable("createthrusters.physics_goggles.assembly_propulsion").getString(),
-                Component.translatable("createthrusters.physics_goggles.thrust",
-                    CTPropulsionTelemetry.thrustComponent(bearing.getAssemblyRealThrust()).getString()).getString(),
-                Component.translatable("createthrusters.physics_goggles.lift",
-                    CTPropulsionTelemetry.liftComponent(bearing.getAssemblyLiftCapacity()).getString()).getString(),
-                Component.translatable("createthrusters.physics_goggles.thruster_count",
-                    bearing.getAttachedThrustersById().size()).getString());
-            }
-            if (blockEntity instanceof BlockEntityPropeller propeller) {
-            return List.of(
-                Component.translatable("createthrusters.physics_goggles.propulsion").getString(),
-                Component.translatable("createthrusters.physics_goggles.thrust",
-                    CTPropulsionTelemetry.thrustComponent(CTPropulsionTelemetry.getRealThrust(propeller)).getString()).getString(),
-                Component.translatable("createthrusters.physics_goggles.airflow", format(propeller.getAirflow())).getString(),
-                Component.translatable("createthrusters.physics_goggles.air_pressure", format(propeller.getCurrentAirPressure())).getString());
-            }
-        }
+        var lines = com.rieno.gadgetsandgizmos.lib.client.render.BlockTelemetryOverlays.lines(
+                getLookedAtBlockEntity(minecraft), "createthrusters");
+        if(!lines.isEmpty()) return lines.stream().map(Component::getString).toList();
 
         if (!hasFreshData()) {
             return null;
@@ -552,7 +541,7 @@ public final class CTPhysicsGogglesClient {
             Component.translatable("createthrusters.physics_goggles.propulsion").getString(),
                 "Sublevel " + shortId(activeSubLevel),
             Component.translatable("createthrusters.physics_goggles.thrust",
-                CTPropulsionTelemetry.thrustComponent(propulsion.length()).getString()).getString(),
+                ForceUnits.thrust(propulsion.length()).getString()).getString(),
             "Sources: " + propulsionSources,
             Component.translatable("createthrusters.physics_goggles.direction", vectorString(propulsion)).getString());
     }
@@ -919,6 +908,7 @@ public final class CTPhysicsGogglesClient {
                 controller, MenuConfigTarget.of(pos, subLevelId), pairId);
     }
 
+    // Consumer integration: addon_goggles_portable
     // Resolve the portable bound controller
     static AdvancedContraptionControllerBlockEntity resolvePortableBoundController(
             Minecraft minecraft, Set<UUID> expectedPairIds) {
@@ -1034,6 +1024,7 @@ public final class CTPhysicsGogglesClient {
         return advanced;
     }
 
+    // End consumer integration: addon_goggles_portable
     // Clear the portable controller
     private static void clearPortableController() {
         portableControllerPairId = null;
@@ -1466,12 +1457,12 @@ public final class CTPhysicsGogglesClient {
             return blockEntitySubLevel;
         }
         if (minecraft.hitResult instanceof BlockHitResult blockHitResult && blockHitResult.getType() != HitResult.Type.MISS) {
-            UUID hitSubLevel = SableLevelApi.containingId(minecraft.level, blockHitResult.getLocation());
+            UUID hitSubLevel = WorldSpaces.containingId(minecraft.level, blockHitResult.getBlockPos());
             if (hitSubLevel != null) {
                 return hitSubLevel;
             }
         }
-        return SableLevelApi.containingId(minecraft.level, minecraft.player == null ? null : minecraft.player.position());
+        return minecraft.player == null ? null : WorldSpaces.trackingId(minecraft.player);
     }
 
     // Get the looked at block entity
@@ -1482,9 +1473,12 @@ public final class CTPhysicsGogglesClient {
         return SimulatedHelper.findBlockEntityIncludingSubLevels(minecraft.level, blockHitResult.getBlockPos());
     }
 
-    // Check if the player is wearing physics goggles
-    private static boolean isWearingPhysicsGoggles(LocalPlayer player) {
-        return CTPhysicsGogglesClientUtil.isWearingPhysicsGoggles(player);
+    // Let the bound controller own physics overlays and wearable HUD input
+    private static boolean isWearingPhysicsGoggles(LocalPlayer player){
+        return CTPhysicsGogglesClientUtil.isWearingPhysicsGoggles(player)
+                && com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID.equals(
+                com.rieno.gadgetsandgizmos.lib.control.ControllerWearables.activeOwner(
+                        CTPhysicsGogglesClientUtil.getWornPhysicsGogglesStack(player), Minecraft.getInstance().level));
     }
 
     // Clear the state
@@ -1497,7 +1491,7 @@ public final class CTPhysicsGogglesClient {
         lastContextMillis = 0L;
         HUD_INTERACTION_TARGETS.clear();
         clearPortableController();
-        DIAGRAM_RENDERER.close();
+        diagramRenderer().close();
     }
 
     // Load the overlay layout if needed
@@ -1851,7 +1845,7 @@ public final class CTPhysicsGogglesClient {
                 }
                 OverlayBox diagram = OVERLAY_BOXES.get(OverlayId.DIAGRAM);
                 if (diagram != null && diagram.rect().contains(mouseX, mouseY)
-                        && DIAGRAM_RENDERER.mouseClicked(
+                        && diagramRenderer().mouseClicked(
                         diagram.x, diagram.y, diagram.width, diagram.height,
                         mouseX, mouseY, button, requestedSubLevel, latestData)) {
                     return true;
@@ -1941,7 +1935,7 @@ public final class CTPhysicsGogglesClient {
                 }
                 OverlayBox diagram = OVERLAY_BOXES.get(OverlayId.DIAGRAM);
                 if (diagram != null && diagram.rect().contains(mouseX, mouseY)
-                        && DIAGRAM_RENDERER.mouseDragged(
+                        && diagramRenderer().mouseDragged(
                         diagram.x, diagram.y, diagram.width, diagram.height,
                         mouseX, mouseY, btn, dragX, dragY, requestedSubLevel, latestData)) {
                     return true;
@@ -2001,7 +1995,7 @@ public final class CTPhysicsGogglesClient {
                 }
                 OverlayBox diagram = OVERLAY_BOXES.get(OverlayId.DIAGRAM);
                 if (diagram != null && diagram.rect().contains(mouseX, mouseY)
-                        && DIAGRAM_RENDERER.mouseReleased(
+                        && diagramRenderer().mouseReleased(
                         diagram.x, diagram.y, diagram.width, diagram.height,
                         mouseX, mouseY, btn, requestedSubLevel, latestData)) {
                     return true;
@@ -2156,7 +2150,7 @@ public final class CTPhysicsGogglesClient {
             if (mode == OverlayMode.DIAGRAM) {
                 OverlayBox diagram = OVERLAY_BOXES.get(OverlayId.DIAGRAM);
                 if (diagram != null && diagram.rect().contains(mouseX, mouseY)
-                        && DIAGRAM_RENDERER.mouseScrolled(
+                        && diagramRenderer().mouseScrolled(
                         diagram.x, diagram.y, diagram.width, diagram.height,
                         mouseX, mouseY, scrollX, scrollY, requestedSubLevel, latestData)) {
                     return true;

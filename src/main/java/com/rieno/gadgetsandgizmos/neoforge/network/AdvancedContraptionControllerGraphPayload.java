@@ -20,7 +20,6 @@ import com.rieno.gadgetsandgizmos.lib.scm.ShipPermission;
 import com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy;
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmOrientation;
-import com.rieno.gadgetsandgizmos.content.PortableAdvancedContraptionControllerMenu;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphValidator;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuBackedBlockEntityResolver;
@@ -34,7 +33,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
@@ -85,8 +83,10 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 context.player() instanceof ServerPlayer player ? player : null, () -> {
             // ------------------------------------TARGET RESOLUTION------------------------------------
             if("lua_files".equals(payload.action()) && "preview_close".equals(payload.graph().getString("Action"))
-                    && context.player() instanceof ServerPlayer player && net.neoforged.fml.ModList.get().isLoaded("computercraft")){
-                com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftControllerFiles.closePreview(player, payload.graph().getString("PreviewId"));
+                    && context.player() instanceof ServerPlayer player){
+                if(net.neoforged.fml.ModList.get().isLoaded("computercraft"))
+                    com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftControllerFiles.closePreview(player, payload.graph().getString("PreviewId"));
+                com.rieno.gadgetsandgizmos.lib.script.ScriptFilePreviews.close(player, payload.graph().getString("PreviewId"));
                 return;
             }
             boolean closingSave = "save_apply_close".equals(payload.action());
@@ -160,8 +160,10 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     }
                 }
                 case "lua_files" -> {
-                    if(context.player() instanceof ServerPlayer player && net.neoforged.fml.ModList.get().isLoaded("computercraft")){
-                        var result = com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftControllerFiles.handle(controller, player, payload.graph());
+                    if(context.player() instanceof ServerPlayer player){
+                        var result = net.neoforged.fml.ModList.get().isLoaded("computercraft")
+                                ? com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftControllerFiles.handle(controller, player, payload.graph())
+                                : com.rieno.gadgetsandgizmos.content.advanced.AccComputeStorage.handle(controller, player, payload.graph());
                         CTPayloadTransfers.CHANNEL.sendToPlayer(player, new AdvancedControllerFilesPayload(payload.target(), result));
                     }
                 }
@@ -211,6 +213,18 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     if(!started) sendGraphActionResult(context, payload.target(), payload.requestId(), false,
                             "Could not start binding: check the input and output slots", -1, false, false, List.of());
                 }
+                case "bound_goggles_rename", "bound_goggles_unbind" -> {
+                    boolean unbind = "bound_goggles_unbind".equals(payload.action());
+                    var data = payload.graph();
+                    boolean changed = context.player().containerMenu instanceof AdvancedContraptionControllerMenu menu
+                            && menu.getMenuConfigTargetBlockEntity() == controller && data.hasUUID("PairId")
+                            && (unbind ? controller.unregisterGogglesTrackerPair(data.getUUID("PairId"))
+                            : controller.renameGogglesTrackerPair(data.getUUID("PairId"), data.getString("Name")));
+                    persistPortable = changed;
+                    sendGraphActionResult(context, payload.target(), payload.requestId(), changed,
+                            changed ? unbind ? "Unbound headwear" : "Renamed headwear" : "Could not update headwear binding",
+                            -1, false, false, List.of());
+                }
                 case "linker_targets", "linker_pull", "linker_push", "linker_stored" -> {
                     boolean changed = switch(payload.action()){
                         case "linker_pull" -> controller.copyLinkerTargets(true);
@@ -245,7 +259,7 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     boolean saved = saveControllerDraft(controller, payload, payload.expectedRevision());
                     persistPortable = saved;
                     sendGraphActionResult(context, payload.target(), payload.requestId(), saved,
-                            saved ? "Graph Saved" : "Failed to Save Graph",
+                            saved ? "Graph Saved" : saveFailure(controller, payload, "Failed to Save Graph"),
                             controller.getDraftGraph().revision(), true, saved, List.of());
                 }
                 case "validate" -> {
@@ -259,7 +273,9 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 }
                 case "apply" -> {
                     boolean applied = controller.applyDraft();
-                    if(applied && context.player() instanceof ServerPlayer player) com.rieno.gadgetsandgizmos.content.PerpetualEngineAdvancement.recordEditor(controller, player);
+// Consumer integration: addon_AdvancedContraptionControllerGraphPayload_1
+// End consumer integration: addon_AdvancedContraptionControllerGraphPayload_1
+
                     persistPortable = applied;
                     sendGraphActionResult(context, payload.target(), payload.requestId(), applied,
                             applied ? "Graph Applied" : "Failed to Apply Graph",
@@ -269,9 +285,11 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 case "save_apply" -> {
                     boolean saved = saveControllerDraft(controller, payload, payload.expectedRevision());
                     boolean applied = saved && controller.applyDraft();
-                    if(applied && context.player() instanceof ServerPlayer player) com.rieno.gadgetsandgizmos.content.PerpetualEngineAdvancement.recordEditor(controller, player);
+// Consumer integration: addon_AdvancedContraptionControllerGraphPayload_2
+// End consumer integration: addon_AdvancedContraptionControllerGraphPayload_2
+
                     persistPortable = saved;
-                    String msg = !saved ? "Failed to Save Graph"
+                    String msg = !saved ? saveFailure(controller, payload, "Failed to Save Graph")
                             : applied ? "Graph Saved" : "Graph Saved but Failed to Apply";
                     sendGraphActionResult(context, payload.target(), payload.requestId(), saved && applied, msg,
                             controller.getDraftGraph().revision(), true, saved,
@@ -281,9 +299,11 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     int currentRevision = controller.getDraftGraph().revision();
                     boolean saved = saveControllerDraft(controller, payload, currentRevision);
                     boolean applied = saved && controller.applyDraft();
-                    if(applied && context.player() instanceof ServerPlayer player) com.rieno.gadgetsandgizmos.content.PerpetualEngineAdvancement.recordEditor(controller, player);
+// Consumer integration: addon_AdvancedContraptionControllerGraphPayload_3
+// End consumer integration: addon_AdvancedContraptionControllerGraphPayload_3
+
                     persistPortable = saved;
-                    String msg = !saved ? "Failed to Save Graph"
+                    String msg = !saved ? saveFailure(controller, payload, "Failed to Save Graph")
                             : applied ? "Graph Saved" : "Graph Saved but Failed to Apply";
                     sendGraphActionResult(context, payload.target(), payload.requestId(),
                             saved && applied, msg, controller.getDraftGraph().revision(),
@@ -293,9 +313,11 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 case "apply_save" -> {
                     boolean saved = saveControllerDraft(controller, payload, payload.expectedRevision());
                     boolean applied = saved && controller.applyDraft();
-                    if(applied && context.player() instanceof ServerPlayer player) com.rieno.gadgetsandgizmos.content.PerpetualEngineAdvancement.recordEditor(controller, player);
+// Consumer integration: addon_AdvancedContraptionControllerGraphPayload_4
+// End consumer integration: addon_AdvancedContraptionControllerGraphPayload_4
+
                     persistPortable = saved;
-                    String msg = !saved ? "Failed to Save Graph Before Applying"
+                    String msg = !saved ? saveFailure(controller, payload, "Failed to Save Graph Before Applying")
                             : applied ? "Graph Applied" : "Failed to Apply Graph";
                     sendGraphActionResult(context, payload.target(), payload.requestId(), saved && applied, msg,
                             controller.getDraftGraph().revision(), true, saved,
@@ -636,10 +658,23 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
             if (persistPortable && isSaveAction(payload.action()) && payload.graph().contains("ScmConfiguration")) {
                 sendScmConfiguration(context, payload.target(), controller, false);
             }
-            if (persistPortable && context.player().containerMenu instanceof PortableAdvancedContraptionControllerMenu menu) {
+// Consumer integration: addon_AdvancedContraptionControllerGraphPayload_5
+if (persistPortable && context.player().containerMenu instanceof com.rieno.gadgetsandgizmos.content.PortableAdvancedContraptionControllerMenu menu) {
                 menu.savePortableState();
             }
+// End consumer integration: addon_AdvancedContraptionControllerGraphPayload_5
+
         }));
+    }
+
+    // Name the compute resource that rejected a save before falling back to the generic message
+    private static String saveFailure(AdvancedContraptionControllerBlockEntity controller,
+                                      AdvancedContraptionControllerGraphPayload payload, String fallback) {
+        AdvancedGraphDocument graph = AdvancedGraphDocument.fromTag(payload.graph());
+        AdvancedGraphDocument draft = controller.getDraftGraph();
+        if (!controller.getComputeBudget().storageAllows(draft, graph)) return "Not enough SSD storage to save the graph";
+        if (!controller.getComputeBudget().ramAllows(draft, graph)) return "Not enough RAM for the graph";
+        return fallback;
     }
 
     // Revision validation must succeed before any SCM state is changed by a combined Save.

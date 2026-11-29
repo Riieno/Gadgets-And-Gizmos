@@ -59,7 +59,7 @@ public final class NavigationTableGraphData {
     }
 
     // Get the coordinate map
-    static AdvancedGraphDocument.Value coordinateMap(@Nullable Vec3 target) {
+    public static AdvancedGraphDocument.Value coordinateMap(@Nullable Vec3 target) {
         CompoundTag coordinates = new CompoundTag();
         coordinates.putDouble("x", target == null ? 0.0D : target.x);
         coordinates.putDouble("y", target == null ? 0.0D : target.y);

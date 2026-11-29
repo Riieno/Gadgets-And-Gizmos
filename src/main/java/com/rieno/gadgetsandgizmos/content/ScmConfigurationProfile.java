@@ -417,6 +417,85 @@ public final class ScmConfigurationProfile {
         }
     }
 
+    // Rewrite every group and blacklist reference through a mapping; a null result drops the reference
+    public boolean remapReferences(java.util.function.Function<UnitReference, UnitReference> mapping){
+        boolean changed = false;
+        List<Group> mappedGroups = new ArrayList<>();
+        for(Group group : groups){
+            Set<UnitReference> units = new LinkedHashSet<>();
+            for(UnitReference unit : group.units()){
+                UnitReference next = mapping.apply(unit);
+                changed |= !Objects.equals(next, unit);
+                if(next != null && next.isValid()) units.add(next);
+            }
+            mappedGroups.add(new Group(group.id(), group.label(), units));
+        }
+        Set<UnitReference> mappedExcluded = new LinkedHashSet<>();
+        for(UnitReference unit : excludedUnits){
+            UnitReference next = mapping.apply(unit);
+            changed |= !Objects.equals(next, unit);
+            if(next != null && next.isValid()) mappedExcluded.add(next);
+        }
+        if(!changed) return false;
+        // Keep groups that only hold parked references so their action bindings survive
+        Map<String, String> actions = new LinkedHashMap<>(actionGroups);
+        List<Group> kept = new ArrayList<>();
+        for(Group group : mappedGroups){
+            kept.add(group.units().isEmpty() ? new Group(group.id(), group.label(), Set.of()) : group);
+        }
+        replaceKeepingEmptyGroups(mapId, kept, actions, mappedExcluded);
+        return true;
+    }
+
+    // Replace the profile while retaining empty groups, so a group whose blocks are temporarily detached keeps its bindings
+    private void replaceKeepingEmptyGroups(UUID targetMapId, List<Group> requestedGroups,
+                                           Map<String, String> requestedActionGroups, Set<UnitReference> requestedExcludedUnits){
+        replace(targetMapId, requestedGroups, requestedActionGroups, requestedExcludedUnits);
+        for(Group group : requestedGroups){
+            if(!group.units().isEmpty() || groups.stream().anyMatch(val -> val.id().equals(group.id()))) continue;
+            groups.add(group.normalized());
+        }
+        requestedActionGroups.forEach((action, group) -> {
+            if(groups.stream().anyMatch(val -> val.id().equals(group))) actionGroups.putIfAbsent(clean(action, 96), clean(group, 64));
+        });
+        routing = null;
+        groupSnapshot = null;
+        actionSnapshot = null;
+        groupedUnits = null;
+        accelerationControlUnits = null;
+        ikJointUnits = null;
+        unitIndexes.clear();
+    }
+
+    // Add a reference back to a group that already exists
+    public boolean restoreReference(String groupId, UnitReference unit){
+        if(unit == null || !unit.isValid()) return false;
+        for(int idx = 0; idx < groups.size(); idx++){
+            Group group = groups.get(idx);
+            if(!group.id().equals(groupId) || group.units().contains(unit)) continue;
+            Set<UnitReference> units = new LinkedHashSet<>(group.units());
+            units.add(unit);
+            groups.set(idx, new Group(group.id(), group.label(), units));
+            routing = null;
+            groupSnapshot = null;
+            groupedUnits = null;
+            accelerationControlUnits = null;
+            ikJointUnits = null;
+            unitIndexes.clear();
+            return true;
+        }
+        // The group was dropped while empty, so bring it back with the returning block
+        if(groups.stream().anyMatch(group -> group.id().equals(groupId))) return false;
+        groups.add(new Group(groupId, groupId, Set.of(unit)).normalized());
+        routing = null;
+        groupSnapshot = null;
+        groupedUnits = null;
+        accelerationControlUnits = null;
+        ikJointUnits = null;
+        unitIndexes.clear();
+        return true;
+    }
+
     // Prepare routing only after the complete profile has been loaded or replaced
     private ActionGroupRouting<UnitReference> routing(){
         if(routing == null){

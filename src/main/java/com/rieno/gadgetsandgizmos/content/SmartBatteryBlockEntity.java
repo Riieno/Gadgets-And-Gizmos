@@ -22,11 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import com.rieno.gadgetsandgizmos.lib.tablet.MountedTabletState;
 import com.rieno.gadgetsandgizmos.lib.power.EnergyItemInventory;
 import net.minecraft.world.Containers;
@@ -238,28 +234,9 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
         return false;
     }
 
-    // Get all loaded members belonging to this controller
+    // Get all loaded members belonging to this controller, cached until the multiblock loads, unloads or reforms
     private List<SmartBatteryBlockEntity> members() {
-        List<SmartBatteryBlockEntity> members = new ArrayList<>();
-        if (level == null) {
-            members.add(this);
-            return members;
-        }
-        BlockPos controller = getController();
-        ArrayDeque<BlockPos> pending = new ArrayDeque<>();
-        Set<BlockPos> visited = new HashSet<>();
-        pending.add(controller);
-        while (!pending.isEmpty() && members.size() < FULL_BLOCKS) {
-            BlockPos pos = pending.removeFirst();
-            if (!visited.add(pos) || !level.isLoaded(pos)) continue;
-            BlockEntity blockEntity = getLoadedMember(pos);
-            if (!(blockEntity instanceof SmartBatteryBlockEntity battery)
-                    || !controller.equals(battery.getController())) continue;
-            members.add(battery);
-            for (Direction direction : Direction.values()) pending.add(pos.relative(direction));
-        }
-        if (members.isEmpty()) members.add(this);
-        return members;
+        return loadedMembers(SmartBatteryBlockEntity.class, FULL_BLOCKS);
     }
 
     // Calculate capacity from one block at 10 MFE to the full 3x3x9 multiblock at 5 GFE

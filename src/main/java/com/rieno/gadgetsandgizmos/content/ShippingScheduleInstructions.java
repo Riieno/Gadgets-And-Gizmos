@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.create.schedule.ScheduleEntryScopes;
 import com.simibubi.create.content.trains.schedule.Schedule;
 import com.simibubi.create.content.trains.schedule.destination.ScheduleInstruction;
 import net.createmod.catnip.data.Pair;
@@ -45,5 +46,7 @@ public final class ShippingScheduleInstructions {
                 .noneMatch(entry -> id.equals(entry.getFirst()))) {
             Schedule.INSTRUCTION_TYPES.add(Pair.of(id, factory));
         }
+        // Keep shipping instructions out of Create's train schedules
+        ScheduleEntryScopes.restrict(id, stack -> stack.getItem() instanceof ShippingScheduleItem);
     }
 }

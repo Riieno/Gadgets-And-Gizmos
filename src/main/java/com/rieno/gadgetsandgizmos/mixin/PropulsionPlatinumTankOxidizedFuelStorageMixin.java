@@ -20,7 +20,8 @@ import java.util.function.Consumer;
 // Add support for Oxidized Fuel to the Platinum Fluid Tanks
 @Pseudo
 @Mixin(
-    targets = "dev.propulsionteam.propulsionsimulated.content.platinum.PlatinumFluidTankBlockEntity",
+    targets = {"dev.propulsionteam.propulsionsimulated.content.platinum.PlatinumFluidTankBlockEntity",
+            "dev.propulsionteam.propulsionsimulated.content.platinum.PlatinumFluidVesselBlockEntity"},
     remap = false
 )
 

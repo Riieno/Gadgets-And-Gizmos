@@ -17,9 +17,7 @@ import com.simibubi.create.content.redstone.link.RedstoneLinkBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
 import com.rieno.gadgetsandgizmos.lib.control.DirectionalAnalogSnapshot;
 import com.rieno.gadgetsandgizmos.lib.control.DirectionalAnalogSource;
-import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockTargetApi;
-import com.simibubi.create.Create;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -87,7 +85,7 @@ public final class ControllerRedstoneCompat {
             return target;
         }
         if (ownerLevel == null || target.blockPos() == null
-                || !SubLevelBlockEntityCollector.ensureTargetLoaded(
+                || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                 ownerLevel, target.subLevelId(), target.blockPos())) {
             return target;
         }
@@ -118,7 +116,7 @@ public final class ControllerRedstoneCompat {
         BlockEntity targetBe =
                 SimulatedHelper.findLoadedBlockEntityExact(
                         ownerLevel, resolvedTarget.subLevelId(), resolvedTarget.blockPos());
-        if (targetBe == null && !SubLevelBlockEntityCollector.isTargetLoaded(
+        if (targetBe == null && !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                 ownerLevel, resolvedTarget.subLevelId(), resolvedTarget.blockPos())) {
             return 0.0D;
         }
@@ -156,10 +154,13 @@ public final class ControllerRedstoneCompat {
         // ------------------------------------DIRECT ADAPTERS------------------------------------
         String compatMode = resolvedTarget.compatModeId();
         String optionChannelId = resolveDirectSignalChannelId(channelId, resolvedTarget);
-        if (targetBe instanceof RcsThrusterBlockEntity rcsThruster) {
+// Consumer integration: addon_ControllerRedstoneCompat_1
+if (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && targetBe instanceof RcsThrusterBlockEntity rcsThruster) {
             Direction nozzle = RcsThrusterBlockEntity.nozzleFromChannel(optionChannelId);
             return nozzle == null ? 0.0D : rcsThruster.getThrottle(nozzle);
         }
+
+// End consumer integration: addon_ControllerRedstoneCompat_1
 
         Double adapterSample = ExternalBlockEntityDirectControlCompat.sampleDirectSignal(targetBe);
         Double aeroworksSample = AeroworksControllerCompat.sampleDirectSignal(targetBe, optionChannelId);
@@ -190,7 +191,7 @@ public final class ControllerRedstoneCompat {
         if (adapterSample != null) {
             return adapterSample;
         }
-        if (targetState.isSignalSource() || targetBe instanceof RedstoneLinkBlockEntity) {
+        if (targetState.isSignalSource() || (net.neoforged.fml.ModList.get().isLoaded("create") && targetBe instanceof RedstoneLinkBlockEntity)) {
             return BlockRedstoneSignals.read(targetLevel, targetPos, null) / 15.0D;
         }
         if (targetBe == null) return 0.0D;
@@ -202,7 +203,7 @@ public final class ControllerRedstoneCompat {
                                               @Nullable ControllerDirectTargetReference target){
         target = resolveMovingTarget(ownerLevel, target);
         if(ownerLevel == null || target == null || !target.isBound() || target.blockPos() == null) return 0.0D;
-        if(!SubLevelBlockEntityCollector.isTargetLoaded(ownerLevel, target.subLevelId(), target.blockPos())) return 0.0D;
+        if(!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(ownerLevel, target.subLevelId(), target.blockPos())) return 0.0D;
         BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(ownerLevel, target.subLevelId(), target.blockPos());
         Level targetLevel = resolveTargetLevel(ownerLevel, target, blockEntity);
         BlockPos targetPos = resolveTargetPos(target, blockEntity);
@@ -257,12 +258,16 @@ public final class ControllerRedstoneCompat {
                     targetLevel, resolvedTarget.subLevelId(), targetPos, planeFace, sourceId) / 15.0D;
         }
         String compatMode = resolvedTarget.compatModeId();
-        if (redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || targetBe instanceof RcsThrusterBlockEntity)) {
+// Consumer integration: addon_ControllerRedstoneCompat_2
+if (redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && targetBe instanceof RcsThrusterBlockEntity))) {
             compatMode = resolvedTarget.face() == null ? VIRTUAL_BLOCK_REDSTONE : VIRTUAL_FACE_REDSTONE;
         }
-        if (!redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || targetBe instanceof RcsThrusterBlockEntity)) {
+
+if (!redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && targetBe instanceof RcsThrusterBlockEntity))) {
             return sampleTarget(ownerLevel, sourceId, resolvedTarget);
         }
+// End consumer integration: addon_ControllerRedstoneCompat_2
+
         Direction face;
         if (VIRTUAL_BLOCK_REDSTONE.equals(compatMode)) {
             face = null;
@@ -311,7 +316,7 @@ public final class ControllerRedstoneCompat {
         BlockEntity resolvedTargetBe = resolvedTarget.equals(target) && targetBe != null ? targetBe
                 : SimulatedHelper.findLoadedBlockEntityExact(
                         ownerLevel, resolvedTarget.subLevelId(), resolvedTarget.blockPos());
-        if (resolvedTargetBe == null && !SubLevelBlockEntityCollector.isTargetLoaded(
+        if (resolvedTargetBe == null && !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                 ownerLevel, resolvedTarget.subLevelId(), resolvedTarget.blockPos())) {
             return;
         }
@@ -332,14 +337,17 @@ public final class ControllerRedstoneCompat {
         value = Float.isNaN(value) ? 0.0f : Mth.clamp(value, 0.0f, 1.0f);
         String optionChannelId = resolveDirectSignalChannelId(sourceId, resolvedTarget);
         // -----------------------------------------------------RCS CHANNELS-----------------------------------------------------
-        if (!redstoneOnly && !ContraptionNetworkLinkerData.isFaceProxyId(resolvedTarget.targetId())
-                && resolvedTargetBe instanceof RcsThrusterBlockEntity rcsThruster) {
+// Consumer integration: addon_ControllerRedstoneCompat_3
+if (!redstoneOnly && !ContraptionNetworkLinkerData.isFaceProxyId(resolvedTarget.targetId())
+                && com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && resolvedTargetBe instanceof RcsThrusterBlockEntity rcsThruster) {
             Direction nozzle = RcsThrusterBlockEntity.nozzleFromChannel(optionChannelId);
             if (nozzle != null) {
                 rcsThruster.setControllerThrottle(nozzle, sourceId, value);
             }
             return;
         }
+// End consumer integration: addon_ControllerRedstoneCompat_3
+
         Direction planeFace = ContraptionNetworkLinkerData.resolveFaceFromDirectTarget(resolvedTarget);
         int strength = Mth.clamp(Math.round(value * 15.0f), 0, 15);
         if (ContraptionNetworkLinkerData.isLinkerFaceOutputTarget(resolvedTarget) && planeFace != null) {
@@ -357,9 +365,12 @@ public final class ControllerRedstoneCompat {
 
         // -----------------------------------------------------COMPAT MODES-----------------------------------------------------
         String compatMode = resolvedTarget.compatModeId();
-        if (redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || resolvedTargetBe instanceof RcsThrusterBlockEntity)) {
+// Consumer integration: addon_ControllerRedstoneCompat_4
+if (redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && resolvedTargetBe instanceof RcsThrusterBlockEntity))) {
             compatMode = resolvedTarget.face() == null ? VIRTUAL_BLOCK_REDSTONE : VIRTUAL_FACE_REDSTONE;
         }
+// End consumer integration: addon_ControllerRedstoneCompat_4
+
         if (DIRECT_ADAPTER.equals(compatMode)
                 && AeroworksControllerCompat.applyDirectSignal(resolvedTargetBe, optionChannelId, sourceId, value)) {
             return;
@@ -429,9 +440,12 @@ public final class ControllerRedstoneCompat {
             return "";
         }
         if(ContraptionNetworkLinkerData.isFaceProxyId(target.targetId())) return VIRTUAL_FACE_REDSTONE;
-        if (targetBe instanceof RcsThrusterBlockEntity) {
+// Consumer integration: addon_ControllerRedstoneCompat_5
+if ((com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && targetBe instanceof RcsThrusterBlockEntity)) {
             return DIRECT_ADAPTER;
         }
+// End consumer integration: addon_ControllerRedstoneCompat_5
+
         String propertyKey = resolveDirectSignalPropKey(target);
         if (propertyKey != null && !propertyKey.isBlank()) {
             return STATE_BACKED_DIRECTIONAL;
@@ -618,7 +632,7 @@ public final class ControllerRedstoneCompat {
                 optionChannelId, signalPropertyKey);
         if (directionalValue != null) {
             if (DEBUG_LINKER_FACE_IO) {
-                Create.LOGGER.info("[CT-LinkerFaceIO] compat-read-property pos={} face={} option={} prop={} value={}",
+                com.mojang.logging.LogUtils.getLogger().info("[CT-LinkerFaceIO] compat-read-property pos={} face={} option={} prop={} value={}",
                         targetPos, face, optionChannelId, signalPropertyKey, directionalValue);
             }
             return directionalValue;
@@ -647,11 +661,11 @@ public final class ControllerRedstoneCompat {
         if (targetLevel == null || planePos == null || planeFace == null) {
             return 0;
         }
-        if (planeEntity instanceof ContraptionNetworkLinkerPlaneBlockEntity plane) {
+        if (planeEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane) {
             return plane.sampleInputSignal(planeFace);
         }
         BlockPos attachedPos = planePos.relative(planeFace.getOpposite());
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(targetLevel, subLevelId, attachedPos)) {
+        if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(targetLevel, subLevelId, attachedPos)) {
             return 0;
         }
         BlockState attachedState = targetLevel.getBlockState(attachedPos);
@@ -826,7 +840,7 @@ public final class ControllerRedstoneCompat {
             return targetBlockEntity.getLevel();
         }
 
-        return SubLevelBlockEntityCollector.resolveTargetLevel(
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(
                 ownerLevel, target == null ? null : target.subLevelId());
     }
 

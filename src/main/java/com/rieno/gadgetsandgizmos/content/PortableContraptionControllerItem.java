@@ -260,24 +260,12 @@ public class PortableContraptionControllerItem extends Item {
 
     // Read the controller data
     public static CompoundTag readControllerData(ItemStack stack) {
-        return readControllerData(stack, null);
+        return ControllerItemData.readControllerData(stack);
     }
 
     // Read the controller data
     public static CompoundTag readControllerData(ItemStack stack, @Nullable Level level) {
-        if (stack == null || stack.isEmpty()) {
-            return new CompoundTag();
-        }
-        CompoundTag stored = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-        if (level != null && level.isClientSide) {
-            return stored;
-        }
-        ControllerManifestStore.ManifestSnapshot snapshot =
-                ControllerManifestStore.loadControllerFromMetadata(stored, level);
-        if (snapshot != null) {
-            return controllerData(snapshot);
-        }
-        return stored;
+        return ControllerItemData.readControllerData(stack, level);
     }
 
     // Save the controller data to stack if changed
@@ -287,45 +275,7 @@ public class PortableContraptionControllerItem extends Item {
                                                       @Nullable Level level,
                                                       BlockPos ownerPos,
                                                       @Nullable java.util.UUID subLevelId) {
-        if (stack == null || stack.isEmpty() || controllerData == null
-                || level == null || level.isClientSide) {
-            return false;
-        }
-
-        CompoundTag data = controllerData.copy();
-        clearControllerMetadata(data);
-        data.remove("id");
-        CompoundTag existingTag =
-                stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
-        String manifestId = ControllerManifestStore.controllerManifestId(existingTag);
-        ControllerManifestStore.ManifestSnapshot existing =
-                manifestId.isBlank() ? null : ControllerManifestStore.loadController(manifestId, level);
-
-        if (existing != null && controllerData(existing).equals(data)) {
-            CompoundTag metadata = controllerMetadata(existing, advanced);
-            if (!metadata.equals(existingTag)) {
-                stack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(metadata));
-                return true;
-            }
-            return false;
-        }
-
-        int revision = existing == null ? 0 : existing.revision();
-        ControllerManifestStore.ManifestSnapshot saved = ControllerManifestStore.saveController(
-                manifestId,
-                advanced ? "advanced_controller" : "base_controller",
-                level,
-                ownerPos == null ? BlockPos.ZERO : ownerPos,
-                subLevelId,
-                data,
-                data.getCompound("AdvancedDraftGraph"),
-                data.getCompound("AdvancedActiveGraph"),
-                revision);
-        if (saved == null) {
-            return false;
-        }
-        stack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(controllerMetadata(saved, advanced)));
-        return true;
+        return ControllerItemData.saveControllerDataToStackIfChanged(stack, controllerData, advanced, level, ownerPos, subLevelId);
     }
 
     // Get the controller data

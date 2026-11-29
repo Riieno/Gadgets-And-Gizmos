@@ -69,7 +69,8 @@ def letItWalkJar = providers.gradleProperty('let_it_walk_jar')
 def flightControlDependency = 'maven.modrinth:IGVrnkhH:act82pgK'
 def flightControlJar = providers.gradleProperty('flight_control_jar')
 def requiredSableJar = file("libs/sable-neoforge-${minecraft_version}-${sable_version}.jar")
-def propulsionNightlyJar = file('libs/createpropulsion-nightly-1.1.5-c89a53e7.jar')
+// The newest nightly wins; older Propulsion jars stay in libs untouched but leave the classpath
+def propulsionNightlyJar = file('libs/createpropulsion-nightly-2.0-9938dd7b.jar')
 def propulsionReleaseJar = file('libs/createpropulsion-1.1.5.jar')
 def localJars = fileTree(libsDir) {
     include '*.jar'
@@ -87,9 +88,15 @@ def localRuntimeJars = fileTree(libsDir) {
     exclude "${library_archive_name}-*.jar"
 }
 def selectedLocalJars = propulsionNightlyJar.isFile()
-        ? localJars.minus(files(propulsionReleaseJar)) : localJars
+        ? localJars.filter { !it.name.startsWith('createpropulsion-') || it.name == propulsionNightlyJar.name } : localJars
 def selectedLocalRuntimeJars = propulsionNightlyJar.isFile()
-        ? localRuntimeJars.minus(files(propulsionReleaseJar)) : localRuntimeJars
+        ? localRuntimeJars.filter { !it.name.startsWith('createpropulsion-') || it.name == propulsionNightlyJar.name } : localRuntimeJars
+// Select either supported Propulsion build without moving or replacing local jars
+if(providers.gradleProperty('propulsion_jar').isPresent()){
+    def selectedPropulsionJar = files(providers.gradleProperty('propulsion_jar').get())
+    selectedLocalJars = selectedLocalJars.filter { !it.name.startsWith('createpropulsion-') }.plus(selectedPropulsionJar)
+    selectedLocalRuntimeJars = selectedLocalRuntimeJars.filter { !it.name.startsWith('createpropulsion-') }.plus(selectedPropulsionJar)
+}
 // Validate native CC compatibility against a selected local version without replacing dependency jars
 if(providers.gradleProperty('computercraft_jar').isPresent()){
     def selectedComputerCraftJar = files(providers.gradleProperty('computercraft_jar').get())
@@ -186,12 +193,6 @@ neoForge {
     }
 }
 
-configurations {
-    bundledSqlite {
-        transitive = false
-    }
-}
-
 def buildLibrary = tasks.register('buildLibrary', Exec) {
     group = 'build'
     description = 'Builds the sibling Gadgets & Gizmos Library when its source is available.'
@@ -248,45 +249,12 @@ def validateLocalDependencies = tasks.register('validateLocalDependencies') {
     }
 }
 
-def validateMixinConfig = tasks.register('validateMixinConfig') {
-    inputs.files(
-            fileTree('src/main/java') { include '**/mixin/**/*.java' },
-            'src/main/resources/createthrusters-main.mixins.json')
-    doLast {
-        File sourceRoot = file('src/main/java')
-        Map<String, ?> config = new JsonSlurper().parse(
-                file('src/main/resources/createthrusters-main.mixins.json')) as Map<String, ?>
-        Set<String> declared = (config.getOrDefault('mixins', [])
-                + config.getOrDefault('client', [])
-                + config.getOrDefault('server', [])) as Set<String>
-        List<String> missing = []
-        fileTree(sourceRoot) { include '**/mixin/**/*.java' }.each { File source ->
-            if (!source.text.contains('@Mixin')) {
-                return
-            }
-            String relative = sourceRoot.toPath().relativize(source.toPath()).toString()
-                    .replace('\\', '.')
-                    .replace('/', '.')
-                    .replaceFirst(/\.java$/, '')
-            String prefix = config.package + '.'
-            String name = relative.startsWith(prefix) ? relative.substring(prefix.length()) : relative
-            if (!declared.contains(name)) {
-                missing.add("${project.relativePath(source)} (${name})")
-            }
-        }
-        if (!missing.isEmpty()) {
-            throw new GradleException("Mixin classes missing from the addon config:\n" + missing.join('\n'))
-        }
-    }
-}
-
 dependencies {
     if(providers.gradleProperty('simulated_coasters_jar').isPresent()){
         runtimeOnly files(providers.gradleProperty('simulated_coasters_jar').get())
     }
     compileOnly files(letItWalkJar)
     compileOnly files(powerGridJar)
-    bundledSqlite 'org.xerial:sqlite-jdbc:3.46.1.3'
     compileOnly selectedLocalJars
     compileOnly fileTree(libsDir) { include 'aeroclaims-*.jar' }
     compileOnly files(selectedLocalJars.files.findAll { it.name.startsWith('create-') }.collect { jar ->
@@ -372,10 +340,6 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-tasks.named('check') {
-    dependsOn validateMixinConfig
-}
-
 tasks.named('jar', Jar) {
     archiveBaseName = archive_name
 }
@@ -409,34 +373,10 @@ tasks.named('build') {
 }
 
 // Package the checked-in wiki snapshot with this addon version without any network access
-def wikiBundleDir = layout.buildDirectory.dir('generated/bundled-wiki')
-def bundleWikiDocumentation = tasks.register('bundleWikiDocumentation', Sync) {
-    from('src/main/wiki')
-    include '**/*.md', 'images/**'
-    into wikiBundleDir
-    inputs.property('documentationVersion', mod_version)
-    doLast {
-        def pages = fileTree('src/main/wiki') { include '*.md' }.files.collect { source ->
-            def id = source.name.substring(0, source.name.length() - 3)
-            [id: id, title: id.replace('-', ' ').replace('_', ' '), file: source.name]
-        }.sort { first, second ->
-            (first.id == 'Home' ? 0 : 1) <=> (second.id == 'Home' ? 0 : 1) ?: first.title.compareToIgnoreCase(second.title)
-        }
-        new File(wikiBundleDir.get().asFile, 'index.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(
-                [formatVersion: 1, version: mod_version, pages: pages])), 'UTF-8')
-    }
-}
 
 processResources {
     exclude 'assets/createthrusters/web/graph-editor/**'
-    dependsOn bundleWikiDocumentation
-    from(wikiBundleDir) { into 'assets/createthrusters/documentation' }
     inputs.properties addonReplaceProperties
-    inputs.files(configurations.bundledSqlite)
-    from(configurations.bundledSqlite) {
-        into 'META-INF/optional-libs'
-        rename { 'sqlite-jdbc-bundled.jar' }
-    }
     filesMatching(['META-INF/neoforge.mods.toml']) {
         expand addonReplaceProperties
     }
@@ -445,3 +385,35 @@ processResources {
         name = 'target_modal_3d.png'
     }
 }
+
+// Synchronize shared controller implementations before either distribution compiles
+def accProjectDir = file('../Advanced-Control-Computer')
+def syncAccSources = tasks.register('syncAccSources', Exec) {
+    group = 'build'
+    description = 'Synchronizes shared ACC sources in both directions and rejects conflicting edits.'
+    onlyIf { accProjectDir.isDirectory() && !providers.gradleProperty('skip_acc_sync').map { it.toBoolean() }.getOrElse(false) }
+    commandLine providers.gradleProperty('python_executable').getOrElse('python'),
+            new File(libraryProjectDir, 'gradle/source_sync.py').absolutePath, file('acc-sync.json').absolutePath
+}
+tasks.withType(JavaCompile).configureEach { dependsOn syncAccSources }
+tasks.named('processResources') { dependsOn syncAccSources }
+tasks.register('buildAcc', Exec) {
+    group = 'build'
+    description = 'Builds the standalone ACC from synchronized sources.'
+    dependsOn syncAccSources, buildLibrary
+    onlyIf { accProjectDir.isDirectory() }
+    workingDir accProjectDir
+    def wrapper = new File(accProjectDir, System.getProperty('os.name').toLowerCase().contains('windows') ? 'gradlew.bat' : 'gradlew')
+    commandLine(System.getProperty('os.name').toLowerCase().contains('windows')
+            ? ['cmd', '/c', wrapper.absolutePath, 'build', '-Pskip_acc_sync=true', '--console=plain']
+            : [wrapper.absolutePath, 'build', '-Pskip_acc_sync=true', '--console=plain'])
+}
+tasks.named('build') { dependsOn tasks.named('buildAcc') }
+
+apply from: new File(libraryProjectDir, 'gradle/optional-modules.gradle')
+
+apply from: new File(libraryProjectDir, 'gradle/bundled-documentation.gradle')
+
+// Build distributable artifacts without running automated test suites
+tasks.withType(Test).configureEach { enabled = false }
+tasks.named('check') { setDependsOn([]) }

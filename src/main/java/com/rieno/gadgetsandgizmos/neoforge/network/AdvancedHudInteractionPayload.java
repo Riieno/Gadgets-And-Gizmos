@@ -12,9 +12,7 @@ import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudDropdown;
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
-import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudInteractions;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlAction;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlInput;
@@ -134,9 +132,11 @@ public record AdvancedHudInteractionPayload(MenuConfigTarget target, UUID pairId
                 controller.handleHudElementInteraction(player, payload.nodeId(), payload.interactionId(), val);
                 return;
             }
-            PortableContraptionControllerRuntime.handleHudInteraction(
+            // Consumer integration: addon_AdvancedHudInteractionPayload_1
+            com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime.handleHudInteraction(
                     player, payload.target().pos(), payload.pairId(),
                     payload.nodeId(), payload.interactionId(), val);
+            // End consumer integration: addon_AdvancedHudInteractionPayload_1
         });
     }
 

@@ -124,6 +124,7 @@ public final class ShipDockRegistry {
         loaded = false;
     }
 
+    // Consumer integration: addon_ShipDockRegistry_1
     // Update the ship dock
     public synchronized void update(ShipDockBlockEntity blockEntity) {
         update(blockEntity, false);
@@ -165,6 +166,7 @@ public final class ShipDockRegistry {
         ShippingRouteDatabase.upsert(server, dock);
     }
 
+    // End consumer integration: addon_ShipDockRegistry_1
     // Remove the ship dock
     public synchronized void remove(UUID id) {
         ensureLoaded();
@@ -278,6 +280,7 @@ public final class ShipDockRegistry {
             @Nullable UUID subLevelId,
             BlockPos pos
     ) {
+        // Consumer integration: addon_ShipDockRegistry_2
         if (dimension == null || pos == null) {
             return false;
         }
@@ -295,6 +298,7 @@ public final class ShipDockRegistry {
             }
         }
         return removed;
+        // End consumer integration: addon_ShipDockRegistry_2
     }
 
     // Check if this is a refueling connector
@@ -534,6 +538,7 @@ public final class ShipDockRegistry {
         if (dock.subLevelId() == null) {
             if (level.isLoaded(dock.pos())) {
                 var blockEntity = level.getBlockEntity(dock.pos());
+                // Consumer integration: addon_ShipDockRegistry_3
                 if (!(blockEntity instanceof ShipDockBlockEntity liveDock)
                         || !liveDock.getDockId().equals(dock.id())) {
                     // Chunk/block-entity initialization is not atomic with every schedule or
@@ -542,6 +547,7 @@ public final class ShipDockRegistry {
                     // from schedule restoration.
                     return resolveStoredPose(level, dock, null, requestSubLevelLoad);
                 }
+                // End consumer integration: addon_ShipDockRegistry_3
             }
             markAvailable(dock.id());
             return resolveStoredPose(level, dock, null, requestSubLevelLoad);
@@ -557,12 +563,15 @@ public final class ShipDockRegistry {
                         level, dock.subLevelId(), dock.pos())
                 : SimulatedHelper.findLoadedBlockEntityExact(
                         level, dock.subLevelId(), dock.pos());
+        // Consumer integration: addon_ShipDockRegistry_4
         if (!(blockEntity instanceof ShipDockBlockEntity liveDock)
                 || !liveDock.getDockId().equals(dock.id())) {
             return dock;
         }
+        // End consumer integration: addon_ShipDockRegistry_4
         markAvailable(dock.id());
         return resolveStoredPose(level, dock, subLevel, requestSubLevelLoad);
+    // Consumer integration: addon_ShipDockRegistry_5
     }
 
     // Load and resolve the live block entity for a stored dock
@@ -576,7 +585,7 @@ public final class ShipDockRegistry {
         }
         if (dock.subLevelId() == null) {
             level.getChunkAt(dock.pos());
-        } else if (!SubLevelBlockEntityCollector.ensureTargetLoaded(
+        } else if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                 level, dock.subLevelId(), dock.pos())) {
             return null;
         }
@@ -584,6 +593,7 @@ public final class ShipDockRegistry {
                 level, dock.subLevelId(), dock.pos());
         return blockEntity instanceof ShipDockBlockEntity liveDock
                 && liveDock.getDockId().equals(dock.id()) ? liveDock : null;
+    // End consumer integration: addon_ShipDockRegistry_5
     }
 
     // Persist the connector removal without probing the still-present breaking block
@@ -716,7 +726,7 @@ public final class ShipDockRegistry {
             if (target.subLevelId() == null) {
                 level.getChunkAt(target.pos());
             } else {
-                SubLevelBlockEntityCollector.ensureTargetLoaded(
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                         level, target.subLevelId(), target.pos());
                 if (connectorSubLevel == null) {
                     connectorSubLevel = SubLevelBlockEntityCollector.getSubLevel(

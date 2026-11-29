@@ -28,7 +28,7 @@ public final class SmartContainerManifest{
     public static final ResourceLocation ID = DiagnosticTabletData.appId("smart_container_manifest");
     public static final TabletAppDefinition APP = new TabletAppDefinition(ID,
             Component.translatable("createthrusters.smart_container_manifest.title"), Component.empty(), 0xFFDCB75F,
-            List.of(tab("contents"), tab("resources"), tab("network"), tab("storage"), tab("transfers")),
+            List.of(tab("contents"), tab("resources"), tab("network"), tab("storage"), tab("transfers"), tab("revert")),
             DiagnosticTabletData.appId("textures/gui/apps/smart_container_manifest.png"), Set.of(), true);
     private SmartContainerManifest(){}
 
@@ -39,7 +39,15 @@ public final class SmartContainerManifest{
 
     // Use the experimental controller's worker storage topology
     public static List<BlockEntity> linkedStorage(BlockEntity source){
-        return source instanceof AdvancedContraptionControllerBlockEntity acc ? acc.linkedStorage() : List.of();
+        if(!(source instanceof AdvancedContraptionControllerBlockEntity acc)) return List.of();
+        return acc.linkedStorage().stream().filter(target -> !manifestEnabled(target)).toList();
+    }
+
+    // Manifested containers stay worker targets without joining the smart container network
+    private static boolean manifestEnabled(BlockEntity target){
+        if(SmartContainerTablets.supports(target)) return false;
+        return ShippingManifestBlockEntity.attachedResourceUses(target.getLevel(), target.getBlockPos()) >= 0
+                || ManifestTabletStorage.attached(target.getLevel(), target.getBlockPos());
     }
 
     // Share storage with physically attached bodies using the ship topology's existing actor filters
@@ -76,12 +84,32 @@ public final class SmartContainerManifest{
             return;
         }
         CompoundTag data;
+        if("revert".equals(payload.actionId())){
+            revert(player, target, payload);
+            return;
+        }
         try{
             data = snapshot(player, target, payload.tabId(), payload.actionId(), payload.value());
         }catch(IllegalArgumentException ex){
             data = new CompoundTag();
             data.putString("Error", ex.getMessage() == null ? "Container unavailable" : ex.getMessage());
         }
+        PacketDistributor.sendToPlayer(player, new DiagnosticTabletAppSnapshotPayload(ID, true,
+                payload.sourceTabletId(), payload.tabletSubLevelId(), payload.tabletPos(), data));
+    }
+
+    // Convert a converted container back to its normal form, refusing tanks which hold more than one fluid
+    private static void revert(ServerPlayer player, BlockEntity target, DiagnosticTabletActionPayload payload){
+        if(SmartContainerTablets.nativeSmart(target) || !SmartContainerConversions.converted(target)) return;
+        if(!SmartContainerConversions.revertBlocked(target) && SmartContainerConversions.setSmart(target, false)){
+            if(player.containerMenu instanceof SmartContainerMenu) player.closeContainer();
+            player.displayClientMessage(Component.translatable("createthrusters.smart_conversion.reverted"), true);
+            return;
+        }
+        CompoundTag data = snapshot(player, target, "revert", "refresh", "");
+        com.rieno.gadgetsandgizmos.lib.text.LocalizedText.put(data, "Error", Component.translatable(
+                SmartContainerConversions.revertBlocked(target) ? "createthrusters.smart_conversion.multiple_fluids"
+                        : "createthrusters.smart_conversion.unchanged"));
         PacketDistributor.sendToPlayer(player, new DiagnosticTabletAppSnapshotPayload(ID, true,
                 payload.sourceTabletId(), payload.tabletSubLevelId(), payload.tabletPos(), data));
     }
@@ -144,7 +172,25 @@ public final class SmartContainerManifest{
         boolean nativeStorage = "storage".equals(tab) && player.containerMenu instanceof SmartContainerMenu menu
                 && menu.tabletId.equals(SmartContainerTablets.tabletId(target));
         data.merge(ContainerContentsSnapshot.capture(target, "contents".equals(tab) || "storage".equals(tab) && !nativeStorage));
-        data.putString("ContainerKind", target instanceof SmartBatteryBlockEntity ? "battery" : target instanceof SmartTankBlockEntity ? "tank" : "vault");
+        int kind = SmartContainerMenu.kind(target);
+        data.putString("ContainerKind", kind == 2 ? "battery" : kind == 1 ? "tank" : "vault");
+        boolean converted = !SmartContainerTablets.nativeSmart(target);
+        data.putBoolean("Converted", converted);
+        if(converted){
+            data.putBoolean("MultipleFluids", SmartContainerConversions.revertBlocked(target));
+            com.rieno.gadgetsandgizmos.lib.text.LocalizedText.put(data, "Name", target.getBlockState().getBlock().getName());
+        }
+        if(converted && kind == 1){
+            long amount = 0, capacity = 0;
+            for(var handler : SmartContainerConversions.localResources(target).fluids()){
+                for(int tank = 0; tank < handler.getTanks(); tank++){
+                    amount += handler.getFluidInTank(tank).getAmount();
+                    capacity += handler.getTankCapacity(tank);
+                }
+            }
+            data.putLong("FluidAmount", amount);
+            data.putLong("FluidCapacity", capacity);
+        }
         if(target instanceof SmartBatteryBlockEntity battery){
             data.put("ChargingItems", battery.chargingItems().serializeNBT(target.getLevel().registryAccess()));
             battery.addPowerGridSnapshot(data);

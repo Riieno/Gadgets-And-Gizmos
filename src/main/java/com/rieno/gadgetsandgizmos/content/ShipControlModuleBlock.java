@@ -42,7 +42,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 // Mount the half-height panel used to control a nearby ship
-public class ShipControlModuleBlock extends Block implements IWrenchable, EntityBlock, BlockSubLevelAssemblyListener {
+public class ShipControlModuleBlock extends Block implements com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount, IWrenchable, EntityBlock, BlockSubLevelAssemblyListener {
     private static final ThreadLocal<Set<BlockPos>> MOVING = ThreadLocal.withInitial(HashSet::new);
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -74,6 +74,8 @@ public class ShipControlModuleBlock extends Block implements IWrenchable, Entity
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Initialize the ship control module block
+    @Override public Direction controlFace(BlockState state){ return exposedFace(state); }
+
     public ShipControlModuleBlock(BlockBehaviour.Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState()
@@ -110,7 +112,7 @@ public class ShipControlModuleBlock extends Block implements IWrenchable, Entity
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if(!level.isClientSide && placer instanceof Player player
-                && level.getBlockEntity(pos) instanceof ShipControlModuleBlockEntity module){
+                && level.getBlockEntity(pos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity module){
             module.setPlacerId(player.getUUID());
         }
     }
@@ -137,7 +139,8 @@ public class ShipControlModuleBlock extends Block implements IWrenchable, Entity
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean isMoving){
         if(!level.isClientSide && state.getBlock() != next.getBlock() && !isMoving
                 && !MOVING.get().contains(pos)
-                && !(next.getBlock() instanceof AdvancedContraptionControllerBlock)){
+                && !(next.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface && surface.preservesControlModule(next))
+                && !(next.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputerMount)){
             ShipPermissions.unclaim(level, pos);
         }
         super.onRemove(state, level, pos, next, isMoving);
@@ -150,13 +153,13 @@ public class ShipControlModuleBlock extends Block implements IWrenchable, Entity
         BlockPos supportPos = pos.relative(mountFace);
         BlockState supportState = level.getBlockState(supportPos);
         if (supportState.getBlock() instanceof SlabBlock
-                || supportState.getBlock() instanceof ShipControlModuleBlock) {
+                || supportState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount) {
             return false;
         }
-        if (level.getBlockEntity(supportPos) instanceof AnalogueContraptionControllerBlockEntity controller) {
+        if (level.getBlockEntity(supportPos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer controller) {
             BlockState embedded = controller.getEmbeddedBlockState();
             if (embedded != null && (embedded.getBlock() instanceof SlabBlock
-                    || embedded.getBlock() instanceof ShipControlModuleBlock)) {
+                    || embedded.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount)) {
                 return false;
             }
         }

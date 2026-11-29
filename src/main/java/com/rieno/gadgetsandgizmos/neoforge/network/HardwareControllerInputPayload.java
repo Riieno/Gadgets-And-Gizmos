@@ -12,8 +12,6 @@ import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerMenu;
-import com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions;
-import com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime;
 import com.rieno.gadgetsandgizmos.lib.control.hardware.HardwareControllerBindings;
 import com.rieno.gadgetsandgizmos.lib.control.hardware.HardwareControllerSnapshot;
 import net.minecraft.core.BlockPos;
@@ -132,8 +130,10 @@ public record HardwareControllerInputPayload(Target target, BlockPos pos, UUID s
                             && Objects.equals(menu.getContentPos(), payload.pos())
                             && Objects.equals(menu.getContentSubLevelId(), payload.subLevelId());
                     if (controller != null && (openMenuTarget || controller.canPlayerUse(player)
-                            || DiagnosticTabletRemoteSessions.isInteractionAuthorized(
+                            // Consumer integration: addon_HardwareControllerInputPayload_1
+                            || com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions.isInteractionAuthorized(
                             player, payload.pos(), payload.subLevelId()))) {
+                            // End consumer integration: addon_HardwareControllerInputPayload_1
                         if(controller instanceof com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity advanced){
                             advanced.applyHardwareControllerInput(player, payload.values());
                         }else{
@@ -142,10 +142,12 @@ public record HardwareControllerInputPayload(Target target, BlockPos pos, UUID s
                         }
                     }
                 }
-                case PORTABLE -> PortableContraptionControllerRuntime.handleHardwareInput(
+                // Consumer integration: addon_HardwareControllerInputPayload_2
+                case PORTABLE -> com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime.handleHardwareInput(
                         player, payload.hand(), payload.advanced(), payload.values());
-                case LECTERN -> PortableContraptionControllerRuntime.handleLecternHardwareInput(
+                case LECTERN -> com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime.handleLecternHardwareInput(
                         player, payload.pos(), payload.advanced(), payload.values());
+                // End consumer integration: addon_HardwareControllerInputPayload_2
             }
         });
     }

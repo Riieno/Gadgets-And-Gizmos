@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.registry.AccContentRegistry;
 import com.rieno.gadgetsandgizmos.compat.create.CTCreateContraptionCompat;
 import com.rieno.gadgetsandgizmos.content.ThrusterBearingBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ShippingScheduleInstructions;
@@ -45,6 +46,7 @@ public final class CreateThrusters {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     public static final String MOD_ID = "createthrusters";
+    public static final int GRAPH_EDITOR_PORT = 48574;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -68,6 +70,7 @@ public final class CreateThrusters {
         CTBlockEntityDataAdapters.register();
         CTUniversalDisplayAdapterConnections.register();
         CTDataComponents.register(modEventBus);
+        AccContentRegistry.register(modEventBus);
         CTAdvancements.REGISTRAR.register(modEventBus);
         CTBlocks.REGISTRAR.register(modEventBus);
         CTItems.REGISTRAR.register(modEventBus);
@@ -80,6 +83,8 @@ public final class CreateThrusters {
         CTRecipeSerializers.REGISTRAR.register(modEventBus);
         CTSoundEvents.REGISTRAR.register(modEventBus);
         CTLootModifiers.REGISTRAR.register(modEventBus);
+        com.rieno.gadgetsandgizmos.content.SmartContainerConversions.REGISTRAR.register(modEventBus);
+        com.rieno.gadgetsandgizmos.content.SmartContainerConversions.register();
         modEventBus.addListener(CTDisplaySources::onCommonSetup);
         modEventBus.addListener(CTDisplayTargets::onCommonSetup);
         modEventBus.addListener(CTCreateContraptionCompat::onCommonSetup);

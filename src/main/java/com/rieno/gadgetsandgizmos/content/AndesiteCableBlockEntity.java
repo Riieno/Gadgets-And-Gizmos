@@ -69,7 +69,12 @@ public class AndesiteCableBlockEntity extends BlockEntity {
 
     // Initialize the andesite cable
     public AndesiteCableBlockEntity(BlockPos pos, BlockState blockState) {
-        super(CTBlockEntities.ANDESITE_CABLE.get(), pos, blockState);
+        this(CTBlockEntities.ANDESITE_CABLE.get(), pos, blockState);
+    }
+
+    // Let cable-like blocks share the FE routing under their own block entity type
+    protected AndesiteCableBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type, BlockPos pos, BlockState blockState) {
+        super(type, pos, blockState);
         for (Direction dir : Direction.values()) {
             sidedViews.put(dir, new CableEnergyView(dir));
         }
@@ -134,7 +139,7 @@ public class AndesiteCableBlockEntity extends BlockEntity {
             processedCablePositions.addAll(network);
             List<EnergyEndpoint> sources = collectExternalEndpoints(network, null, EndpointMode.EXTRACT);
             List<EnergyEndpoint> targets = collectExternalEndpoints(network, null, EndpointMode.RECEIVE);
-            movedAny = EnergyTransfer.transfer(sources.stream().map(endpoint -> endpoint.storage).toList(),
+            movedAny = EnergyTransfer.route(sources.stream().map(endpoint -> endpoint.storage).toList(),
                     targets.stream().map(endpoint -> endpoint.storage).toList()) > 0L;
         } finally {
             exitRoutingGuard();
@@ -155,7 +160,7 @@ public class AndesiteCableBlockEntity extends BlockEntity {
         try {
             Set<BlockPos> network = collectCableNetwork();
             List<EnergyEndpoint> targets = collectExternalEndpoints(network, sourceSide, EndpointMode.RECEIVE);
-            moved = offerToEndpoints(targets, null, maxReceive, simulate);
+            moved = offerToEndpoints(targets, pushingStorage(sourceSide), maxReceive, simulate);
         } finally {
             exitRoutingGuard();
         }
@@ -164,76 +169,6 @@ public class AndesiteCableBlockEntity extends BlockEntity {
             setChanged();
         }
         return moved;
-    }
-
-    // Route the extract
-    private int routeExtract(@Nullable Direction sourceSide, int maxExtract, boolean simulate) {
-        if (level == null || maxExtract <= 0 || !enterRoutingGuard()) {
-            return 0;
-        }
-
-        int pulled = 0;
-        try {
-            Set<BlockPos> network = collectCableNetwork();
-            List<EnergyEndpoint> sources = collectExternalEndpoints(network, sourceSide, EndpointMode.EXTRACT);
-            int remaining = maxExtract;
-            for (EnergyEndpoint src : sources) {
-                if (remaining <= 0) {
-                    break;
-                }
-                int extracted = src.storage.extractEnergy(remaining, simulate);
-                if (extracted <= 0) {
-                    continue;
-                }
-                pulled += extracted;
-                remaining -= extracted;
-            }
-        } finally {
-            exitRoutingGuard();
-        }
-
-        if (pulled > 0 && !simulate) {
-            setChanged();
-        }
-        return pulled;
-    }
-
-    // Combine the energy stored
-    private int aggregateEnergyStored() {
-        if (level == null || !enterRoutingGuard()) {
-            return 0;
-        }
-
-        long total = 0L;
-        try {
-            Set<BlockPos> network = collectCableNetwork();
-            List<EnergyEndpoint> endpoints = collectExternalEndpoints(network, null, EndpointMode.ANY);
-            for (EnergyEndpoint endpoint : endpoints) {
-                total += Math.max(0, endpoint.storage.getEnergyStored());
-            }
-        } finally {
-            exitRoutingGuard();
-        }
-        return (int) Math.min(Integer.MAX_VALUE, total);
-    }
-
-    // Combine the energy capacity
-    private int aggregateEnergyCapacity() {
-        if (level == null || !enterRoutingGuard()) {
-            return 0;
-        }
-
-        long total = 0L;
-        try {
-            Set<BlockPos> network = collectCableNetwork();
-            List<EnergyEndpoint> endpoints = collectExternalEndpoints(network, null, EndpointMode.ANY);
-            for (EnergyEndpoint endpoint : endpoints) {
-                total += Math.max(0, endpoint.storage.getMaxEnergyStored());
-            }
-        } finally {
-            exitRoutingGuard();
-        }
-        return (int) Math.min(Integer.MAX_VALUE, total);
     }
 
     // Collect the cable network
@@ -318,8 +253,17 @@ public class AndesiteCableBlockEntity extends BlockEntity {
         return endpoints;
     }
 
+    // Get the storage pushing FE into this cable
+    @Nullable
+    private IEnergyStorage pushingStorage(@Nullable Direction sourceSide) {
+        if (level == null || sourceSide == null) return null;
+        BlockPos sourcePos = worldPosition.relative(sourceSide);
+        if (!level.isLoaded(sourcePos)) return null;
+        return level.getCapability(Capabilities.EnergyStorage.BLOCK, sourcePos, sourceSide.getOpposite());
+    }
+
     // Get the offer to endpoints
-    private static int offerToEndpoints(List<EnergyEndpoint> endpoints, @Nullable EndpointKey excludedKey,
+    private static int offerToEndpoints(List<EnergyEndpoint> endpoints, @Nullable IEnergyStorage pusher,
                                         int amount, boolean simulate) {
         int remaining = amount;
         int moved = 0;
@@ -327,7 +271,7 @@ public class AndesiteCableBlockEntity extends BlockEntity {
             if (remaining <= 0) {
                 break;
             }
-            if (endpoint.key.equals(excludedKey)) {
+            if (pusher != null && !EnergyTransfer.canRoute(pusher, endpoint.storage)) {
                 continue;
             }
             int accepted = endpoint.storage.receiveEnergy(remaining, simulate);
@@ -364,13 +308,6 @@ public class AndesiteCableBlockEntity extends BlockEntity {
             @Override
             boolean accepts(IEnergyStorage storage) {
                 return storage.canExtract();
-            }
-        },
-        ANY {
-            // Check if this accepts the value
-            @Override
-            boolean accepts(IEnergyStorage storage) {
-                return true;
             }
         };
 
@@ -449,28 +386,28 @@ public class AndesiteCableBlockEntity extends BlockEntity {
             return routeReceive(sourceSide, maxReceive, simulate);
         }
 
-        // Extract the energy
+        // Cables only pass FE along, so nothing can be pulled out of them
         @Override
         public int extractEnergy(int maxExtract, boolean simulate) {
-            return routeExtract(sourceSide, maxExtract, simulate);
+            return 0;
         }
 
-        // Get the energy stored
+        // Cables hold no FE of their own
         @Override
         public int getEnergyStored() {
-            return aggregateEnergyStored();
+            return 0;
         }
 
-        // Get the max energy stored
+        // Cables have no internal buffer
         @Override
         public int getMaxEnergyStored() {
-            return aggregateEnergyCapacity();
+            return 0;
         }
 
         // Check if this can extract
         @Override
         public boolean canExtract() {
-            return true;
+            return false;
         }
 
         // Check if this can receive

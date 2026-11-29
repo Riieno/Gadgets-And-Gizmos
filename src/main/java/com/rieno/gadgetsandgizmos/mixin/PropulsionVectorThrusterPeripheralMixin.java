@@ -45,8 +45,8 @@ public abstract class PropulsionVectorThrusterPeripheralMixin {
             description = "Sets the vector angle override in degrees.")
     public final void setVectorAngles(double xDegrees, double yDegrees) throws LuaException {
         ct$angleTarget().createThrusters$setVectorAngles(
-                ct$validateAngle("xDegrees", xDegrees, PropulsionVectorThrusterAngles.maxAngleDegrees()),
-                ct$validateAngle("yDegrees", yDegrees, PropulsionVectorThrusterAngles.maxAngleDegrees()));
+                ct$validateAngle("xDegrees", xDegrees, PropulsionVectorThrusterAngles.maxAngleDegrees(ct$angleTarget())),
+                ct$validateAngle("yDegrees", yDegrees, PropulsionVectorThrusterAngles.maxAngleDegrees(ct$angleTarget())));
     }
 
     // Get the vector angles
@@ -63,8 +63,8 @@ public abstract class PropulsionVectorThrusterPeripheralMixin {
             description = "Returns the minimum and maximum vector angles in degrees.")
     public final Map<String, Object> getVectorAngleLimits() throws LuaException {
         return Map.of(
-                "min", -PropulsionVectorThrusterAngles.maxAngleDegrees(),
-                "max", PropulsionVectorThrusterAngles.maxAngleDegrees());
+                "min", -PropulsionVectorThrusterAngles.maxAngleDegrees(ct$angleTarget()),
+                "max", PropulsionVectorThrusterAngles.maxAngleDegrees(ct$angleTarget()));
     }
 
     // Clear the vector angles

@@ -124,6 +124,7 @@ public final class CTCreativeTabs {
         blockCount += accept(displayItems, searchItems, CTItems.FUEL_OXIDIZER);
         blockCount += accept(displayItems, searchItems, CTItems.ALTERNATOR);
         blockCount += accept(displayItems, searchItems, CTItems.ANDESITE_CABLE);
+        blockCount += accept(displayItems, searchItems, CTItems.BLACKSTONE_PIPE);
         blockCount += accept(displayItems, searchItems, CTItems.INDUSTRIAL_MOTOR);
         blockCount += accept(displayItems, searchItems, CTItems.VARIABLE_TRANSMISSION);
         blockCount += accept(displayItems, searchItems, CTItems.VERTICAL_VARIABLE_TRANSMISSION);
@@ -148,6 +149,7 @@ public final class CTCreativeTabs {
         blockCount += accept(displayItems, searchItems, CTItems.ANALOGUE_CONTRAPTION_CONTROLLER);
         blockCount += accept(displayItems, searchItems, CTItems.ADVANCED_CONTRAPTION_CONTROLLER);
         blockCount += accept(displayItems, searchItems, CTItems.SHIP_CONTROL_MODULE);
+        blockCount += accept(displayItems, searchItems, CTItems.COMPUTE_MODULE);
         blockCount += accept(displayItems, searchItems, CTItems.SHIP_COUPLER);
         blockCount += accept(displayItems, searchItems, CTItems.ACC_DISPLAY);
         blockCount += accept(displayItems, searchItems, CTItems.CAMERA);
@@ -170,6 +172,7 @@ public final class CTCreativeTabs {
         // -----------------------------------------------------ITEMS-----------------------------------------------------
         row = addSectionBanner(displayItems, ITEMS_SECTION, row);
         int itemCount = 0;
+        for(var upgrade : CTItems.COMPUTE_UPGRADES.values()) itemCount += accept(displayItems, searchItems, upgrade);
         itemCount += accept(displayItems, searchItems, CTItems.BLACKSTONE_ALLOY);
         itemCount += accept(displayItems, searchItems, CTItems.BLACKSTONE_SHEET);
         itemCount += accept(displayItems, searchItems, CTItems.COMPUTATION_MECHANISM);
@@ -220,6 +223,9 @@ public final class CTCreativeTabs {
         accept(displayItems, searchItems, CTItems.MUSIC_DISC_KINETIC_CURRENCY);
         accept(displayItems, searchItems, CTItems.MUSIC_DISC_TWISTED_ALIVE);
         accept(displayItems, searchItems, CTItems.MUSIC_DISC_UNPLUG_THE_EARTH);
+        accept(displayItems, searchItems, CTItems.MUSIC_DISC_ALVEOLI_ALVEOLAR);
+        accept(displayItems, searchItems, CTItems.MUSIC_DISC_DREGS_DAGGERS);
+        accept(displayItems, searchItems, CTItems.MUSIC_DISC_2232);
     }
 
     // Get the sections

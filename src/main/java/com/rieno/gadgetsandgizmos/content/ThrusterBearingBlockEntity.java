@@ -333,7 +333,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
             return false;
         }
         UUID subLevelId = getSubLevelID();
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(level, subLevelId, platePos)) {
+        if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, subLevelId, platePos)) {
             if (subLevelId == null) {
                 return true;
             }
@@ -342,7 +342,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
                 return true;
             }
             nextAssembledPlateLoadRetryTick = gameTime + ASSEMBLED_PLATE_LOAD_RETRY_TICKS;
-            if (!SubLevelBlockEntityCollector.ensureTargetLoaded(level, subLevelId, platePos)) {
+            if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(level, subLevelId, platePos)) {
                 return true;
             }
         }
@@ -946,6 +946,9 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
     }
 
     // Apply the direct controller signal
+    // Expose swivel input bounds to controllers through the library contract
+    @Override public float minimumDirectControlSignal(){ return getAngleMode() == AngleMode.SWIVEL ? -1 : 0; }
+
     @Override
     public void applyDirectControllerSignal(String channelId, float value) {
         float clamped = normalizeDirectInput(value);
@@ -1433,6 +1436,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
     // Get the servo input angle degrees
     public double getServoInputAngleDegrees() {
+        if(controlMode == ControlMode.COMPUTER) return Double.NaN;
         KineticBlockEntity inputCog = getExtraKinetics();
         if (inputCog == null) {
             return trackedServoInputInitialized ? trackedServoInputAngleDeg : Double.NaN;
@@ -1976,7 +1980,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
     // Apply the gearbox servo angle degrees
     public boolean applyGearboxServoAngleDegrees(double angleDegrees) {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide || !canAcceptSmartGearboxServoAngle(null)) {
             return false;
         }
 
@@ -1997,6 +2001,12 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
             updateServoCoefficients();
         }
         return true;
+    }
+
+    // Reserve computer mode for controller targets instead of cogwheel angles
+    @Override
+    public boolean canAcceptSmartGearboxServoAngle(Direction inputSide) {
+        return controlMode != ControlMode.COMPUTER;
     }
 
     // Accept the smart gearbox servo angle degrees
@@ -2806,7 +2816,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
         if (!isAssembled()) return true;
         BlockPos platePos = getPlatePos();
         return level != null && platePos != null
-                && SubLevelBlockEntityCollector.isTargetLoaded(level, getSubLevelID(), platePos);
+                && com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, getSubLevelID(), platePos);
     }
 
     // Get the current attached-thruster schema revision

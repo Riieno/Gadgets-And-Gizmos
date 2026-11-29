@@ -10,6 +10,9 @@ package com.rieno.gadgetsandgizmos.registry;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.lib.item.CreateDescriptionItem;
+import com.rieno.gadgetsandgizmos.lib.item.TooltipItem;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import com.rieno.gadgetsandgizmos.content.ScorchingOxidizedSolidFuelItem;
 import com.rieno.gadgetsandgizmos.content.AnalogueJoystickBlockItem;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockItem;
@@ -156,11 +159,13 @@ public final class CTItems {
     public static final DeferredItem<BlockItem> ANALOGUE_CONTRAPTION_CONTROLLER = register("analogue_contraption_controller",
         () -> new AnalogueContraptionControllerBlockItem(CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER.get(), new Item.Properties()));
     @Nullable
-    public static final DeferredItem<BlockItem> ADVANCED_CONTRAPTION_CONTROLLER = register("advanced_contraption_controller",
-        () -> new AdvancedContraptionControllerBlockItem(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER_ITEM;
     @Nullable
-    public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE = register("ship_control_module",
-        () -> new CTTooltipBlockItem(CTBlocks.SHIP_CONTROL_MODULE.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE = AccContentRegistry.SHIP_CONTROL_MODULE_ITEM;
+    public static final java.util.Map<String, DeferredItem<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem>> COMPUTE_UPGRADES = ComputeModuleUpgrades.register(REGISTRAR);
+    @Nullable
+    public static final DeferredItem<BlockItem> COMPUTE_MODULE = CTBlocks.COMPUTE_MODULE == null ? null
+            : register("compute_module", () -> new com.rieno.gadgetsandgizmos.content.ComputeModuleBlockItem(CTBlocks.COMPUTE_MODULE.get(), new Item.Properties()));
     @Nullable
     public static final DeferredItem<BlockItem> SHIP_COUPLER = register("ship_coupler",
         () -> new CTTooltipBlockItem(CTBlocks.SHIP_COUPLER.get(), new Item.Properties()));
@@ -210,6 +215,8 @@ public final class CTItems {
     @Nullable
         public static final DeferredItem<BlockItem> ANDESITE_CABLE = register("andesite_cable",
             () -> new CTTooltipBlockItem(CTBlocks.ANDESITE_CABLE.get(), new Item.Properties()));
+        public static final DeferredItem<BlockItem> BLACKSTONE_PIPE = register("blackstone_pipe",
+            () -> new CTTooltipBlockItem(CTBlocks.BLACKSTONE_PIPE.get(), new Item.Properties()));
     @Nullable
         public static final DeferredItem<BlockItem> INDUSTRIAL_MOTOR = register("industrial_motor",
             () -> new CTTooltipBlockItem(CTBlocks.INDUSTRIAL_MOTOR.get(), new Item.Properties()));
@@ -286,8 +293,7 @@ public final class CTItems {
     public static final DeferredItem<PhysicsStaffItem> PHYSICS_STAFF = register("physics_staff",
             CTItems::createPhysicsStaffItem);
     @Nullable
-    public static final DeferredItem<ContraptionNetworkLinkerItem> CONTRAPTION_NETWORK_LINKER = register("contraption_network_linker",
-            CTItems::createContraptionNetworkLinkerItem);
+    public static final DeferredItem<ContraptionNetworkLinkerItem> CONTRAPTION_NETWORK_LINKER = AccContentRegistry.NETWORK_LINKER;
     @Nullable
     public static final DeferredItem<Item> CONFIGURATION_CLIPBOARD = register("configuration_clipboard",
             () -> new ConfigurationClipboardItem(new Item.Properties().stacksTo(1)));
@@ -342,6 +348,15 @@ public final class CTItems {
     @Nullable
     public static final DeferredItem<Item> MUSIC_DISC_UNPLUG_THE_EARTH = register("music_disc_unplug_the_earth",
             () -> musicDisc(CTJukeboxSongs.UNPLUG_THE_EARTH));
+    @Nullable
+    public static final DeferredItem<Item> MUSIC_DISC_ALVEOLI_ALVEOLAR = register("music_disc_alveoli_alveolar",
+            () -> albumMusicDisc(CTJukeboxSongs.ALVEOLI_ALVEOLAR));
+    @Nullable
+    public static final DeferredItem<Item> MUSIC_DISC_DREGS_DAGGERS = register("music_disc_dregs_daggers",
+            () -> albumMusicDisc(CTJukeboxSongs.DREGS_DAGGERS));
+    @Nullable
+    public static final DeferredItem<Item> MUSIC_DISC_2232 = register("music_disc_2232",
+            () -> albumMusicDisc(CTJukeboxSongs.TRACK_2232));
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -368,6 +383,13 @@ public final class CTItems {
     // Get the music disc
     private static Item musicDisc(ResourceKey<JukeboxSong> song) {
         return new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE).jukeboxPlayable(song));
+    }
+
+    // Keep the album visible alongside the jukebox song title
+    private static Item albumMusicDisc(ResourceKey<JukeboxSong> song){
+        return new TooltipItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE).jukeboxPlayable(song),
+                Component.translatable("item.createthrusters.music_disc.album",
+                        Component.translatable("album.createthrusters.surely_not")).withStyle(ChatFormatting.GRAY));
     }
 
     // Create the physics staff item

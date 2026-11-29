@@ -228,7 +228,7 @@ final class ControllerRuntimeObserver {
     // Get the worn goggles
     static ItemStack wornGoggles(LivingEntity wearer) {
         ItemStack head = wearer.getItemBySlot(EquipmentSlot.HEAD);
-        if (PhysicsGogglesItem.isFunctionalGoggles(head)) {
+        if (com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(head)) {
             return head;
         }
         if (!(wearer instanceof Player player)) {
@@ -272,10 +272,11 @@ final class ControllerRuntimeObserver {
                 curiosInventoryClass = inventoryValue.getClass();
                 curiosFindMethod = curiosInventoryClass.getMethod("findFirstCurio", Item.class);
             }
-            ItemStack res = findCurio(inventoryValue, CTItems.PHYSICS_GOGGLES == null
-                    ? null : CTItems.PHYSICS_GOGGLES.get());
-            return res.isEmpty() ? findCurio(inventoryValue, CTItems.PILOT_CAP == null
-                    ? null : CTItems.PILOT_CAP.get()) : res;
+            for(var item : com.rieno.gadgetsandgizmos.lib.control.ControllerWearables.items()){
+                ItemStack res = findCurio(inventoryValue, item);
+                if(!res.isEmpty()) return res;
+            }
+            return ItemStack.EMPTY;
         } catch (ReflectiveOperationException ignored) {
             return ItemStack.EMPTY;
         }
@@ -292,10 +293,11 @@ final class ControllerRuntimeObserver {
             if (capability == null) {
                 return ItemStack.EMPTY;
             }
-            ItemStack res = findAccessory(capability, CTItems.PHYSICS_GOGGLES == null
-                    ? null : CTItems.PHYSICS_GOGGLES.get());
-            return res.isEmpty() ? findAccessory(capability, CTItems.PILOT_CAP == null
-                    ? null : CTItems.PILOT_CAP.get()) : res;
+            for(var item : com.rieno.gadgetsandgizmos.lib.control.ControllerWearables.items()){
+                ItemStack res = findAccessory(capability, item);
+                if(!res.isEmpty()) return res;
+            }
+            return ItemStack.EMPTY;
         } catch (ReflectiveOperationException ignored) {
             return ItemStack.EMPTY;
         }

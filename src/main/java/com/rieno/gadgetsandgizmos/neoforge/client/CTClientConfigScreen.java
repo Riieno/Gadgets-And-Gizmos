@@ -44,7 +44,7 @@ public final class CTClientConfigScreen {
                 CTConfigs.COMMON_SPEC,
                 CTConfigs.SERVER_SPEC));
         modContainer.registerExtensionPoint(IConfigScreenFactory.class,
-                (container, parent) -> new ConfigurationScreen(container, parent));
+                (container, parent) -> com.rieno.gadgetsandgizmos.lib.client.render.GuiTextShadows.manage(new ConfigurationScreen(container, parent)));
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CTClientConfigScreen::addMenuButton);
     }
 
@@ -55,7 +55,8 @@ public final class CTClientConfigScreen {
             evt.addListener(new ItemIconButton(anchor.getX() - anchor.getWidth() - 4, anchor.getY(),
                     anchor.getWidth(), anchor.getHeight(), Component.translatable("createthrusters.menu.config"),
                     CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get().asItem().getDefaultInstance(),
-                    button -> Minecraft.getInstance().setScreen(new BaseConfigScreen(evt.getScreen(), CreateThrusters.MOD_ID))));
+                    button -> Minecraft.getInstance().setScreen(com.rieno.gadgetsandgizmos.lib.client.render.GuiTextShadows.manage(
+                            new BaseConfigScreen(evt.getScreen(), CreateThrusters.MOD_ID)))));
             return;
         }
     }

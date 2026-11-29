@@ -1,7 +1,7 @@
 package com.rieno.gadgetsandgizmos.content.advanced;
 
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.CameraBlockEntity;
+import com.rieno.gadgetsandgizmos.lib.view.GraphViewSource;
 import com.rieno.gadgetsandgizmos.lib.view.ViewRaycast;
 import com.rieno.gadgetsandgizmos.lib.view.ViewRig;
 import net.minecraft.nbt.CompoundTag;
@@ -20,14 +20,14 @@ public final class CameraGraphNodes{
         if(!simulation && com.rieno.gadgetsandgizmos.content.BoundGlassesCamera.pairId(
                 com.rieno.gadgetsandgizmos.content.BoundGlassesCamera.selection(node, input.apply("target"))) != null)
             return com.rieno.gadgetsandgizmos.content.BoundGlassesCamera.value(controller, node, port, input);
-        CameraBlockEntity camera = configure(controller, node, input, simulation);
+        GraphViewSource camera = configure(controller, node, input, simulation);
         return camera == null ? unavailable(port) : GraphRuntime.fromLibraryValue(camera.graphValue(port));
     }
     // Apply controls even when no ray output is connected or inspected
-    public static CameraBlockEntity configure(AdvancedContraptionControllerBlockEntity controller,
+    public static GraphViewSource configure(AdvancedContraptionControllerBlockEntity controller,
             AdvancedGraphDocument.Node node, Function<String, AdvancedGraphDocument.Value> input,
             boolean simulation){
-        CameraBlockEntity camera = controller == null || simulation ? null
+        GraphViewSource camera = controller == null || simulation ? null
                 : controller.graphCamera(node, input.apply("target"));
         if(camera == null) return null;
         ViewRig.Mode mode;

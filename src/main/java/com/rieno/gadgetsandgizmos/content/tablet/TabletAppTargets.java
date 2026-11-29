@@ -28,6 +28,13 @@ final class TabletAppTargets{
         return tablet.getLevel().getBlockEntity(tablet.getBlockPos().relative(tablet.getBlockState().getValue(DiagnosticTabletBlock.FACING).getOpposite()));
     }
 
+    // Get the placed tablet block an action came from
+    static BlockEntity placedTablet(TabletActionContext ctx){
+        if(!ctx.placedSource() || ctx.sourceBlockPos() == null) return null;
+        var be = SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(), ctx.sourceSubLevelId(), ctx.sourceBlockPos());
+        return be instanceof DiagnosticTabletBlockEntity ? be : null;
+    }
+
     static DiagnosticTabletData.Binding pair(TabletActionContext ctx, ResourceLocation app){
         var selections = DiagnosticTabletAppStorage.selections(ctx.player().server, ctx.sourceTabletId(), app);
         var binding = selections.isEmpty() ? DiagnosticTabletAppStorage.selectedBinding(ctx.player().server, ctx.sourceTabletId(), app) : selections.getLast();

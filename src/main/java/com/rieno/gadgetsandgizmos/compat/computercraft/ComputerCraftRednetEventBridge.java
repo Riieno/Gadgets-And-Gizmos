@@ -87,8 +87,8 @@ public final class ComputerCraftRednetEventBridge implements AdvancedControllerN
     public static void install() {
         AdvancedControllerNamedEventBus.installExternalBridge(INSTANCE);
         if (transportSubscription == null) {
-            transportSubscription = NamedEventBus.subscribe("computercraft:rednet",
-                    INSTANCE::publish);
+            transportSubscription = NamedEventBus.shareTransport("computercraft:rednet",
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "rednet"), INSTANCE::publish);
         }
     }
 
@@ -155,7 +155,7 @@ public final class ComputerCraftRednetEventBridge implements AdvancedControllerN
         AdvancedContraptionControllerBlockEntity controller = receiver.controller;
         if (!valid(controller) || packet == null
                 || packet.channel() != REDNET_BROADCAST_CHANNEL
-                || packet.sender() instanceof NamedEventSender
+                || packet.sender() instanceof com.rieno.gadgetsandgizmos.lib.namedevents.NamedEventPacketOrigin
                 || !(packet.payload() instanceof Map<?, ?> message)) {
             return;
         }
@@ -249,7 +249,7 @@ public final class ComputerCraftRednetEventBridge implements AdvancedControllerN
             Level level,
             Vec3 position,
             String endpointId
-    ) implements PacketSender {
+    ) implements PacketSender, com.rieno.gadgetsandgizmos.lib.namedevents.NamedEventPacketOrigin {
         // Get the controller level
         @Override
         public Level getLevel() {

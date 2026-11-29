@@ -10,7 +10,6 @@ package com.rieno.gadgetsandgizmos.neoforge.network;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.content.ShippingAutoRefuelSettings;
-import com.rieno.gadgetsandgizmos.content.ShippingScheduleItem;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -64,7 +63,9 @@ public record ShippingAutoRefuelPayload(InteractionHand hand, boolean enabled,
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
             ItemStack stack = player.getItemInHand(payload.hand());
-            if (!(stack.getItem() instanceof ShippingScheduleItem)) return;
+            // Consumer integration: addon_ShippingAutoRefuelPayload_1
+            if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.ShippingScheduleItem)) return;
+            // End consumer integration: addon_ShippingAutoRefuelPayload_1
             ShippingAutoRefuelSettings.write(stack, new ShippingAutoRefuelSettings(
                     payload.enabled(), payload.thresholdPercent(), payload.dockFilter()));
         });

@@ -1,0 +1,21 @@
+{
+  "type": "createthrusters:media_upgrade",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NCN",
+    "NNN"
+  ],
+  "key": {
+    "N": {
+      "item": "create:andesite_alloy"
+    },
+    "C": {
+      "tag": "createthrusters:minidisks"
+    }
+  },
+  "result": {
+    "id": "createthrusters:ssd_tier_1",
+    "count": 1
+  }
+}

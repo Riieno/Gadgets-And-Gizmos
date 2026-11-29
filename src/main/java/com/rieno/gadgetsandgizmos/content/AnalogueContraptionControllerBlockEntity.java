@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
 import com.rieno.gadgetsandgizmos.lib.text.LocalizedText;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache;
@@ -24,7 +23,6 @@ import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
 import com.rieno.gadgetsandgizmos.lib.item.BlockEntityItemDrops;
 import com.rieno.gadgetsandgizmos.lib.schematic.SchematicSnapshotProvider;
 import com.rieno.gadgetsandgizmos.lib.schematic.SchematicPlacementScope;
-import com.simibubi.create.api.contraption.transformable.TransformableBlockEntity;
 import com.simibubi.create.content.contraptions.StructureTransform;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerBindingOwner;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerMechanic;
@@ -43,28 +41,13 @@ import com.rieno.gadgetsandgizmos.neoforge.network.ContraptionNetworkLinkerSnaps
 import com.rieno.gadgetsandgizmos.neoforge.network.ControllerRuntimeSyncPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.simibubi.create.Create;
-import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
-import com.simibubi.create.api.schematic.requirement.SpecialBlockEntityItemRequirement;
 import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
-import com.simibubi.create.content.redstone.link.IRedstoneLinkable;
-import com.simibubi.create.content.redstone.link.RedstoneLinkNetworkHandler;
-import com.simibubi.create.infrastructure.config.AllConfigs;
-import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.physics.archive.SchematicMaterialData;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
-import com.simibubi.create.foundation.blockEntity.behaviour.CenteredSideValueBoxTransform;
-import com.simibubi.create.foundation.blockEntity.behaviour.ValueBoxTransform;
-import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.INamedIconOptions;
-import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour;
-import com.simibubi.create.foundation.gui.AllIcons;
-import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.schematic.SubLevelSchematicSerializationContext;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import net.createmod.catnip.data.Couple;
-import net.createmod.catnip.math.VecHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -82,21 +65,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -119,9 +99,9 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 // Handle controller inputs, layout and linked outputs
-public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation,
-        MenuProvider, com.rieno.gadgetsandgizmos.lib.discovery.INamedBlockEntity, BlockEntitySubLevelActor,
-        SchematicMaterialData, SpecialBlockEntityItemRequirement, SchematicSnapshotProvider, TransformableBlockEntity {
+public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsandgizmos.lib.blockentity.SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntityProvider,
+        MenuProvider, com.rieno.gadgetsandgizmos.lib.discovery.INamedBlockEntity,
+        SchematicMaterialData, SchematicSnapshotProvider {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -248,7 +228,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         // Check if the item is valid
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ContraptionNetworkLinkerItem)) {
+            if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)) {
                 return false;
             }
             ServerLevel serverLevel = SableLevelApi.serverLevel(level);
@@ -437,7 +417,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         }
 
         BlockEntity restoredBlockEntity = level.getBlockEntity(worldPosition);
-        if(restoredBlockEntity instanceof ShipControlModuleBlockEntity module
+        if(restoredBlockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity module
                 && this instanceof AdvancedContraptionControllerBlockEntity advanced){
             module.setPlacerId(advanced.shipPermissionModulePlacerId());
         }
@@ -456,7 +436,6 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Add the behaviours
-    @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
 
     }
@@ -465,6 +444,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     @Override
     public void initialize() {
         super.initialize();
+        com.rieno.gadgetsandgizmos.lib.view.BlockShapeInteractionTarget.register(this);
         if (level != null && !level.isClientSide) {
             if (!finalizePendingControllerSchematicImport()) {
                 return;
@@ -565,16 +545,19 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
 
     // Check if the controller runtime is loaded
     protected boolean isControllerRuntimeLoaded() {
-        return SablePhysicsBodyApi.isBlockEntityLoaded(this);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isBlockEntityLoaded(this);
     }
 
     // Send the runtime data
     protected void sendRuntimeData() {
-        if (level == null || level.isClientSide
+// Consumer integration: addon_AnalogueContraptionControllerBlockEntity_1
+if (level == null || level.isClientSide
                 || this instanceof PortableAnalogueContraptionControllerBlockEntity
                 || this instanceof PortableAdvancedContraptionControllerBlockEntity) {
             return;
         }
+// End consumer integration: addon_AnalogueContraptionControllerBlockEntity_1
+
         MinecraftServer server = level.getServer();
         if (server == null) {
             return;
@@ -881,33 +864,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
 
     // Get the current wireless signal
     private int currentWirelessSignal(Level linkLevel, ControllerLinkInputTarget receiver) {
-        if (linkLevel == null || receiver == null || !receiver.binding().isBound()) {
-            return 0;
-        }
-        Set<IRedstoneLinkable> network = Create.REDSTONE_LINK_NETWORK_HANDLER.getNetworkOf(linkLevel, receiver);
-        if (network == null || network.isEmpty()) {
-            return 0;
-        }
-        int maxSignal = 0;
-        for (IRedstoneLinkable candidate : network) {
-            if (candidate == null || candidate == receiver || !candidate.isAlive()) {
-                continue;
-            }
-            int transmittedStrength = net.minecraft.util.Mth.clamp(candidate.getTransmittedStrength(), 0, 15);
-            if (transmittedStrength <= 0) {
-                continue;
-            }
-            BlockPos candidateLocation = candidate.getLocation();
-            BlockPos receiverLocation = receiver.getLocation();
-            if (candidateLocation == null || receiverLocation == null) {
-                continue;
-            }
-            maxSignal = Math.max(maxSignal, transmittedStrength);
-            if (maxSignal >= 15) {
-                break;
-            }
-        }
-        return maxSignal;
+        return receiver == null ? 0 : receiver.link.signal(linkLevel);
     }
 
     // Get the list channel ids
@@ -1910,7 +1867,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
                                     // ------------------------------------STATE CHECK------------------------------------
                                     if (updated == state && !changed) {
                                         if (DEBUG_LINKER_FACE_IO) {
-                                            Create.LOGGER.info(
+                                            com.mojang.logging.LogUtils.getLogger().info(
                                                     "[CT-LinkerFaceIO] write-skip pos={} strength={} option={} prop={} exactBefore={} reason=no-state-change",
                                                     targetPos,
                                                     strength,
@@ -1925,7 +1882,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
                                             ? null
                                             : readNamedSignalProperty(updated, signalPropertyKey);
                                     if (DEBUG_LINKER_FACE_IO) {
-                                        Create.LOGGER.info(
+                                        com.mojang.logging.LogUtils.getLogger().info(
                                                 "[CT-LinkerFaceIO] write-apply pos={} strength={} option={} prop={} exactBefore={} exactAfter={} stateChanged={}",
                                                 targetPos,
                                                 strength,
@@ -2356,7 +2313,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
             target.accept(new AnalogueSignalPacket(id, val, level.getGameTime(),
                     worldPosition.toShortString(), "analogue_contraption_controller"));
             if (target.isRegistered()) {
-                Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(resolveLinkLevel(level), target);
+                target.link.update();
             }
         }
     }
@@ -3081,7 +3038,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
             tag.put(ControllerSchematicPayload.BLOCK_ENTITY_TAG, pendingControllerSchematicEnvelope.copy());
             return;
         }
-        writeSchematicPayload(tag, provider, SubLevelSchematicSerializationContext.getCurrentContext());
+        writeSchematicPayload(tag, provider, (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null));
     }
 
     // Capture the complete portable setup from the server for Create's client-side exporter
@@ -3093,7 +3050,6 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Transform pending portable data when Create rotates its detached schematic preview
-    @Override
     public void transform(BlockEntity blockEntity, StructureTransform transform){
         if(pendingControllerSchematicPayload == null) return;
         ControllerCreateSchematicData.remap(pendingControllerSchematicPayload, blockEntity.getBlockPos(),
@@ -3109,7 +3065,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         writeControllerPhysicalState(physical, provider);
         tag.put(ControllerPhysicalState.TAG_KEY, physical);
         SubLevelSchematicSerializationContext schematicContext =
-                SubLevelSchematicSerializationContext.getCurrentContext();
+                (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         if(!clientPacket && pendingControllerSchematicEnvelope != null){
             tag.put(ControllerSchematicPayload.BLOCK_ENTITY_TAG, pendingControllerSchematicEnvelope.copy());
             return;
@@ -3153,7 +3109,6 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Include the flush-mounted backing and its paint in Create and Digisable material bills
-    @Override
     public ItemRequirement getRequiredItems(BlockState state){
         if(unavailableEmbeddedBlockState != null) return ItemRequirement.INVALID;
         if(embeddedSlabState == null) return ItemRequirement.NONE;
@@ -3265,9 +3220,8 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Include control references in schematic saves without tying their runtime lifetime to the controller
-    @Override
     public Iterable<SubLevel> sable$getLoadingDependencies() {
-        SubLevelSchematicSerializationContext ctx = SubLevelSchematicSerializationContext.getCurrentContext();
+        SubLevelSchematicSerializationContext ctx = (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         if (level == null || ctx == null || ctx.getType() != SubLevelSchematicSerializationContext.Type.SAVE) return List.of();
         Set<UUID> subLevelIds = new LinkedHashSet<>();
         collectTargetSubLevelIds(directTargets.values(), subLevelIds);
@@ -3322,7 +3276,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         writeControllerBody(manifestData, provider);
         writeAdditionalControllerManifestData(manifestData, provider);
         SubLevelSchematicSerializationContext schematicContext =
-                SubLevelSchematicSerializationContext.getCurrentContext();
+                (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         boolean schematicCopy = schematicContext != null
                 && schematicContext.getType() == SubLevelSchematicSerializationContext.Type.SAVE;
         if (schematicContext != null) {
@@ -3386,7 +3340,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         if (!snapshot.activeGraph().isEmpty()) {
             controllerData.put("AdvancedActiveGraph", snapshot.activeGraph());
         }
-        CompoundTag remappedControllerData = SubLevelSchematicSerializationContext.getCurrentContext() == null
+        CompoundTag remappedControllerData = (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null) == null
                 ? controllerData
                 : SchematicSubLevelReferenceRemapper.remappedCopy(controllerData);
         remappedControllerData = ControllerPhysicalState.recoverProgram(remappedControllerData, physical);
@@ -3591,7 +3545,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     // Read the analogue contraption controller
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
-        var copyContext = SubLevelSchematicSerializationContext.getCurrentContext();
+        var copyContext = (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         boolean copying = isVirtual() || SchematicPlacementScope.isActive()
                 || copyContext != null && copyContext.getType() == SubLevelSchematicSerializationContext.Type.PLACE;
         if(!clientPacket && copying && ControllerManifestStore.hasControllerMetadata(tag)
@@ -3615,7 +3569,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         if(!clientPacket) pendingControllerSchematicEnvelope = null;
         if(schematicPayload != null) prepareControllerSchematicPayload(schematicPayload);
         SubLevelSchematicSerializationContext schematicContext =
-                SubLevelSchematicSerializationContext.getCurrentContext();
+                (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         if (schematicPayload != null && schematicContext != null) {
             remapSchematicData(schematicPayload, schematicContext);
             if (schematicContext.getType() == SubLevelSchematicSerializationContext.Type.PLACE) {
@@ -4247,7 +4201,6 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Add the goggle tooltip
-    @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         boolean showDetails = CTTooltipHelper.showGoggleDetails(isPlayerSneaking);
         tooltip.add(TooltipComponents.blockTitle(getBlockState()));
@@ -4787,14 +4740,14 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         if (destinationSubLevelId == null && SubLevelBlockEntityCollector.isSubLevelPlotPosition(level, assemblyNewPos)) {
             return false;
         }
-        return SubLevelBlockEntityCollector.ensureTargetLoaded(level, destinationSubLevelId, assemblyNewPos);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(level, destinationSubLevelId, assemblyNewPos);
     }
 
     // Check if this has target
     private boolean hasTargetAt(@Nullable UUID subLevelId, BlockPos pos) {
         return pos != null
                 && (subLevelId != null || !SubLevelBlockEntityCollector.isSubLevelPlotPosition(level, pos))
-                && SubLevelBlockEntityCollector.ensureTargetLoaded(level, subLevelId, pos)
+                && com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(level, subLevelId, pos)
                 && !level.getBlockState(pos).isAir();
     }
 
@@ -5039,7 +4992,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
             signalPropertyKey);
         if (directionalValue != null) {
             if (DEBUG_LINKER_FACE_IO) {
-                Create.LOGGER.info(
+                com.mojang.logging.LogUtils.getLogger().info(
                         "[CT-LinkerFaceIO] read-property pos={} face={} option={} prop={} value={}",
                         targetPos,
                         face,
@@ -5055,7 +5008,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
                 targetState.getDirectSignal(targetLevel, targetPos, face));
         signal = Math.max(signal, targetLevel.getSignal(targetPos.relative(face), face));
         if (DEBUG_LINKER_FACE_IO) {
-            Create.LOGGER.info(
+            com.mojang.logging.LogUtils.getLogger().info(
                     "[CT-LinkerFaceIO] read-fallback-neighbor pos={} face={} option={} prop={} signal={}",
                     targetPos,
                     face,
@@ -5386,7 +5339,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         target.accept(new AnalogueSignalPacket(route.channelId(), outputValue, level.getGameTime(),
                 worldPosition.toShortString(), "analogue_contraption_controller"));
         if (target.isRegistered()) {
-            Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(resolveLinkLevel(level), target);
+            target.link.update();
         }
     }
 
@@ -5985,7 +5938,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
         }
         target.accept(new AnalogueSignalPacket(channelId, outputValue, level.getGameTime(), worldPosition.toShortString(), "analogue_contraption_controller"));
         if (target.isRegistered()) {
-            Create.REDSTONE_LINK_NETWORK_HANDLER.updateNetworkOf(resolveLinkLevel(level), target);
+            target.link.update();
         }
     }
 
@@ -6018,14 +5971,7 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Check if this is in the wireless network
-    private boolean isInWirelessNetwork(Level linkLevel, IRedstoneLinkable target) {
-        if (linkLevel == null || target == null) {
-            return false;
-        }
-        Set<IRedstoneLinkable> network =
-                Create.REDSTONE_LINK_NETWORK_HANDLER.networksIn(linkLevel).get(target.getNetworkKey());
-        return network != null && network.contains(target);
-    }
+
 
     // Get the channel signal source id
     private String channelSignalSourceId(String channelId) {
@@ -6182,7 +6128,8 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
                 : SimulatedHelper.findLoadedBlockEntityExact(
                         level, resolvedTarget.subLevelId(), resolvedTarget.blockPos());
         String resolvedChannelId = resolveDirectSignalChannelId(routeId, resolvedTarget);
-        if (resolvedTargetBe instanceof VectorBearingBlockEntity vectorBearing) {
+// Consumer integration: addon_AnalogueContraptionControllerBlockEntity_2
+if (resolvedTargetBe instanceof VectorBearingBlockEntity vectorBearing) {
             DirectInputSourceContext sourceContext = directInputCtx(routeId, customRoute);
             if (sourceContext != null
                     && vectorBearing.applySourceDirectionalControllerSignal(
@@ -6190,6 +6137,8 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
                 return;
             }
         }
+// End consumer integration: addon_AnalogueContraptionControllerBlockEntity_2
+
         if (resolvedTargetBe instanceof com.rieno.gadgetsandgizmos.lib.control.IDirectControlReceiver receiver) {
             receiver.applyDirectControllerSignal(resolvedChannelId, val);
             return;
@@ -6295,75 +6244,13 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Handle the controller config screen behaviour
-    private static class ControllerConfigScreenBehaviour extends ScrollOptionBehaviour<ControllerConfigControlOption> {
-        // Initialize the controller config screen behaviour
-        public ControllerConfigScreenBehaviour(AnalogueContraptionControllerBlockEntity be, ValueBoxTransform slot) {
-            super(ControllerConfigControlOption.class,
-                    Component.translatable("createthrusters.analogue_controller.config.title"), be, slot);
-            setValue(0);
-        }
 
-        // Check if this accepts value settings
-        @Override
-        public boolean acceptsValueSettings() {
-            return false;
-        }
-
-        // Handle the short interact event
-        @Override
-        public void onShortInteract(Player player, InteractionHand hand, Direction side, BlockHitResult hitResult) {
-            if (getWorld() == null || getWorld().isClientSide) {
-                return;
-            }
-            AnalogueContraptionControllerBlockEntity controller = (AnalogueContraptionControllerBlockEntity) blockEntity;
-            player.openMenu(controller, controller::sendToMenu);
-        }
-    }
 
     // Define the controller config control option values
-    private enum ControllerConfigControlOption implements INamedIconOptions {
-        CONFIGURE;
 
-        // Get the icon
-        @Override
-        public AllIcons getIcon() {
-            return AllIcons.I_CONFIG_OPEN;
-        }
-
-        // Get the translation key
-        @Override
-        public String getTranslationKey() {
-            return "createthrusters.analogue_controller.config.title";
-        }
-    }
 
     // Handle the controller config value box
-    private static class ControllerConfigValueBox extends CenteredSideValueBoxTransform {
-        // Initialize the controller config value box
-        public ControllerConfigValueBox() {
-            super((state, side) -> side.getAxis() != state.getValue(CTDirectionalBlock.FACING).getAxis());
-        }
 
-        // Get the south location
-        @Override
-        protected Vec3 getSouthLocation() {
-
-            return VecHelper.voxelSpace(8.0D, 3.0D, 15.75D);
-        }
-
-        // Get the local offset
-        @Override
-        public Vec3 getLocalOffset(LevelAccessor level, BlockPos pos, BlockState state) {
-
-            return super.getLocalOffset(level, pos, state);
-        }
-
-        // Get the scale
-        @Override
-        public float getScale() {
-            return 0.32f;
-        }
-    }
 
     // Resolve the definition
     private static AnalogueControlChannel resolveDefinition(String channelId) {
@@ -6380,269 +6267,47 @@ public class AnalogueContraptionControllerBlockEntity extends SmartBlockEntity i
     }
 
     // Get the redstone link key
-    private static Couple<RedstoneLinkNetworkHandler.Frequency> redstoneLinkKey(FrequencyBinding binding) {
-        return Couple.create(
-                RedstoneLinkNetworkHandler.Frequency.of(binding.first()),
-                RedstoneLinkNetworkHandler.Frequency.of(binding.second()));
-    }
-
-    // Handle the controller link target
-    private class ControllerLinkTarget implements AnalogueTransmissionTarget, com.rieno.gadgetsandgizmos.lib.control.DistanceIndependentLink {
-        // Channel id
+    // Retain controller routing while the library owns optional wireless implementation types
+    private class ControllerLinkTarget implements AnalogueTransmissionTarget{
         private final String channelId;
-        // Binding
         private final FrequencyBinding binding;
-        // Transmitted strength
         private int transmittedStrength;
-        // Tracks whether controller link target is registered
-        private boolean registered;
-        // Registered level
-        private @Nullable Level registeredLevel;
-        // Current network key
-        private Couple<RedstoneLinkNetworkHandler.Frequency> networkKey;
+        private final com.rieno.gadgetsandgizmos.lib.control.WirelessSignalLink link;
 
-        // Initialize the controller link target
-        private ControllerLinkTarget(String channelId, FrequencyBinding binding) {
-            this.channelId = channelId;
-            this.binding = binding;
-            this.networkKey = redstoneLinkKey(binding);
+        private ControllerLinkTarget(String channelId, FrequencyBinding binding){
+            this.channelId = channelId; this.binding = binding;
+            link = com.rieno.gadgetsandgizmos.lib.control.WirelessSignals.create(false, this::isAlive, () -> worldPosition, signal -> {});
         }
-
-        // Get the channel id
-        @Override
-        public String channelId() {
-            return channelId;
-        }
-
-        // Accept the controller link target
-        @Override
-        public void accept(AnalogueSignalPacket packet) {
-            transmittedStrength = packet.redstoneStrength();
-        }
-
-        // Check if this is registered
-        public boolean isRegistered() {
-            return registered;
-        }
-
-        // Get the binding
-        public FrequencyBinding binding() {
-            return binding;
-        }
-
-        // Refresh the registration
-        public void refreshRegistration(Level level) {
-            Level linkLevel = resolveLinkLevel(level);
-            Couple<RedstoneLinkNetworkHandler.Frequency> desiredKey = redstoneLinkKey(binding);
-            boolean staleRegistration = registered && (registeredLevel != linkLevel
-                    || !Objects.equals(networkKey, desiredKey)
-                    || !isInWirelessNetwork(registeredLevel, this));
-            if (staleRegistration || !binding.isBound()) {
-                unregisterRegistered();
-            }
-            networkKey = desiredKey;
-            if (binding.isBound() && !registered && linkLevel != null) {
-                register(linkLevel);
-            }
-        }
-
-        // Update the binding
-        public void updateBinding(Level level, FrequencyBinding binding) {
-            Level linkLevel = resolveLinkLevel(level);
-            unregisterRegistered();
-            networkKey = redstoneLinkKey(binding);
-            if (binding.isBound() && linkLevel != null) {
-                register(linkLevel);
-            }
-        }
-
-        // Register the controller link target
-        private void register(Level linkLevel) {
-            registeredLevel = linkLevel;
-            registered = true;
-            Create.REDSTONE_LINK_NETWORK_HANDLER.addToNetwork(linkLevel, this);
-        }
-
-        // Remove the controller link target
-        public void unregister(Level level) {
-            unregisterRegistered();
-        }
-
-        // Remove the registered
-        private void unregisterRegistered() {
-            boolean wasRegistered = registered;
-            Level oldLevel = registeredLevel;
-            if (wasRegistered && oldLevel != null) {
-                Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(oldLevel, this);
-            }
-            registered = false;
-            registeredLevel = null;
-        }
-
-        // Get the transmitted strength
-        @Override
-        public int getTransmittedStrength() {
-            return transmittedStrength;
-        }
-
-        // Set the received strength
-        @Override
-        public void setReceivedStrength(int networkPower) {
-        }
-
-        // Check if this is listening
-        @Override
-        public boolean isListening() {
-            return false;
-        }
-
-        // Check if this is alive
-        @Override
-        public boolean isAlive() {
-            return level != null && !isRemoved()
-                    && (wirelessTargets.get(channelId) == this || customWirelessTargets.get(channelId) == this);
-        }
-
-        // Get the network key
-        @Override
-        public Couple<RedstoneLinkNetworkHandler.Frequency> getNetworkKey() {
-            return networkKey;
-        }
-
-        // Get the location
-        @Override
-        public BlockPos getLocation() {
-            return worldPosition;
-        }
+        @Override public String channelId(){ return channelId; }
+        @Override public void accept(AnalogueSignalPacket packet){ transmittedStrength = packet.redstoneStrength(); link.transmit(transmittedStrength); }
+        public boolean isRegistered(){ return link.registered(); }
+        public FrequencyBinding binding(){ return binding; }
+        public void refreshRegistration(Level level){ link.refresh(resolveLinkLevel(level), binding); }
+        public void updateBinding(Level level, FrequencyBinding binding){ link.unregister(); link.refresh(resolveLinkLevel(level), binding); }
+        public void unregister(Level level){ link.unregister(); }
+        public int getTransmittedStrength(){ return transmittedStrength; }
+        public boolean isAlive(){ return level != null && !isRemoved() && (wirelessTargets.get(channelId) == this || customWirelessTargets.get(channelId) == this); }
+        public BlockPos getLocation(){ return worldPosition; }
     }
 
-    // Handle the controller link input target
-    private class ControllerLinkInputTarget implements com.rieno.gadgetsandgizmos.lib.control.DistanceIndependentLink {
-        // Entry id
+    private class ControllerLinkInputTarget{
         private final String entryId;
-        // Binding
         private final FrequencyBinding binding;
-        // Received strength
         private int receivedStrength;
-        // Tracks whether controller link input target is registered
-        private boolean registered;
-        // Registered level
-        private @Nullable Level registeredLevel;
-        // Current network key
-        private Couple<RedstoneLinkNetworkHandler.Frequency> networkKey;
+        private final com.rieno.gadgetsandgizmos.lib.control.WirelessSignalLink link;
 
-        // Initialize the controller link input target
-        private ControllerLinkInputTarget(String entryId, FrequencyBinding binding) {
-            this.entryId = entryId;
-            this.binding = binding;
-            this.networkKey = redstoneLinkKey(binding);
+        private ControllerLinkInputTarget(String entryId, FrequencyBinding binding){
+            this.entryId = entryId; this.binding = binding;
+            link = com.rieno.gadgetsandgizmos.lib.control.WirelessSignals.create(true, this::isAlive, () -> worldPosition, this::setSignalStrength);
         }
-
-        // Refresh the registration
-        public void refreshRegistration(Level level) {
-            Level linkLevel = resolveLinkLevel(level);
-            Couple<RedstoneLinkNetworkHandler.Frequency> desiredKey = redstoneLinkKey(binding);
-            boolean staleRegistration = registered && (registeredLevel != linkLevel
-                    || !Objects.equals(networkKey, desiredKey)
-                    || !isInWirelessNetwork(registeredLevel, this));
-            if (staleRegistration || !binding.isBound()) {
-                unregisterRegistered();
-            }
-            networkKey = desiredKey;
-            if (binding.isBound() && !registered && linkLevel != null) {
-                register(linkLevel);
-            }
-        }
-
-        // Update the binding
-        public void updateBinding(Level level, FrequencyBinding binding) {
-            Level linkLevel = resolveLinkLevel(level);
-            unregisterRegistered();
-            networkKey = redstoneLinkKey(binding);
-            if (binding.isBound() && linkLevel != null) {
-                register(linkLevel);
-            }
-        }
-
-        // Register the controller link input target
-        private void register(Level linkLevel) {
-            registeredLevel = linkLevel;
-            registered = true;
-            Create.REDSTONE_LINK_NETWORK_HANDLER.addToNetwork(linkLevel, this);
-            setReceivedStrength(currentWirelessSignal(linkLevel, this));
-        }
-
-        // Get the received strength
-        public int getReceivedStrength() {
-            return receivedStrength;
-        }
-
-        // Get the binding
-        public FrequencyBinding binding() {
-            return binding;
-        }
-
-        // Set the signal strength
-        private void setSignalStrength(int networkPower) {
-            int clamped = net.minecraft.util.Mth.clamp(networkPower, 0, 15);
-            if (receivedStrength == clamped) {
-                return;
-            }
-            receivedStrength = clamped;
-        }
-
-        // Remove the controller link input target
-        public void unregister(Level level) {
-            unregisterRegistered();
-        }
-
-        // Remove the registered
-        private void unregisterRegistered() {
-            boolean wasRegistered = registered;
-            Level oldLevel = registeredLevel;
-            if (wasRegistered && oldLevel != null) {
-                Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(oldLevel, this);
-            }
-            registered = false;
-            registeredLevel = null;
-            receivedStrength = 0;
-        }
-
-        // Get the transmitted strength
-        @Override
-        public int getTransmittedStrength() {
-            return 0;
-        }
-
-        // Set the received strength
-        @Override
-        public void setReceivedStrength(int networkPower) {
-            setSignalStrength(networkPower);
-        }
-
-        // Check if this is listening
-        @Override
-        public boolean isListening() {
-            return binding.isBound();
-        }
-
-        // Check if this is alive
-        @Override
-        public boolean isAlive() {
-            return level != null && !isRemoved()
-                    && (inputLinkTargets.get(entryId) == this || customInputLinkTargets.get(entryId) == this);
-        }
-
-        // Get the network key
-        @Override
-        public Couple<RedstoneLinkNetworkHandler.Frequency> getNetworkKey() {
-            return networkKey;
-        }
-
-        // Get the location
-        @Override
-        public BlockPos getLocation() {
-            return worldPosition;
-        }
+        public void refreshRegistration(Level level){ link.refresh(resolveLinkLevel(level), binding); }
+        public void updateBinding(Level level, FrequencyBinding binding){ link.unregister(); link.refresh(resolveLinkLevel(level), binding); }
+        public int getReceivedStrength(){ return receivedStrength; }
+        public FrequencyBinding binding(){ return binding; }
+        private void setSignalStrength(int strength){ receivedStrength = net.minecraft.util.Mth.clamp(strength, 0, 15); }
+        public void setReceivedStrength(int strength){ setSignalStrength(strength); }
+        public void unregister(Level level){ link.unregister(); receivedStrength = 0; }
+        public boolean isAlive(){ return level != null && !isRemoved() && (inputLinkTargets.get(entryId) == this || customInputLinkTargets.get(entryId) == this); }
+        public BlockPos getLocation(){ return worldPosition; }
     }
 }

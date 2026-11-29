@@ -113,10 +113,13 @@ public class LomensMusicDiscLootModifier extends LootModifier {
 
     // Get the enabled music discs
     private static List<Item> enabledDiscs() {
-        List<Item> discs = new ArrayList<>(3);
+        List<Item> discs = new ArrayList<>(6);
         addEnabledDisc(discs, "music_disc_kinetic_currency", CTItems.MUSIC_DISC_KINETIC_CURRENCY);
         addEnabledDisc(discs, "music_disc_twisted_alive", CTItems.MUSIC_DISC_TWISTED_ALIVE);
         addEnabledDisc(discs, "music_disc_unplug_the_earth", CTItems.MUSIC_DISC_UNPLUG_THE_EARTH);
+        addEnabledDisc(discs, "music_disc_alveoli_alveolar", CTItems.MUSIC_DISC_ALVEOLI_ALVEOLAR);
+        addEnabledDisc(discs, "music_disc_dregs_daggers", CTItems.MUSIC_DISC_DREGS_DAGGERS);
+        addEnabledDisc(discs, "music_disc_2232", CTItems.MUSIC_DISC_2232);
         return discs;
     }
 

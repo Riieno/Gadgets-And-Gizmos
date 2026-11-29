@@ -13,14 +13,10 @@ import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
-import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
 import com.rieno.gadgetsandgizmos.lib.probe.LoadedBlockAccess;
-import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
-import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
-import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
-import dev.ryanhcode.sable.sublevel.tracking_points.SubLevelTrackingPointSavedData;
-import dev.ryanhcode.sable.sublevel.tracking_points.TrackingPoint;
+import com.rieno.gadgetsandgizmos.lib.physics.BlockTracking;
+import com.rieno.gadgetsandgizmos.lib.physics.BlockAssemblyTransform;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -34,7 +30,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
@@ -107,7 +102,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     private final Map<UUID, LinkerRecord> trackedLinkers = new LinkedHashMap<>();
     // Sable owns movement of tracking points. Retain the affected linker ids
     // until its authoritative move has completed.
-    private final Map<SubLevelAssemblyHelper.AssemblyTransform, Set<UUID>> pendingAssemblyTargetSync =
+    private final Map<Object, Set<UUID>> pendingAssemblyTargetSync =
             new IdentityHashMap<>();
     // Targets indexed by node id
     private final Map<String, List<IndexedTarget>> targetsByNodeId = new LinkedHashMap<>();
@@ -269,7 +264,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         ControllerLocator locator = ControllerLocator.capture(controller);
         ItemStack linker = controller.getStoredLinker();
-        ServerLevel serverLevel = SableLevelApi.serverLevel(controller.getLevel());
+        ServerLevel serverLevel = WorldSpaces.root(controller.getLevel());
         if (linker.isEmpty()) {
             if (detachController(locator, null)) {
                 setDirty();
@@ -471,9 +466,9 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     // Prepare controller locations before Sable transfers block entities. Target
     // tracking points must not be transformed here because Sable does that next.
     public void prepareAssemblyTargets(ServerLevel level,
-                                       BoundingBox3ic assemblyBounds,
-                                       @Nullable ServerSubLevel destinationSubLevel,
-                                       SubLevelAssemblyHelper.AssemblyTransform transform) {
+                                       java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds,
+                                       @Nullable UUID destinationScope,
+                                       BlockAssemblyTransform transform) {
         if (level == null || assemblyBounds == null || transform == null) {
             return;
         }
@@ -497,7 +492,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     target -> target.movesWithAssemblyBounds(assemblyBounds));
             if (controllerMoved) {
                 changed |= linker.controller.remapAssemblyLocation(
-                        resultingLevel, destinationSubLevel, transform);
+                        resultingLevel, destinationScope, transform);
             }
             if (changedDimension && (controllerMoved || allUnattachedTargetsMoved)) {
                 linker.dimensionId = resultingLevel.dimension().location().toString();
@@ -507,7 +502,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 movedTargetLinkers.add(linkerId);
             }
         }
-        pendingAssemblyTargetSync.put(transform, movedTargetLinkers);
+        pendingAssemblyTargetSync.put(transform.token(), movedTargetLinkers);
         if (changed) {
             setDirty();
         }
@@ -516,7 +511,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     // Rewrite linker targets from Sable's moved tracking points at the end of
     // the transfer. This preserves world, sub-level and nested-sub-level ids.
     public void finishAssemblyTargets(ServerLevel level,
-                                      SubLevelAssemblyHelper.AssemblyTransform transform) {
+                                      Object transform) {
         if (level == null || transform == null) {
             return;
         }
@@ -781,7 +776,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         List<TargetRecord> nextTargets = new ArrayList<>();
         boolean changed = record.targets.size() != itemTargets.size();
         boolean identityChanged = changed;
-        ServerLevel serverLevel = SableLevelApi.serverLevel(level);
+        ServerLevel serverLevel = WorldSpaces.root(level);
         for (ContraptionNetworkLinkerData.LinkedTarget linkedTarget : itemTargets) {
             String nodeId = ContraptionNetworkLinkerData.nodeIdForTarget(linkedTarget);
             TargetRecord next = null;
@@ -1005,6 +1000,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                                                     @Nullable UUID currentSubLevelId,
                                                     @Nullable BlockPos currentLocalPos) {
         Vec3 anchor = new Vec3(anchorX, anchorY, anchorZ);
+        if(!WorldSpaces.isPhysicsAvailable()) return new ResolvedLocation(anchorX, anchorY, anchorZ,
+                currentSubLevelId, currentLocalPos == null ? BlockPos.containing(anchor) : currentLocalPos);
         if (currentSubLevelId != null && currentLocalPos != null) {
             Object subLevel = SubLevelBlockEntityCollector.getSubLevel(level, currentSubLevelId);
             if (subLevel == null) {
@@ -1168,16 +1165,16 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         }
 
         // Check if the target moves with the assembly bounds
-        private boolean movesWithAssemblyBounds(BoundingBox3ic assemblyBounds) {
+        private boolean movesWithAssemblyBounds(java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds) {
             return currentLocalPos != null && assemblyBounds != null
-                    && assemblyBounds.contains(trackingPointPosition(currentLocalPos));
+                    && assemblyBounds.test(trackingPointPosition(currentLocalPos));
         }
 
         // Remap the assembly location
         private boolean remapAssemblyLocation(
                 ServerLevel resultingLevel,
-                @Nullable ServerSubLevel destinationSubLevel,
-                SubLevelAssemblyHelper.AssemblyTransform transform
+                @Nullable UUID destinationScope,
+                BlockAssemblyTransform transform
         ) {
             if (resultingLevel == null || currentLocalPos == null || transform == null) {
                 return false;
@@ -1186,8 +1183,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             UUID previousSubLevelId = currentSubLevelId;
             String previousDimension = dimensionId;
             currentLocalPos = transform.apply(previousPos).immutable();
-            currentSubLevelId = destinationSubLevel == null
-                    ? null : destinationSubLevel.getUniqueId();
+            currentSubLevelId = destinationScope == null
+                    ? null : destinationScope;
             dimensionId = resultingLevel.dimension().location().toString();
             Vec3 anchor = resolveAnchor(
                     resultingLevel, currentSubLevelId, currentLocalPos);
@@ -1361,7 +1358,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 anchorZ = anchor.z;
                 changed = true;
             }
-            ServerLevel serverLevel = SableLevelApi.serverLevel(level);
+            ServerLevel serverLevel = WorldSpaces.root(level);
             if (!planeOrientationKnown && serverLevel != null) {
                 Direction orientation = currentPlaneOrientation(serverLevel);
                 if (orientation != null) {
@@ -1375,6 +1372,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Ensure the tracking point
         private boolean ensureTrackingPoint(ServerLevel level) {
+            if(!BlockTracking.isAvailable()) return false;
             if (level == null || currentLocalPos == null) {
                 return false;
             }
@@ -1383,14 +1381,13 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 writeTrackingPoint(level);
                 return true;
             }
-            SubLevelTrackingPointSavedData data = SubLevelTrackingPointSavedData.getOrLoad(level);
-            TrackingPoint trackingPoint = data.getTrackingPoint(trackingPointId);
+            BlockTracking.Point trackingPoint = BlockTracking.read(level, trackingPointId);
             if (trackingPoint == null) {
                 writeTrackingPoint(level);
                 return true;
             }
             boolean sameLocation = trackingPoint.inSubLevel() == (currentSubLevelId != null)
-                    && Objects.equals(trackingPoint.subLevelID(), currentSubLevelId)
+                    && Objects.equals(trackingPoint.scope(), currentSubLevelId)
                     && currentLocalPos.equals(BlockPos.containing(
                     trackingPoint.point().x(), trackingPoint.point().y(), trackingPoint.point().z()));
             if (sameLocation && !isBlockTrackingPoint(trackingPoint.point(), currentLocalPos)) {
@@ -1402,9 +1399,9 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Remap the assembly target
         private boolean remapAssemblyTarget(ServerLevel level,
-                                            BoundingBox3ic assemblyBounds,
-                                            @Nullable ServerSubLevel destinationSubLevel,
-                                            SubLevelAssemblyHelper.AssemblyTransform transform) {
+                                            java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds,
+                                            @Nullable UUID destinationScope,
+                                            BlockAssemblyTransform transform) {
             if (currentLocalPos == null || !targetMovesWithAssemblyBounds(
                     scope, currentLocalPos, faces, assemblyBounds)) {
                 return false;
@@ -1413,7 +1410,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             UUID previousSubLevelId = currentSubLevelId;
             BlockPos nextPos = transform.apply(previousPos);
             UUID nextSubLevelId = resolveAssemblyDestinationSubLevelId(
-                    level, destinationSubLevel, scope, previousPos, faces, assemblyBounds, transform);
+                    level, destinationScope, scope, previousPos, faces, assemblyBounds, transform);
             currentLocalPos = nextPos.immutable();
             currentSubLevelId = nextSubLevelId;
             Vec3 anchor = resolveAnchor(level, currentSubLevelId, currentLocalPos);
@@ -1426,7 +1423,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         }
 
         // Check if the target moves with the assembly bounds
-        private boolean movesWithAssemblyBounds(BoundingBox3ic assemblyBounds) {
+        private boolean movesWithAssemblyBounds(java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds) {
             return currentLocalPos != null && targetMovesWithAssemblyBounds(
                     scope, currentLocalPos, faces, assemblyBounds);
         }
@@ -1436,7 +1433,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             if (level == null || trackingPointId == null) {
                 return;
             }
-            SubLevelTrackingPointSavedData.getOrLoad(level).removeTrackingPoint(trackingPointId);
+            BlockTracking.remove(level, trackingPointId);
         }
 
         // Write the tracking point
@@ -1444,29 +1441,20 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             if (level == null || trackingPointId == null || currentLocalPos == null) {
                 return;
             }
-            SubLevelTrackingPointSavedData data = SubLevelTrackingPointSavedData.getOrLoad(level);
-            Object subLevel = currentSubLevelId == null ? null
-                    : SubLevelBlockEntityCollector.getSubLevel(level, currentSubLevelId);
-            GlobalSavedSubLevelPointer pointer = subLevel instanceof ServerSubLevel serverSubLevel
-                    ? serverSubLevel.getLastSerializationPointer()
-                    : null;
-            Vector3d point = trackingPointPosition(currentLocalPos);
-            Vector3d placeholder = currentSubLevelId == null ? null : new Vector3d(anchorX, anchorY, anchorZ);
-            data.setTrackingPoint(trackingPointId,
-                    new TrackingPoint(currentSubLevelId != null, currentSubLevelId, pointer, point, placeholder));
+            BlockTracking.write(level, trackingPointId, new BlockTracking.Point(currentSubLevelId,
+                    Vec3.atCenterOf(currentLocalPos), currentSubLevelId == null ? null : new Vec3(anchorX, anchorY, anchorZ)));
         }
 
         // Resolve the target record
         private boolean resolve(ServerLevel level) {
             // ------------------------------------TRACKING POINT------------------------------------
-            if (level != null && trackingPointId != null) {
-                SubLevelTrackingPointSavedData data = SubLevelTrackingPointSavedData.getOrLoad(level);
-                TrackingPoint trackingPoint = data.getTrackingPoint(trackingPointId);
+            if (BlockTracking.isAvailable() && level != null && trackingPointId != null) {
+                BlockTracking.Point trackingPoint = BlockTracking.read(level, trackingPointId);
                 if (trackingPoint != null) {
                     boolean changed = false;
                     // ------------------------------------SUB-LEVEL POSITION------------------------------------
                     if (trackingPoint.inSubLevel()) {
-                        UUID nextSubLevel = trackingPoint.subLevelID();
+                        UUID nextSubLevel = trackingPoint.scope();
                         BlockPos nextLocalPos = BlockPos.containing(trackingPoint.point().x(), trackingPoint.point().y(), trackingPoint.point().z());
                         if (!Objects.equals(currentSubLevelId, nextSubLevel)) {
                             currentSubLevelId = nextSubLevel;
@@ -1482,7 +1470,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                                 ? null
                                 : SimulatedHelper.toContainingWorldPosition(subLevel,
                                 Vec3.atCenterOf(nextLocalPos));
-                        Vector3d placeholder = trackingPoint.globalPlaceholderPosition();
+                        Vec3 placeholder = trackingPoint.fallback();
                         double nextAnchorX = worldPoint != null ? worldPoint.x : (placeholder != null ? placeholder.x() : anchorX);
                         double nextAnchorY = worldPoint != null ? worldPoint.y : (placeholder != null ? placeholder.y() : anchorY);
                         double nextAnchorZ = worldPoint != null ? worldPoint.z : (placeholder != null ? placeholder.z() : anchorZ);
@@ -1599,7 +1587,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 return null;
             }
             BlockState state = LoadedBlockAccess.blockState(level, currentSubLevelId, currentLocalPos);
-            if (state == null || !(state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)
+            if (state == null || !(state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)
                     || !state.hasProperty(ContraptionNetworkLinkerPlaneBlock.ORIENTATION)) {
                 return null;
             }
@@ -1746,9 +1734,9 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 }
                 state = targetLevel.getBlockState(currentLocalPos);
             }
-            if (!(state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)
+            if (!(state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)
                     || !(LoadedBlockAccess.blockEntity(targetLevel, currentSubLevelId, currentLocalPos)
-                    instanceof ContraptionNetworkLinkerPlaneBlockEntity plane)) {
+                    instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane)) {
                 return;
             }
             for (ContraptionNetworkLinkerData.LinkedFace face : faces) {
@@ -1757,8 +1745,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 if (attached == null || attached.isAir()) {
                     continue;
                 }
-                if (!plane.hasPlane(face.face()) || plane.getMode(face.face()) != mode) {
-                    plane.setPlane(face.face(), mode);
+                if (!plane.hasPlane(face.face()) || !plane.planeMode(face.face()).equals(mode.name())) {
+                    plane.setPlaneMode(face.face(), mode.name());
                 }
             }
         }
@@ -1788,7 +1776,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             if (currentSubLevelId == null) {
                 return level;
             }
-            return SubLevelBlockEntityCollector.resolveTargetLevel(level, currentSubLevelId);
+            return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, currentSubLevelId);
         }
 
         // Define the face support status values
@@ -2013,7 +2001,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         if (level == null || currentLocalPos == null) {
             return Vec3.ZERO;
         }
-        if (currentSubLevelId == null) {
+        if (currentSubLevelId == null || !WorldSpaces.isPhysicsAvailable()) {
             return Vec3.atCenterOf(currentLocalPos);
         }
         Object subLevel = SubLevelBlockEntityCollector.getSubLevel(level, currentSubLevelId);
@@ -2035,7 +2023,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     }
 
     // Check if this is block tracking point
-    private static boolean isBlockTrackingPoint(Vector3d point, BlockPos pos) {
+    private static boolean isBlockTrackingPoint(Vec3 point, BlockPos pos) {
         return Double.compare(point.x(), pos.getX() + 0.5D) == 0
                 && Double.compare(point.y(), pos.getY() + 0.5D) == 0
                 && Double.compare(point.z(), pos.getZ() + 0.5D) == 0;
@@ -2045,18 +2033,18 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     static boolean targetMovesWithAssemblyBounds(ContraptionNetworkLinkerData.TargetScope scope,
                                                   BlockPos targetPos,
                                                   List<ContraptionNetworkLinkerData.LinkedFace> faces,
-                                                  BoundingBox3ic assemblyBounds) {
+                                                  java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds) {
         if (scope == null || targetPos == null || assemblyBounds == null) {
             return false;
         }
-        if (assemblyBounds.contains(trackingPointPosition(targetPos))) {
+        if (assemblyBounds.test(trackingPointPosition(targetPos))) {
             return true;
         }
         if (!scope.usesFaces() || faces == null) {
             return false;
         }
         for (ContraptionNetworkLinkerData.LinkedFace face : faces) {
-            if (face != null && assemblyBounds.contains(trackingPointPosition(
+            if (face != null && assemblyBounds.test(trackingPointPosition(
                     attachedBlockPosition(targetPos, face.face())))) {
                 return true;
             }
@@ -2067,14 +2055,14 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     // Resolve the assembly destination sublevel id
     private static @Nullable UUID resolveAssemblyDestinationSubLevelId(
             ServerLevel level,
-            @Nullable ServerSubLevel destinationSubLevel,
+            @Nullable UUID destinationScope,
             ContraptionNetworkLinkerData.TargetScope scope,
             BlockPos sourceTargetPos,
             List<ContraptionNetworkLinkerData.LinkedFace> faces,
-            BoundingBox3ic assemblyBounds,
-            SubLevelAssemblyHelper.AssemblyTransform transform) {
-        if (destinationSubLevel != null) {
-            return destinationSubLevel.getUniqueId();
+            java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds,
+            BlockAssemblyTransform transform) {
+        if (destinationScope != null) {
+            return destinationScope;
         }
         ServerLevel resultingLevel = transform.getLevel();
         for (BlockPos probePos : assemblyDestinationProbePositions(
@@ -2094,8 +2082,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             ContraptionNetworkLinkerData.TargetScope scope,
             BlockPos sourceTargetPos,
             List<ContraptionNetworkLinkerData.LinkedFace> faces,
-            BoundingBox3ic assemblyBounds,
-            SubLevelAssemblyHelper.AssemblyTransform transform) {
+            java.util.function.Predicate<org.joml.Vector3dc> assemblyBounds,
+            BlockAssemblyTransform transform) {
         if (scope == null || sourceTargetPos == null || assemblyBounds == null || transform == null) {
             return List.of();
         }
@@ -2106,7 +2094,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     continue;
                 }
                 BlockPos supportingPos = attachedBlockPosition(sourceTargetPos, face.face());
-                if (assemblyBounds.contains(trackingPointPosition(supportingPos))) {
+                if (assemblyBounds.test(trackingPointPosition(supportingPos))) {
                     probePositions.add(transform.apply(supportingPos).immutable());
                 }
             }

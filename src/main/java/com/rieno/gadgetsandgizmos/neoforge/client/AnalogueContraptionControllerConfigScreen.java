@@ -4453,7 +4453,7 @@ public class AnalogueContraptionControllerConfigScreen extends AbstractSimiConta
                 }
                 yield opts;
             }
-            case DISPLAY, DISPLAY_ADAPTER, UNKNOWN -> List.of(
+            case DISPLAY, DISPLAY_ADAPTER, UPGRADE_MODULE, UNKNOWN -> List.of(
                 new DiscoverySubOption(label, null, null));
         };
         }

@@ -200,7 +200,7 @@ public class AnalogueJoystickBlock extends FaceAttachedHorizontalDirectionalBloc
     // Get the quiet use
     @Override
     public @Nullable InteractionResult quietUse(Player player, InteractionHand hand, BlockPos pos, BlockState state) {
-        if (player.getItemInHand(hand).getItem() instanceof ContraptionNetworkLinkerItem) {
+        if (player.getItemInHand(hand).getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker) {
             return null;
         }
         if (player.isShiftKeyDown() || player.getItemInHand(hand).is(Tags.Items.TOOLS_WRENCH)) {

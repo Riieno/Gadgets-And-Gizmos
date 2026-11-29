@@ -20,6 +20,7 @@ import com.rieno.gadgetsandgizmos.lib.client.ui.ItemPickerScreen;
 import com.rieno.gadgetsandgizmos.lib.client.ui.PaintedSelectionModal;
 import com.rieno.gadgetsandgizmos.content.DiagnosticTabletData;
 import com.rieno.gadgetsandgizmos.content.IonThrusterStacks;
+import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.content.ZiplineRidingController;
 import com.rieno.gadgetsandgizmos.particle.worldspace.WorldSpaceParticleEmitter;
 import com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.AppStore;
@@ -80,6 +81,17 @@ public final class CTClientBootstrap {
 
     // Register the CT client bootstrap
     public static void register(IEventBus modEventBus, ModContainer modContainer) {
+        com.rieno.gadgetsandgizmos.lib.client.input.ClientBlockInteractions.registerAttack(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID, "display"),
+                AccDisplayClientScreens::attack);
+        com.rieno.gadgetsandgizmos.lib.client.render.ControlScreenProjections.register(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID, "controller_editor"),
+                be -> be instanceof com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity,
+                AccDisplayGuiProjection::ownedSession);
+
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiTextShadows.registerScreens(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "screens"),
+                "com.rieno.gadgetsandgizmos");
         var snapshots = com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.DISPLAY_DATA;
         snapshots.installClient(payload -> com.rieno.gadgetsandgizmos.lib.client.PayloadTransferClient.send(
                 com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL, payload), (target, data) -> {
@@ -115,15 +127,18 @@ public final class CTClientBootstrap {
         ZiplineRidingController.install(new ZiplineRidingControllerImpl());
         CTClientConfigScreen.register(modContainer);
         CTPartialModels.init();
+        ControllerModelParts.init();
+        AccClientInput.register();
+        com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.register(modEventBus,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "contraption_network_linker"),
+                CTItems.CONTRAPTION_NETWORK_LINKER, ContraptionNetworkLinkerItemRenderer::new);
         modEventBus.addListener((FMLClientSetupEvent evt) -> {
             evt.enqueueWork(() -> {
                 AccDisplayTargetPreview.register();
                 ItemPickerScreen.setDefaultAppearance(PaintedSelectionModal.Appearance.standard("createthrusters"));
                 if(CTItems.RATCHET_COGWHEEL != null) SoundCatalog.registerIcon(CTSoundEvents.RATCHET_GEAR_CLICK.getId(),
                         () -> new ItemStack(CTItems.RATCHET_COGWHEEL.get()));
-                ClientDocumentation.start();
-                com.rieno.gadgetsandgizmos.neoforge.ControllerGraphWebServer.startClient(
-                        ClientSharedGraphs.directory(), ClientSharedGraphs::metadata);
+                AccClientServices.start();
                 com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.setMinimumRefreshRate(
                         () -> com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.cameraMinimumRefreshRate.get());
                 com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.setResolution(
@@ -162,10 +177,13 @@ public final class CTClientBootstrap {
         });
         modEventBus.addListener((FMLLoadCompleteEvent evt) -> evt.enqueueWork(CTClientBootstrap::ct$runLateClientBootstrap));
         modEventBus.addListener(CTPhysicsGogglesClient::registerKeyMappings);
+        modEventBus.addListener(CameraRenderer::registerModels);
         modEventBus.addListener(CTActionKeys::registerKeyMappings);
         modEventBus.addListener((EntityRenderersEvent.RegisterRenderers evt) -> CTClientRenderers.registerRenderers(evt));
         modEventBus.addListener(PortableContraptionControllerPlayerLayer::register);
         modEventBus.addListener((ModelEvent.ModifyBakingResult evt) -> CTClientRenderers.modifyBakingResult(evt));
+        modEventBus.addListener(BlackstonePipeModel::registerParts);
+        modEventBus.addListener(BlackstonePipeModel::wrapModels);
         modEventBus.addListener(CTClientBootstrap::registerBlockColors);
         modEventBus.addListener((RegisterMenuScreensEvent evt) -> CTClientScreens.registerMenuScreens(evt));
         modEventBus.addListener((RegisterParticleProvidersEvent evt) -> CTClientParticles.registerParticleProviders(evt));
@@ -254,6 +272,7 @@ public final class CTClientBootstrap {
             NeoForge.EVENT_BUS.addListener(com.rieno.gadgetsandgizmos.compat.flightcontrol.client.FlightControlClient::onRenderWorld);
         }
         NeoForge.EVENT_BUS.addListener(CTPhysicsStaffOverlayRenderer::onRenderWorld);
+        NeoForge.EVENT_BUS.addListener(ConvertedSmartContainerRenderer::onRenderWorld);
         NeoForge.EVENT_BUS.addListener(PortableContraptionControllerItemRenderer::onRenderHand);
         NeoForge.EVENT_BUS.addListener(SupporterHeadClientEvents::onItemTooltip);
         NeoForge.EVENT_BUS.addListener(ThrusterDyeTooltips::onItemTooltip);

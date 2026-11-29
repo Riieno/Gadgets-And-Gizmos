@@ -10,8 +10,10 @@ package com.rieno.gadgetsandgizmos.content;
 
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
+import com.rieno.gadgetsandgizmos.lib.create.encasing.CreateCasingApi;
 import com.rieno.gadgetsandgizmos.neoforge.network.PhysicsGantryBeltWheelSelectionPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
+import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.content.kinetics.simpleRelays.ICogWheel;
 import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
@@ -109,6 +111,10 @@ public class PhysicsGantryBeltWheelBlock extends RotatedPillarKineticBlock
             }
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
+
+        ItemInteractionResult casingRes = CreateCasingApi.tryCasingAppearance(stack, level, pos, player, local,
+                AllBlocks.ANDESITE_CASING.get());
+        if (casingRes != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) return casingRes;
 
         if (!(stack.getItem() instanceof BeltConnectorItem)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;

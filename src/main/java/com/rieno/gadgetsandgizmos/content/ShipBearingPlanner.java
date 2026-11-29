@@ -40,6 +40,12 @@ public final class ShipBearingPlanner {
     private static final int YAW_TORQUE_AXIS = 4;
     private static final double UNCOMMANDED_AXIS_WEIGHT = 0.45D;
     private static final double MOVEMENT_WEIGHT = 0.012D;
+    // Share of the incumbent pose's cost a new pose must save before a head moves to it
+    private static final double SWITCH_MARGIN_RELATIVE = 0.05D;
+    // Blended positions tried between a selected pose and each neighbour
+    private static final int REFINE_STEPS = 12;
+    // Smallest cost saving that justifies moving a head to another pose
+    private static final double SWITCH_MARGIN_ABSOLUTE = 1.0E-4D;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -268,7 +274,7 @@ public final class ShipBearingPlanner {
     ) {
         return selectPoses(
                 bearings, desiredForce, desiredTorque, centerOfMass,
-                currentPoses, relativeAirflow, angularVelocity, airPressure, true);
+                currentPoses, relativeAirflow, angularVelocity, airPressure, true, null);
     }
 
     // Select the poses
@@ -282,6 +288,23 @@ public final class ShipBearingPlanner {
             Vec3 angularVelocity,
             double airPressure,
             boolean yawTorqueEnabled
+    ) {
+        return selectPoses(bearings, desiredForce, desiredTorque, centerOfMass, currentPoses,
+                relativeAirflow, angularVelocity, airPressure, yawTorqueEnabled, null);
+    }
+
+    // Select the poses, optionally recording a continuous refinement for each head
+    private static Map<Integer, Integer> selectPoses(
+            List<ShipControlMap.BearingUnit> bearings,
+            Vec3 desiredForce,
+            Vec3 desiredTorque,
+            Vec3 centerOfMass,
+            Map<Integer, Pose> currentPoses,
+            Vec3 relativeAirflow,
+            Vec3 angularVelocity,
+            double airPressure,
+            boolean yawTorqueEnabled,
+            Map<Integer, Pose> refined
     ) {
         // -----------------------------------------------------DEMAND CHECKS-----------------------------------------------------
         if (bearings == null || bearings.isEmpty()) {
@@ -353,14 +376,21 @@ public final class ShipBearingPlanner {
                         ? null : currentPoses.get(plan.bearing().index());
                 int best = prev;
                 double bestCost = Double.MAX_VALUE;
+                double prevCost = Double.MAX_VALUE;
                 for (int poseIndex = 0; poseIndex < plan.responses().size(); poseIndex++) {
                     double cost = responseCost(
                             achieved, plan.responses().get(poseIndex), capacities, target);
                     cost += movementCost(plan.bearing(), plan.bearing().poses().get(poseIndex), current);
+                    if (poseIndex == prev) prevCost = cost;
                     if (cost < bestCost) {
                         bestCost = cost;
                         best = poseIndex;
                     }
+                }
+                // Keep the incumbent pose unless another one is clearly better, so heads stop hopping between samples
+                if (best != prev && bestCost > prevCost
+                        - Math.max(SWITCH_MARGIN_ABSOLUTE, prevCost * SWITCH_MARGIN_RELATIVE)) {
+                    best = prev;
                 }
                 selected[planIndex] = best;
                 addNormalized(achieved, plan.responses().get(best), capacities, 1.0D);
@@ -371,11 +401,200 @@ public final class ShipBearingPlanner {
             }
         }
 
+        if (refined != null) {
+            for (int planIndex = 0; planIndex < plans.size(); planIndex++) {
+                BearingPlan plan = plans.get(planIndex);
+                addNormalized(achieved, plan.responses().get(selected[planIndex]), capacities, -1.0D);
+                refined.put(plan.bearing().index(), refinePose(plan, selected[planIndex], achieved, capacities, target));
+                addNormalized(achieved, plan.responses().get(selected[planIndex]), capacities, 1.0D);
+            }
+        }
         Map<Integer, Integer> res = new LinkedHashMap<>();
         for (int planIndex = 0; planIndex < plans.size(); planIndex++) {
             res.put(plans.get(planIndex).bearing().index(), selected[planIndex]);
         }
         return Map.copyOf(res);
+    }
+
+    // Select poses, then settle each head on a continuous angle between its neighbouring samples
+    public static Map<Integer, Pose> selectContinuousPoses(
+            List<ShipControlMap.BearingUnit> bearings,
+            Vec3 desiredForce,
+            Vec3 desiredTorque,
+            Vec3 centerOfMass,
+            Map<Integer, Pose> currentPoses,
+            Vec3 relativeAirflow,
+            Vec3 angularVelocity,
+            double airPressure
+    ) {
+        Map<Integer, Pose> refined = new LinkedHashMap<>();
+        Map<Integer, Integer> picks = selectPoses(bearings, desiredForce, desiredTorque, centerOfMass, currentPoses,
+                relativeAirflow, angularVelocity, airPressure, true, refined);
+        // Neutral selections return no refinement, so fall back to the sampled pose
+        for (ShipControlMap.BearingUnit bearing : bearings) {
+            if (bearing == null || refined.containsKey(bearing.index())) continue;
+            Integer idx = picks.get(bearing.index());
+            if (idx == null || idx < 0 || idx >= bearing.poses().size()) continue;
+            ShipControlMap.BearingPose pose = bearing.poses().get(idx);
+            refined.put(bearing.index(), new Pose(pose.angleX(), pose.angleZ()));
+        }
+        return Map.copyOf(refined);
+    }
+
+    // Fit a parabola to the cost of a pose and its neighbours on each axis and move to its minimum
+    private static Pose refinePose(BearingPlan plan, int selected, double[] achieved,
+                                   double[] capacities, double[] target) {
+        List<ShipControlMap.BearingPose> poses = plan.bearing().poses();
+        ShipControlMap.BearingPose center = poses.get(selected);
+        double cost = responseCost(achieved, plan.responses().get(selected), capacities, target);
+        double angleX = center.angleX() + axisOffset(plan, selected, true, cost, achieved, capacities, target);
+        double angleZ = center.angleZ() + axisOffset(plan, selected, false, cost, achieved, capacities, target);
+        return new Pose(angleX, angleZ);
+    }
+
+    // Get the continuous offset from a sample along one axis, staying within half a step of it
+    private static double axisOffset(BearingPlan plan, int selected, boolean xAxis, double centerCost,
+                                     double[] achieved, double[] capacities, double[] target) {
+        List<ShipControlMap.BearingPose> poses = plan.bearing().poses();
+        ShipControlMap.BearingPose center = poses.get(selected);
+        int lower = -1;
+        int upper = -1;
+        for (int idx = 0; idx < poses.size(); idx++) {
+            ShipControlMap.BearingPose pose = poses.get(idx);
+            double other = xAxis ? pose.angleZ() - center.angleZ() : pose.angleX() - center.angleX();
+            if (Math.abs(other) > 1.0E-6D) continue;
+            double delta = xAxis ? pose.angleX() - center.angleX() : pose.angleZ() - center.angleZ();
+            if (delta < -1.0E-6D && (lower < 0 || delta > axis(poses.get(lower), xAxis) - axis(center, xAxis))) lower = idx;
+            if (delta > 1.0E-6D && (upper < 0 || delta < axis(poses.get(upper), xAxis) - axis(center, xAxis))) upper = idx;
+        }
+        // Search toward each neighbour with responses blended between the samples, so small demands get small tilts
+        AerodynamicResponse middle = plan.responses().get(selected);
+        double best = 0.0D;
+        double bestCost = centerCost;
+        for (int step = 1; step <= REFINE_STEPS; step++) {
+            double fraction = step / (double) REFINE_STEPS;
+            if (upper >= 0) {
+                double cost = responseCost(achieved, blend(middle, plan.responses().get(upper), fraction), capacities, target);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    best = fraction * (axis(poses.get(upper), xAxis) - axis(center, xAxis));
+                }
+            }
+            if (lower >= 0) {
+                double cost = responseCost(achieved, blend(middle, plan.responses().get(lower), fraction), capacities, target);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    best = -fraction * (axis(center, xAxis) - axis(poses.get(lower), xAxis));
+                }
+            }
+        }
+        return best;
+    }
+
+    // Calibrated thrust of the propulsion on a bearing's head at its neutral pose
+    public static Vec3 neutralThrust(ShipControlMap.BearingUnit bearing) {
+        if (bearing == null || bearing.poses().isEmpty()) return Vec3.ZERO;
+        return poseThrust(bearing.poses().get(closestPose(bearing.poses(), 0.0D, 0.0D)));
+    }
+
+    // Thrust-weighted lever arm of the head propulsion about a center at the neutral pose
+    public static Vec3 neutralArm(ShipControlMap.BearingUnit bearing, Vec3 center) {
+        if (bearing == null || bearing.poses().isEmpty()) return Vec3.ZERO;
+        ShipControlMap.BearingPose pose = bearing.poses().get(closestPose(bearing.poses(), 0.0D, 0.0D));
+        Vec3 sum = Vec3.ZERO;
+        double weight = 0.0D;
+        for (ShipControlMap.BearingResponse resp : pose.responses()) {
+            double thrust = Math.max(0.0D, resp.maxThrust());
+            sum = sum.add(resp.rootPosition().scale(thrust));
+            weight += thrust;
+        }
+        return weight <= 1.0E-9D ? Vec3.ZERO : sum.scale(1.0D / weight).subtract(finite(center));
+    }
+
+    // Pick the continuous pose whose calibrated thrust points closest to a requested direction
+    public static Pose poseForThrustDirection(ShipControlMap.BearingUnit bearing, Vec3 direction) {
+        List<ShipControlMap.BearingPose> poses = bearing.poses();
+        Vec3 wanted = finite(direction);
+        if (poses.isEmpty() || wanted.lengthSqr() <= 1.0E-12D) return null;
+        wanted = wanted.normalize();
+        int best = -1;
+        double bestScore = -Double.MAX_VALUE;
+        for (int idx = 0; idx < poses.size(); idx++) {
+            double score = alignment(poseThrust(poses.get(idx)), wanted);
+            if (score > bestScore) {
+                bestScore = score;
+                best = idx;
+            }
+        }
+        if (best < 0) return null;
+        ShipControlMap.BearingPose center = poses.get(best);
+        double angleX = center.angleX() + directionOffset(poses, best, true, wanted, bestScore);
+        double angleZ = center.angleZ() + directionOffset(poses, best, false, wanted, bestScore);
+        return new Pose(angleX, angleZ);
+    }
+
+    // Search toward each neighbouring sample for the blended thrust that points closest to the request
+    private static double directionOffset(List<ShipControlMap.BearingPose> poses, int selected, boolean xAxis,
+                                          Vec3 wanted, double centerScore) {
+        ShipControlMap.BearingPose center = poses.get(selected);
+        int lower = -1;
+        int upper = -1;
+        for (int idx = 0; idx < poses.size(); idx++) {
+            ShipControlMap.BearingPose pose = poses.get(idx);
+            double other = xAxis ? pose.angleZ() - center.angleZ() : pose.angleX() - center.angleX();
+            if (Math.abs(other) > 1.0E-6D) continue;
+            double delta = axis(pose, xAxis) - axis(center, xAxis);
+            if (delta < -1.0E-6D && (lower < 0 || delta > axis(poses.get(lower), xAxis) - axis(center, xAxis))) lower = idx;
+            if (delta > 1.0E-6D && (upper < 0 || delta < axis(poses.get(upper), xAxis) - axis(center, xAxis))) upper = idx;
+        }
+        Vec3 middle = poseThrust(center);
+        double best = 0.0D;
+        double bestScore = centerScore;
+        for (int step = 1; step <= REFINE_STEPS; step++) {
+            double fraction = step / (double) REFINE_STEPS;
+            if (upper >= 0) {
+                Vec3 blended = middle.scale(1.0D - fraction).add(poseThrust(poses.get(upper)).scale(fraction));
+                double score = alignment(blended, wanted);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = fraction * (axis(poses.get(upper), xAxis) - axis(center, xAxis));
+                }
+            }
+            if (lower >= 0) {
+                Vec3 blended = middle.scale(1.0D - fraction).add(poseThrust(poses.get(lower)).scale(fraction));
+                double score = alignment(blended, wanted);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = -fraction * (axis(center, xAxis) - axis(poses.get(lower), xAxis));
+                }
+            }
+        }
+        return best;
+    }
+
+    // Sum the calibrated propulsion thrust of one pose
+    private static Vec3 poseThrust(ShipControlMap.BearingPose pose) {
+        Vec3 res = Vec3.ZERO;
+        for (ShipControlMap.BearingResponse resp : pose.responses()) {
+            res = res.add(resp.forceDirection().scale(Math.max(0.0D, resp.maxThrust())));
+        }
+        return res;
+    }
+
+    // Cosine between a thrust and the wanted direction
+    private static double alignment(Vec3 thrust, Vec3 wanted) {
+        double length = thrust.length();
+        return length <= 1.0E-9D ? -1.0D : thrust.dot(wanted) / length;
+    }
+
+    // Linearly blend two sampled responses
+    private static AerodynamicResponse blend(AerodynamicResponse from, AerodynamicResponse to, double fraction) {
+        return new AerodynamicResponse(from.force().scale(1.0D - fraction).add(to.force().scale(fraction)),
+                from.torque().scale(1.0D - fraction).add(to.torque().scale(fraction)));
+    }
+
+    private static double axis(ShipControlMap.BearingPose pose, boolean xAxis) {
+        return xAxis ? pose.angleX() : pose.angleZ();
     }
 
     // Get the pose response

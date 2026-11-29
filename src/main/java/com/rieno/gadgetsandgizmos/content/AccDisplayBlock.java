@@ -11,8 +11,6 @@ package com.rieno.gadgetsandgizmos.content;
 import com.mojang.serialization.MapCodec;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.simibubi.create.content.equipment.wrench.IWrenchable;
-import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.StringRepresentable;
@@ -40,7 +38,7 @@ import org.jetbrains.annotations.Nullable;
 
 // Place, align and join the panels which make up an ACC display surface
 public class AccDisplayBlock extends HorizontalDirectionalBlock
-        implements IBE<AccDisplayBlockEntity>, IWrenchable {
+        implements net.minecraft.world.level.block.EntityBlock {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -193,7 +191,6 @@ public class AccDisplayBlock extends HorizontalDirectionalBlock
     }
 
     // Handle wrench use
-    @Override
     public InteractionResult onWrenched(BlockState state, UseOnContext ctx) {
         Level level = ctx.getLevel();
         AccDisplayBlockEntity display = findDisplay(level, ctx.getClickedPos());
@@ -283,13 +280,11 @@ public class AccDisplayBlock extends HorizontalDirectionalBlock
     }
 
     // Get the block entity class
-    @Override
     public Class<AccDisplayBlockEntity> getBlockEntityClass() {
         return AccDisplayBlockEntity.class;
     }
 
     // Get the block entity type
-    @Override
     public BlockEntityType<? extends AccDisplayBlockEntity> getBlockEntityType() {
         return CTBlockEntities.ACC_DISPLAY.get();
     }

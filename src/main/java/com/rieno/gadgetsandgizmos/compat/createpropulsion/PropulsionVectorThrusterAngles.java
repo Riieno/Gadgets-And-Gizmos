@@ -8,8 +8,11 @@ package com.rieno.gadgetsandgizmos.compat.createpropulsion;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -30,6 +33,15 @@ public final class PropulsionVectorThrusterAngles {
     public static final String ANGLE_OVERRIDE_TAG = "CreateThrustersVectorAngleOverride";
     public static final String ANGLE_X_TAG = "CreateThrustersVectorAngleX";
     public static final String ANGLE_Y_TAG = "CreateThrustersVectorAngleY";
+    // Tangent of the nozzle half angle used by Propulsion's exhaust model
+    private static final double NATIVE_TANGENT = Math.tan(Math.toRadians(MAX_VECTOR_ANGLE_DEGREES));
+    private static final ClassValue<Method> THRUST_DIRECTION = new ClassValue<>() {
+        // Calculate the value
+        @Override
+        protected Method computeValue(Class<?> type) {
+            return findPublicMethod(type, "getThrustDirectionLocal");
+        }
+    };
 
     private static final ClassValue<FieldAccess> PERIPHERAL_ACCESS = new ClassValue<>() {
         // Calculate the value
@@ -104,6 +116,30 @@ public final class PropulsionVectorThrusterAngles {
         return MAX_VECTOR_ANGLE_DEGREES;
     }
 
+    public static double maxAngleDegrees(Object target){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.maxVectorAngle(target);
+    }
+
+    public static float clampDegrees(Object target, double degrees){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.clampVectorAngle(target, degrees);
+    }
+
+    public static float normalizedAngle(Object target, float degrees){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.normalizedVectorAngle(target, degrees);
+    }
+
+    public static float degreesFromNormalized(Object target, float coordinate){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.vectorAngleDegrees(target, coordinate);
+    }
+
+    public static Vec3 nativeThrustDirection(Object target, Direction facing, double x, double y){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.vectorDirection(target, facing, x, y);
+    }
+
+    public static Vec3 nativeCoordinates(Object target, Direction facing, Vec3 force){
+        return com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.vectorCoordinates(target, facing, force);
+    }
+
     // Clamp the degrees
     public static float clampDegrees(double deg) {
         return Mth.clamp((float) deg, -MAX_VECTOR_ANGLE_DEGREES, MAX_VECTOR_ANGLE_DEGREES);
@@ -121,6 +157,10 @@ public final class PropulsionVectorThrusterAngles {
 
     // Write the propulsion vector thruster angles
     public static void write(CompoundTag tag, boolean override, float xDegrees, float yDegrees) {
+        write(null, tag, override, xDegrees, yDegrees);
+    }
+
+    public static void write(Object target, CompoundTag tag, boolean override, float xDegrees, float yDegrees){
         if (!override) {
             tag.remove(ANGLE_OVERRIDE_TAG);
             tag.remove(ANGLE_X_TAG);
@@ -129,8 +169,8 @@ public final class PropulsionVectorThrusterAngles {
         }
 
         tag.putBoolean(ANGLE_OVERRIDE_TAG, true);
-        tag.putFloat(ANGLE_X_TAG, clampDegrees(xDegrees));
-        tag.putFloat(ANGLE_Y_TAG, clampDegrees(yDegrees));
+        tag.putFloat(ANGLE_X_TAG, clampDegrees(target, xDegrees));
+        tag.putFloat(ANGLE_Y_TAG, clampDegrees(target, yDegrees));
     }
 
     // Check if this has stored override
@@ -143,18 +183,88 @@ public final class PropulsionVectorThrusterAngles {
         return clampDegrees(tag.getFloat(key));
     }
 
+    public static float readStoredAngle(Object target, CompoundTag tag, String key){
+        return clampDegrees(target, tag.getFloat(key));
+    }
+
     // Get the angles
     public static Map<String, Object> angles(float targetVectorX, float targetVectorY, float currentVectorX,
                                              float currentVectorY, boolean override) {
+        return angles(null, targetVectorX, targetVectorY, currentVectorX, currentVectorY, override);
+    }
+
+    public static Map<String, Object> angles(Object target, float targetVectorX, float targetVectorY, float currentVectorX,
+                                             float currentVectorY, boolean override){
         Map<String, Object> angles = new LinkedHashMap<>();
-        angles.put("targetX", degreesFromNormalized(targetVectorX));
-        angles.put("targetY", degreesFromNormalized(targetVectorY));
-        angles.put("currentX", degreesFromNormalized(currentVectorX));
-        angles.put("currentY", degreesFromNormalized(currentVectorY));
+        angles.put("targetX", degreesFromNormalized(target, targetVectorX));
+        angles.put("targetY", degreesFromNormalized(target, targetVectorY));
+        angles.put("currentX", degreesFromNormalized(target, currentVectorX));
+        angles.put("currentY", degreesFromNormalized(target, currentVectorY));
         angles.put("override", override);
-        angles.put("min", -maxAngleDegrees());
-        angles.put("max", maxAngleDegrees());
+        angles.put("min", -maxAngleDegrees(target));
+        angles.put("max", maxAngleDegrees(target));
         return angles;
+    }
+
+    // Neutral thrust direction in block space; Propulsion negates its exhaust, so vector engines push along their facing
+    public static Vec3 nativeNeutralDirection(Direction facing) {
+        return Vec3.atLowerCornerOf(facing.getNormal());
+    }
+
+    // Thrust direction for native nozzle coordinates, the negated exhaust exactly as Propulsion computes it
+    public static Vec3 nativeThrustDirection(Direction facing, double x, double y) {
+        Vec3 axis = Vec3.atLowerCornerOf(facing.getNormal());
+        Vec3[] basis = nativeBasis(axis);
+        Vec3 res = axis.subtract(basis[0].scale(coordinate(x) * NATIVE_TANGENT))
+                .subtract(basis[1].scale(coordinate(y) * NATIVE_TANGENT));
+        return res.lengthSqr() < 1.0E-8D ? axis : res.normalize();
+    }
+
+    // Native nozzle coordinates that point thrust along a block-space force, the inverse of Propulsion's thrust model
+    public static Vec3 nativeCoordinates(Direction facing, Vec3 localForce) {
+        Vec3 axis = Vec3.atLowerCornerOf(facing.getNormal());
+        double axial = localForce.dot(axis);
+        if (axial <= 1.0E-9D) {
+            return Vec3.ZERO;
+        }
+        Vec3[] basis = nativeBasis(axis);
+        double scale = axial * NATIVE_TANGENT;
+        return new Vec3(Mth.clamp(-localForce.dot(basis[0]) / scale, -1.0D, 1.0D),
+                Mth.clamp(-localForce.dot(basis[1]) / scale, -1.0D, 1.0D), 0.0D);
+    }
+
+    // Read the live thrust direction from the engine, so a lagging nozzle is measured rather than predicted
+    public static @Nullable Vec3 liveThrustDirection(Object blockEntity) {
+        if (blockEntity == null) {
+            return null;
+        }
+        Method method = THRUST_DIRECTION.get(blockEntity.getClass());
+        if (method == null) {
+            return null;
+        }
+        try {
+            Object value = method.invoke(blockEntity);
+            if (!(value instanceof org.joml.Vector3dc direction) || direction.lengthSquared() < 1.0E-8D) {
+                return null;
+            }
+            return new Vec3(direction.x(), direction.y(), direction.z()).normalize();
+        } catch (ReflectiveOperationException ignored) {
+            return null;
+        }
+    }
+
+    // Build Propulsion's nozzle tangent basis for one facing
+    private static Vec3[] nativeBasis(Vec3 axis) {
+        Vec3 reference = Math.abs(axis.y) > 0.999D ? new Vec3(0.0D, 0.0D, 1.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 right = axis.cross(reference);
+        right = right.lengthSqr() < 1.0E-8D ? new Vec3(1.0D, 0.0D, 0.0D) : right.normalize();
+        Vec3 up = right.cross(axis).normalize();
+        return new Vec3[]{right, up};
+    }
+
+    // Clamp one native coordinate
+    private static double coordinate(double val) {
+        return Double.isFinite(val) ? Mth.clamp(val, -1.0D, 1.0D) : 0.0D;
     }
 
     // Check if this should ignore unconfigured vector signals

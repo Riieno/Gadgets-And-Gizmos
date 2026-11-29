@@ -21,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 
 // Wear the pilot cap as leather armor and draw its model with Create's fitted hat layer
 public class PilotCapItem extends PhysicsGogglesItem implements CustomRenderedArmorItem {
+    @Override public boolean isPilotHat(){ return true; }
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             "createthrusters", "pilot_cap");
 

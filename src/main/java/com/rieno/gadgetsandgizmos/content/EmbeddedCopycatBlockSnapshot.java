@@ -66,7 +66,10 @@ final class EmbeddedCopycatBlockSnapshot {
 
     // Check if this is supported backing
     static boolean isSupportedBacking(BlockEntity blockEntity) {
-        return blockEntity instanceof CopycatBlockEntity
+        return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.UpgradeModule
+                && blockEntity.getBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface
+                && surface.computerMountHeight(blockEntity.getBlockState()) < 16
+                || blockEntity instanceof CopycatBlockEntity
                 || isOptionalType(blockEntity, COPYCATS_BLOCK_ENTITY_INTERFACE)
                 || isOptionalType(blockEntity, FRAMED_BLOCK_ENTITY_CLASS);
     }
@@ -77,7 +80,7 @@ final class EmbeddedCopycatBlockSnapshot {
             return null;
         }
         CompoundTag blockEntityData = blockEntity.saveWithFullMetadata(level.registryAccess());
-        return new Snapshot(blockEntityData, readMaterial(blockEntity));
+        return new Snapshot(blockEntityData, blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.UpgradeModule ? null : readMaterial(blockEntity));
     }
 
     // Clear the consumed items
@@ -148,6 +151,7 @@ final class EmbeddedCopycatBlockSnapshot {
 
     // Get the consumed items
     static List<ItemStack> consumedItems(@Nullable BlockEntity blockEntity) {
+        if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.UpgradeModule module) return module.contentsDrops();
         if (blockEntity == null) {
             return List.of();
         }

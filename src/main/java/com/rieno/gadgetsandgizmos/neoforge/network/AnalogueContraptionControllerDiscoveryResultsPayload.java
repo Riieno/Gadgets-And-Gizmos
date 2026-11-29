@@ -64,7 +64,10 @@ public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos,
     public static void handle(AnalogueContraptionControllerDiscoveryResultsPayload payload, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
 
-            dispatchToScreen("com.rieno.gadgetsandgizmos.neoforge.client.AnalogueContraptionControllerConfigScreen", payload);
+            if(com.rieno.gadgetsandgizmos.registry.CTMenuTypes.ANALOGUE_CONTRAPTION_CONTROLLER != null)
+                // Consumer integration: addon_AnalogueContraptionControllerDiscoveryResultsPayload_1
+                dispatchToScreen("com.rieno.gadgetsandgizmos.neoforge.client.AnalogueContraptionControllerConfigScreen", payload);
+                // End consumer integration: addon_AnalogueContraptionControllerDiscoveryResultsPayload_1
             dispatchToScreen("com.rieno.gadgetsandgizmos.neoforge.client.AdvancedContraptionControllerScreen", payload);
         });
     }

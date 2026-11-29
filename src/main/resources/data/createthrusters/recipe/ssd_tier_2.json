@@ -1,0 +1,21 @@
+{
+  "type": "createthrusters:media_upgrade",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NCN",
+    "NNN"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:gold_nugget"
+    },
+    "C": {
+      "item": "createthrusters:ssd_tier_1"
+    }
+  },
+  "result": {
+    "id": "createthrusters:ssd_tier_2",
+    "count": 1
+  }
+}

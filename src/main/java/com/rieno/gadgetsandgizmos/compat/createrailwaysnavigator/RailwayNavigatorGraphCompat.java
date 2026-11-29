@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.compat.createrailwaysnavigator;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.content.ShipDockBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ShipDockRegistry;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.simibubi.create.content.redstone.displayLink.DisplayLinkContext;
@@ -168,6 +167,7 @@ public final class RailwayNavigatorGraphCompat {
 
     // Get the ship display frame
     public static CompoundTag shipDisplayFrame(ShipDisplayData telemetry) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return new CompoundTag();
         CompoundTag frame = new CompoundTag();
         if (telemetry == null) {
             return frame;
@@ -210,6 +210,7 @@ public final class RailwayNavigatorGraphCompat {
 
     // Get the readable data
     public static Map<String, String> readableData(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         Object display = displayController(blockEntity);
         if (display == null) return Map.of();
         Map<String, String> ports = new LinkedHashMap<>();
@@ -226,6 +227,7 @@ public final class RailwayNavigatorGraphCompat {
 
     // Get the writable data
     public static Map<String, String> writableData(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         Object display = displayController(blockEntity);
         if (display == null) return Map.of();
         Map<String, String> ports = new LinkedHashMap<>();
@@ -236,11 +238,13 @@ public final class RailwayNavigatorGraphCompat {
 
     // Get the writable options
     public static CompoundTag writableOptions(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return new CompoundTag();
         return new CompoundTag();
     }
 
     // Use CRN's rich text renderer for Ship Dock text and apply it to the complete panel
     public static boolean prepareShipDockPanel(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         Object display = displayController(blockEntity);
         if (display == null) return false;
         if (hasMethod(settings(display), "getComponents")) return true;
@@ -265,9 +269,12 @@ public final class RailwayNavigatorGraphCompat {
 
     // Send Ship Dock predictions through CRN's own format so its selected renderer stays intact
     public static boolean populateShipDockPredictions(DisplayLinkContext ctx) {
-        if (ctx == null || !(ctx.getSourceBlockEntity() instanceof ShipDockBlockEntity dock)) {
+        // Consumer integration: addon_RailwayNavigatorGraphCompat_1
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
+if (ctx == null || !(ctx.getSourceBlockEntity() instanceof com.rieno.gadgetsandgizmos.content.ShipDockBlockEntity dock)) {
             return false;
         }
+
         BlockEntity target = ctx.getTargetBlockEntity();
         Object display = displayController(target);
         if (display == null) {
@@ -294,10 +301,12 @@ public final class RailwayNavigatorGraphCompat {
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return false;
         }
+        // End consumer integration: addon_RailwayNavigatorGraphCompat_1
     }
 
     // Find only the CRN controller block so the SCM stores one stable address per display
     public static boolean isAdvancedDisplayController(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return blockEntity != null && !blockEntity.isRemoved()
                 && DISPLAY_CLASS.equals(blockEntity.getClass().getName())
                 && Boolean.TRUE.equals(invoke(blockEntity, "isController", new Class<?>[0]));
@@ -307,6 +316,7 @@ public final class RailwayNavigatorGraphCompat {
     public static boolean publishShipInitializationProgress(
             BlockEntity blockEntity, boolean visible, int percent, String status
     ) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         Object display = displayController(blockEntity);
         if (display == null) {
             return false;
@@ -328,6 +338,7 @@ public final class RailwayNavigatorGraphCompat {
             BlockEntity blockEntity,
             ShipDisplayData telemetry
     ) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         Object display = displayController(blockEntity);
         if (display == null || telemetry == null) {
             return false;
@@ -602,6 +613,7 @@ public final class RailwayNavigatorGraphCompat {
 
     // Read the railway navigator graph compat
     public static AdvancedGraphDocument.Value read(BlockEntity blockEntity, String port) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return null;
         Object display = displayController(blockEntity);
         if (display == null) return null;
         Object settings = settings(display);
@@ -641,6 +653,7 @@ public final class RailwayNavigatorGraphCompat {
 
     // Write the railway navigator graph compat
     public static boolean write(BlockEntity blockEntity, String port, AdvancedGraphDocument.Value val) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         if (val == null || !writableData(blockEntity).containsKey(port)) {
             return false;
         }

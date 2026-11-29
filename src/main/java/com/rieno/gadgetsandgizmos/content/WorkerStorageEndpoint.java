@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryKind;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerContainerAccess;
@@ -28,10 +27,8 @@ import com.rieno.gadgetsandgizmos.lib.worker.WorkerResourceType;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlockEntity;
-import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler;
 import com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity;
 import com.simibubi.create.content.logistics.crate.CreativeCrateBlockEntity;
-import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -44,12 +41,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -150,12 +145,14 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
 
     // Discover loaded smart, dock and manifested endpoints without loading chunks
     public static List<WorkerStorageEndpoint> discover(Level level, BlockPos center, int chunkRadius) {
+        // Consumer integration: addon_WorkerStorageEndpoint_1
         Map<BlockPos, WorkerStorageEndpoint> endpoints = new LinkedHashMap<>();
-        for (BlockEntity blockEntity : SubLevelBlockEntityCollector.getLoadedWorldBlockEntities(
+        for (BlockEntity blockEntity : com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector.getLoadedWorldBlockEntities(
                 level, center, Math.max(1, chunkRadius))) {
-            if (blockEntity instanceof SmartVaultBlockEntity
+if (blockEntity instanceof SmartVaultBlockEntity
                     || blockEntity instanceof SmartTankBlockEntity
                     || blockEntity instanceof SmartBatteryBlockEntity
+                    || SmartContainerConversions.converted(blockEntity)
                     || blockEntity instanceof ShipDockBlockEntity
                     || ManifestTabletStorage.attached(level, blockEntity.getBlockPos())) {
                 BlockPos pos = blockEntity.getBlockPos();
@@ -163,15 +160,18 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
                         SimulatedHelper.getContainingSubLevelId(blockEntity), "", "", "", true, true, false));
                 continue;
             }
+
             if (!(blockEntity instanceof ShippingManifestBlockEntity)) continue;
             BlockState state = blockEntity.getBlockState();
-            if (!(state.getBlock() instanceof ShippingManifestBlock)) continue;
+if (!(state.getBlock() instanceof ShippingManifestBlock)) continue;
+
             BlockPos targetPos = ShippingManifestBlock.attachedTargetPos(blockEntity.getBlockPos(), state);
             Direction targetSide = ShippingManifestBlock.attachedTargetSide(state);
             endpoints.putIfAbsent(targetPos, new WorkerStorageEndpoint(level, targetPos, targetSide,
                     SimulatedHelper.getContainingSubLevelId(blockEntity), "", "", "", true, true, false));
         }
         return new ArrayList<>(endpoints.values());
+        // End consumer integration: addon_WorkerStorageEndpoint_1
     }
 
     // Create the managed endpoint represented by a loaded block entity
@@ -182,11 +182,13 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
         Level level = blockEntity.getLevel();
         BlockPos targetPos = blockEntity.getBlockPos();
         Direction targetSide = null;
-        if (blockEntity instanceof DiagnosticTabletBlockEntity tablet) {
+// Consumer integration: addon_WorkerStorageEndpoint_2
+if (blockEntity instanceof DiagnosticTabletBlockEntity tablet) {
             targetPos = tablet.getBlockPos().relative(tablet.getBlockState()
                     .getValue(DiagnosticTabletBlock.FACING).getOpposite());
         }
-        if (blockEntity instanceof ShippingManifestBlockEntity manifest) {
+
+if (blockEntity instanceof ShippingManifestBlockEntity manifest) {
             BlockState state = manifest.getBlockState();
             if (!(state.getBlock() instanceof ShippingManifestBlock)) {
                 return null;
@@ -194,6 +196,8 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
             targetPos = ShippingManifestBlock.attachedTargetPos(manifest.getBlockPos(), state);
             targetSide = ShippingManifestBlock.attachedTargetSide(state);
         }
+// End consumer integration: addon_WorkerStorageEndpoint_2
+
         WorkerMachine machine = WorkerMachineRegistry.resolve(level, targetPos, targetSide);
         if(machine != null || !isManagedStorage(level, targetPos)) return null;
         UUID subLevelId = SimulatedHelper.getContainingSubLevelId(blockEntity);
@@ -240,7 +244,7 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
         for(ContraptionNetworkLinkerData.LinkedArea area
                 : controller.getLinkedAreas()){
             if(area.kind() == ContraptionNetworkLinkerData.AreaKind.NO_ENTRY) continue;
-            Level targetLevel = SubLevelBlockEntityCollector.resolveTargetLevel(controller.getLevel(), area.subLevelId());
+            Level targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(controller.getLevel(), area.subLevelId());
             if(targetLevel == null) continue;
             List<LinkedPosition> positions = new ArrayList<>();
             for(BlockPos pos : areaBlocks(targetLevel, area)){
@@ -319,7 +323,9 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
 
     // Check whether this endpoint is a docking transfer buffer
     public boolean isDock() {
+        // Consumer integration: addon_WorkerStorageEndpoint_3
         return level.getBlockEntity(pos) instanceof ShipDockBlockEntity;
+        // End consumer integration: addon_WorkerStorageEndpoint_3
     }
 
     // Resolve reusable machine behaviour from the live linked block
@@ -623,7 +629,7 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
     // Recheck endpoint readiness after chunk or plot transitions
     @Override
     public boolean isAvailable(){
-        return SubLevelBlockEntityCollector.isTargetLoaded(level, subLevelId, pos)
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, subLevelId, pos)
                 && (!level.getBlockState(pos).isAir() || machine() != null)
                 && (!level.getBlockState(pos).hasBlockEntity() || level.getBlockEntity(pos) != null);
     }
@@ -716,13 +722,16 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
 
     // Expose only smart containers and manifested storage to source and destination selectors
     private boolean isStorageSelectorEligible(){
+        // Consumer integration: addon_WorkerStorageEndpoint_4
         BlockEntity blockEntity = level.getBlockEntity(pos);
         return blockEntity instanceof SmartVaultBlockEntity
                 || blockEntity instanceof SmartTankBlockEntity
                 || blockEntity instanceof SmartBatteryBlockEntity
+                || SmartContainerConversions.converted(blockEntity)
                 || !isProcessingMachine() && (ShippingManifestBlockEntity.attachedResourceUses(level, pos) >= 0
                 || ManifestTabletStorage.attached(level, pos))
                 && hasAnyCapability();
+        // End consumer integration: addon_WorkerStorageEndpoint_4
     }
 
     // Get copies of the worker-managed items for exact schedule filter evaluation
@@ -890,7 +899,10 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
         if(machine != null) return hasMarkedMachinePorts() ? machine.itemInputsAt(activeRecipe, machineSite())
                 : areaBounds == null ? machine.itemInputs(activeRecipe) : machine.itemInputs(activeRecipe, areaBounds);
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartVaultBlockEntity vault) return List.of(vault.getItemHandler());
+// Consumer integration: addon_WorkerStorageEndpoint_5
+if (blockEntity instanceof SmartVaultBlockEntity vault) return List.of(vault.getItemHandler());
+// End consumer integration: addon_WorkerStorageEndpoint_5
+
         if(blockEntity instanceof ItemVaultBlockEntity vault){
             return connectedVaultBlocks(vault).stream().map(level::getBlockEntity)
                     .filter(ItemVaultBlockEntity.class::isInstance).map(ItemVaultBlockEntity.class::cast)
@@ -907,7 +919,10 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
         WorkerMachine machine = machine();
         if(machine != null) return machine.fluidInputs(activeRecipe);
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartTankBlockEntity tank) return List.of(tank.getFluidHandler());
+// Consumer integration: addon_WorkerStorageEndpoint_6
+if (blockEntity instanceof SmartTankBlockEntity tank) return List.of(tank.getFluidHandler());
+// End consumer integration: addon_WorkerStorageEndpoint_6
+
         if (blockEntity instanceof FluidTankBlockEntity tank) return List.of(tank.getTankInventory());
         return WorkerContainerAccess.fluidHandlers(level, pos, side);
     }
@@ -975,7 +990,10 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
     // Get every NeoForge FE capability available to the worker
     private List<IEnergyStorage> energyStorages() {
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartBatteryBlockEntity battery) return List.of(battery.getEnergyHandler());
+// Consumer integration: addon_WorkerStorageEndpoint_7
+if (blockEntity instanceof SmartBatteryBlockEntity battery) return List.of(battery.getEnergyHandler());
+// End consumer integration: addon_WorkerStorageEndpoint_7
+
         return WorkerContainerAccess.energyStorages(level, pos, side);
     }
 
@@ -1017,14 +1035,20 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
     // Get exact energy stored when the endpoint provides long-capacity storage
     private long exactStoredEnergy() {
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartBatteryBlockEntity battery) return battery.getLongEnergyStored();
+// Consumer integration: addon_WorkerStorageEndpoint_8
+if (blockEntity instanceof SmartBatteryBlockEntity battery) return battery.getLongEnergyStored();
+// End consumer integration: addon_WorkerStorageEndpoint_8
+
         return energyStorages().stream().mapToLong(IEnergyStorage::getEnergyStored).sum();
     }
 
     // Get exact energy capacity when the endpoint provides long-capacity storage
     private long exactEnergyCapacity() {
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartBatteryBlockEntity battery) return battery.getLongCapacity();
+// Consumer integration: addon_WorkerStorageEndpoint_9
+if (blockEntity instanceof SmartBatteryBlockEntity battery) return battery.getLongCapacity();
+// End consumer integration: addon_WorkerStorageEndpoint_9
+
         return energyStorages().stream().mapToLong(IEnergyStorage::getMaxEnergyStored).sum();
     }
 
@@ -1035,18 +1059,24 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
 
     // Check whether automatic workers may use this storage without an explicit machine route
     private boolean isManagedStorage() {
+        // Consumer integration: addon_WorkerStorageEndpoint_10
         if(isProcessingMachine()) return false;
         return isManagedStorage(level, pos);
+        // End consumer integration: addon_WorkerStorageEndpoint_10
     }
 
     // Reject unmanaged blocks before constructing endpoint metadata
     private static boolean isManagedStorage(Level level, BlockPos pos){
+        // Consumer integration: addon_WorkerStorageEndpoint_11
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if(ManifestTabletStorage.attached(level, pos)) return true;
-        if (blockEntity instanceof SmartVaultBlockEntity
+if (blockEntity instanceof SmartVaultBlockEntity
                 || blockEntity instanceof SmartTankBlockEntity
-                || blockEntity instanceof SmartBatteryBlockEntity) return true;
+                || blockEntity instanceof SmartBatteryBlockEntity
+                || SmartContainerConversions.converted(blockEntity)) return true;
+
         return ShippingManifestBlockEntity.attachedResourceUses(level, pos) >= 0;
+        // End consumer integration: addon_WorkerStorageEndpoint_11
     }
 
     // Check whether the selected storage role permits a worker resource type
@@ -1060,56 +1090,78 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
 
     // Check whether items are selected for this storage
     private boolean allowsItems() {
+        // Consumer integration: addon_WorkerStorageEndpoint_12
         return (resourceUses() & ShippingManifestBlockEntity.USE_ITEMS) != 0;
+        // End consumer integration: addon_WorkerStorageEndpoint_12
     }
 
     // Check whether any fluid role is selected for this storage
     private boolean allowsFluids() {
         int uses = resourceUses();
+        // Consumer integration: addon_WorkerStorageEndpoint_13
         return (uses & (ShippingManifestBlockEntity.USE_FLUIDS
                 | ShippingManifestBlockEntity.USE_FUEL)) != 0;
+        // End consumer integration: addon_WorkerStorageEndpoint_13
     }
 
     // Check whether one fluid resource type is selected for this storage
     private boolean allowsFluidResource(WorkerResourceType type) {
         int uses = resourceUses();
         return type == WorkerResourceType.FUEL
+                // Consumer integration: addon_WorkerStorageEndpoint_14
                 ? (uses & ShippingManifestBlockEntity.USE_FUEL) != 0
                 : (uses & ShippingManifestBlockEntity.USE_FLUIDS) != 0;
+                // End consumer integration: addon_WorkerStorageEndpoint_14
     }
 
     // Check whether FE is selected for this storage
     private boolean allowsEnergy() {
+        // Consumer integration: addon_WorkerStorageEndpoint_15
         return (resourceUses() & ShippingManifestBlockEntity.USE_ENERGY) != 0;
+        // End consumer integration: addon_WorkerStorageEndpoint_15
     }
 
     // Resolve manifest roles first, then smart storage's inherent role
     private int resourceUses() {
+        // Consumer integration: addon_WorkerStorageEndpoint_16
         int manifested = ShippingManifestBlockEntity.attachedResourceUses(level, pos);
         if (manifested >= 0) return manifested;
         if (isCraftingStation()) return ShippingManifestBlockEntity.USE_ITEMS;
         if(explicitResourceAccess || ManifestTabletStorage.attached(level, pos)) return detectedResourceUses();
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof SmartVaultBlockEntity) return ShippingManifestBlockEntity.USE_ITEMS;
-        if (blockEntity instanceof SmartTankBlockEntity || blockEntity instanceof FluidTankBlockEntity) {
+var converted = SmartContainerConversions.kind(blockEntity);
+        if (converted != null) return switch (converted) {
+            case FLUIDS -> ShippingManifestBlockEntity.USE_FLUIDS;
+            case ENERGY -> ShippingManifestBlockEntity.USE_ENERGY;
+            default -> ShippingManifestBlockEntity.USE_ITEMS;
+        };
+if (blockEntity instanceof SmartVaultBlockEntity) return ShippingManifestBlockEntity.USE_ITEMS;
+
+if (blockEntity instanceof SmartTankBlockEntity || blockEntity instanceof FluidTankBlockEntity) {
             return ShippingManifestBlockEntity.USE_FLUIDS;
         }
-        if (blockEntity instanceof SmartBatteryBlockEntity) return ShippingManifestBlockEntity.USE_ENERGY;
-        if (blockEntity instanceof ShipDockBlockEntity) {
+
+if (blockEntity instanceof SmartBatteryBlockEntity) return ShippingManifestBlockEntity.USE_ENERGY;
+
+if (blockEntity instanceof ShipDockBlockEntity) {
             return ShippingManifestBlockEntity.USE_ITEMS
                     | ShippingManifestBlockEntity.USE_FLUIDS
                     | ShippingManifestBlockEntity.USE_FUEL
                     | ShippingManifestBlockEntity.USE_ENERGY;
         }
+
         return 0;
+        // End consumer integration: addon_WorkerStorageEndpoint_16
     }
 
     // Detect resources from a directly selected capability-bearing endpoint.
     private int detectedResourceUses() {
         int uses = 0;
+        // Consumer integration: addon_WorkerStorageEndpoint_17
         if (!itemHandlers().isEmpty()) uses |= ShippingManifestBlockEntity.USE_ITEMS;
         if (!fluidHandlers().isEmpty()) uses |= ShippingManifestBlockEntity.USE_FLUIDS;
         if (!energyStorages().isEmpty()) uses |= ShippingManifestBlockEntity.USE_ENERGY;
+        // End consumer integration: addon_WorkerStorageEndpoint_17
         return uses;
     }
 
@@ -1120,7 +1172,7 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
                 ownerLevel, target.subLevelId(), target.blockPos());
         Level targetLevel = exact != null && exact.getLevel() != null ? exact.getLevel() : ownerLevel;
         BlockPos targetPos = exact == null ? target.blockPos() : exact.getBlockPos();
-        if (!(targetLevel.getBlockState(targetPos).getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)
+        if (!(targetLevel.getBlockState(targetPos).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)
                 || target.faces().isEmpty()) {
             return resolveStoragePositions(targetLevel, targetPos, null);
         }
@@ -1151,21 +1203,25 @@ public final class WorkerStorageEndpoint implements WorkerEndpoint {
     // Resolve a manifest target to its attached container so SCM links never target the paper interface itself
     private static List<LinkedPosition> resolveStoragePositions(Level level, BlockPos pos,
                                                                 @Nullable Direction side) {
+        // Consumer integration: addon_WorkerStorageEndpoint_18
         if (level == null || pos == null || !WorkerContainerAccess.isLoaded(level, pos)) return List.of();
         BlockState state = level.getBlockState(pos);
-        if(state.getBlock() instanceof DiagnosticTabletBlock){
+if(state.getBlock() instanceof DiagnosticTabletBlock){
             BlockPos attachedPos = pos.relative(state.getValue(DiagnosticTabletBlock.FACING).getOpposite());
             if(!WorkerContainerAccess.isLoaded(level, attachedPos)
                     || level.getBlockState(attachedPos).isAir()) return List.of();
             return List.of(new LinkedPosition(level, attachedPos, null));
         }
-        if (!(state.getBlock() instanceof ShippingManifestBlock)) {
+
+if (!(state.getBlock() instanceof ShippingManifestBlock)) {
             return List.of(new LinkedPosition(level, pos, side));
         }
+
         BlockPos attachedPos = ShippingManifestBlock.attachedTargetPos(pos, state);
         if (!WorkerContainerAccess.isLoaded(level, attachedPos) || level.getBlockState(attachedPos).isAir()) return List.of();
         return List.of(new LinkedPosition(level, attachedPos,
                 ShippingManifestBlock.attachedTargetSide(state)));
+        // End consumer integration: addon_WorkerStorageEndpoint_18
     }
 
     // Get available matching items

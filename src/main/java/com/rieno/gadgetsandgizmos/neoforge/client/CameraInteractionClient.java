@@ -1,22 +1,17 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.client.view.ViewInteractionClient;
 import com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext;
-import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverBlockEntity;
-import dev.simulated_team.simulated.content.blocks.throttle_lever.ThrottleLeverClientGripHandler;
-import dev.simulated_team.simulated.events.SimulatedCommonClientEvents;
-import dev.simulated_team.simulated.util.click_interactions.InteractCallback;
-import dev.simulated_team.simulated.util.hold_interaction.HoldInteractionManager;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 
 // Adapt native addon and Simulated input handlers to authenticated camera interaction
-@EventBusSubscriber(modid = "createthrusters", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@OptionalSubscriber(modid = "createthrusters", value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD, inferDependencies = false)
 public final class CameraInteractionClient implements ViewInteractionClient.InputHandler{
     private CameraInteractionClient(){}
     @SubscribeEvent public static void setup(FMLClientSetupEvent event){
@@ -45,49 +40,42 @@ public final class CameraInteractionClient implements ViewInteractionClient.Inpu
         var cursor = ViewInteractionContext.cursor(mc.player);
         if(down && cursor != null){
             var ref = cursor.target().reference();
-            var lever = SimulatedHelper.findBlockEntity(mc.level, ref.subLevelId(), ref.blockPos(), ThrottleLeverBlockEntity.class);
-            if(lever != null) ThrottleLeverClientGripHandler.tickGrip(lever);
             var display = SimulatedHelper.findBlockEntity(mc.level, ref.subLevelId(), ref.blockPos(), com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.class);
+            // Consumer integration: addon_camera_record
             if(display != null) AccHologramWidgetClient.record(display);
+            // End consumer integration: addon_camera_record
         }
-        var key = mc.options.keyUse.getKey();
-        var input = key.getType() == InputConstants.Type.MOUSE ? InteractCallback.Input.mouse(key.getValue())
-                : key.getType() == InputConstants.Type.SCANCODE ? InteractCallback.Input.key(-1, key.getValue())
-                : InteractCallback.Input.key(key.getValue(), 0);
-        return SimulatedCommonClientEvents.onBeforeMouseInput(input, 0, down ? 1 : 0).cancelled();
+        return false;
+    }
+
+    private static boolean addonDragging(){
+        // Consumer integration: addon_camera_dragging
+        return AnalogueJoystickClientHandler.isDragging() || AccHologramWidgetClient.isDragging();
+        // End consumer integration: addon_camera_dragging
     }
     @Override public boolean captured(){
         var mc = Minecraft.getInstance();
         if(mc.level != null && mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
                 && mc.level.getBlockEntity(hit.getBlockPos()) instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display
                 && display.isSurfaceSlider(hit)) return true;
-        return HoldInteractionManager.isActive() || AnalogueJoystickClientHandler.isDragging()
-                || AccHologramWidgetClient.isDragging() || AccDisplayGuiProjection.isDragging()
+        return addonDragging() || CameraWidgetClient.isDragging() || AccDisplayGuiProjection.isDragging()
                 || AnalogueContraptionControllerClientHandler.physicalAdvancedController() != null;
     }
     @Override public boolean scroll(double horizontal, double vertical){
-        return AnalogueContraptionControllerClientHandler.onMouseScroll(horizontal, vertical)
-                || SimulatedCommonClientEvents.onMouseScroll(horizontal, vertical).cancelled();
+        return AnalogueContraptionControllerClientHandler.onMouseScroll(horizontal, vertical);
     }
     @Override public boolean key(int key, int scanCode, int action, int modifiers){
         if(AnalogueContraptionControllerClientHandler.onKeyInput(key, scanCode, action)) return true;
-        if(SimulatedCommonClientEvents.onBeforeMouseInput(InteractCallback.Input.key(key, scanCode), modifiers, action).cancelled()) return true;
-        SimulatedCommonClientEvents.onAfterKeyPress(key, scanCode, action, modifiers);
         return false;
     }
     @Override public boolean mouse(int button, int action, int modifiers){
         if(AnalogueContraptionControllerClientHandler.onMouseButton(button, action)) return true;
-        if(SimulatedCommonClientEvents.onBeforeMouseInput(InteractCallback.Input.mouse(button), modifiers, action).cancelled()) return true;
-        SimulatedCommonClientEvents.onAfterMouseInput(button, action, modifiers);
         return false;
     }
     @Override public void release(){
+        // Consumer integration: addon_camera_release
         AnalogueJoystickClientHandler.releaseUse();
+        // End consumer integration: addon_camera_release
         CameraWidgetClient.releaseWorld();
-        if(!HoldInteractionManager.isActive()) return;
-        for(var handler : dev.simulated_team.simulated.index.SimClickInteractions.CLICK_INTERACTION_ENTRIES){
-            if(handler instanceof dev.simulated_team.simulated.util.hold_interaction.BlockHoldInteraction hold && hold.isActive()) hold.release();
-        }
-        HoldInteractionManager.stop();
     }
 }

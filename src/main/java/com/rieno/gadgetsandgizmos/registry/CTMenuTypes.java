@@ -55,8 +55,7 @@ public final class CTMenuTypes {
             "analogue_contraption_controller", () -> IMenuTypeExtension.create(AnalogueContraptionControllerMenu::new));
 
     @Nullable
-    public static final DeferredHolder<MenuType<?>, MenuType<AdvancedContraptionControllerMenu>> ADVANCED_CONTRAPTION_CONTROLLER = register("advanced_contraption_controller",
-            "advanced_contraption_controller", () -> IMenuTypeExtension.create(AdvancedContraptionControllerMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<AdvancedContraptionControllerMenu>> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER_MENU;
 
     @Nullable
     public static final DeferredHolder<MenuType<?>, MenuType<PortableAnalogueContraptionControllerMenu>> PORTABLE_CONTRAPTION_CONTROLLER = register("portable_contraption_controller",

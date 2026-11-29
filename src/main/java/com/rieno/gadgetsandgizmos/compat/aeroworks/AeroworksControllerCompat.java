@@ -52,12 +52,25 @@ public final class AeroworksControllerCompat {
 
     public static final String JOYSTICK = "aeroworks:joystick";
     public static final String CONTROL_DESK = "aeroworks:control_desk";
+    public static final String CONTROL_STAND = "aeroworks:control_stand";
+    public static final String COPYCAT_CONTROL_DESK = "aeroworks:copycat_control_desk";
+    public static final String COPYCAT_CONTROL_STAND = "aeroworks:copycat_control_stand";
+    // Every Aeroworks desk and stand shares the console block entity
+    public static final Set<String> CONSOLE_BLOCKS = Set.of(CONTROL_DESK, CONTROL_STAND,
+            COPYCAT_CONTROL_DESK, COPYCAT_CONTROL_STAND);
     public static final String MECHANICAL_SERVO = "aeroworks:mechanical_servo";
     public static final String STEPPER_SERVO = "aeroworks:stepper_servo";
     public static final String GRAPH_SECTION_ID_KEY = "AeroworksSection";
     public static final String GRAPH_SECTION_LABEL_KEY = "AeroworksSectionLabel";
 
     private static final String CONSOLE_ROUTE_PREFIX = "aw_console:";
+    // Console classes before and after Aeroworks 1.5 moved them into their own packages
+    private static final List<String> CONSOLE_CLASSES = List.of(
+            "com.mred231.aeroworks.content.controls.console.ConsoleBlockEntity",
+            "com.mred231.aeroworks.content.controls.ConsoleBlockEntity");
+    private static final List<String> MODULE_TYPE_PACKAGES = List.of(
+            "com.mred231.aeroworks.content.controls.module",
+            "com.mred231.aeroworks.content.controls");
     private static final int MAX_CONSOLE_GROUP_SIZE = 32;
     private static final double DEFAULT_SOURCE_TILT_DEGREES = 28.0D;
     private static final Class<?>[] NO_PARAMETERS = new Class<?>[0];
@@ -120,9 +133,7 @@ public final class AeroworksControllerCompat {
             double localZ = Mth.clamp(number(invoke(blockEntity, "getTiltY")).doubleValue() / 15.0D, -1.0D, 1.0D);
             return new DirectionalAxes(localX, localZ, DEFAULT_SOURCE_TILT_DEGREES);
         }
-        if (!CONTROL_DESK.equals(blockId)
-                && (blockEntity == null || !"com.mred231.aeroworks.content.controls.ConsoleBlockEntity"
-                .equals(blockEntity.getClass().getName()))) {
+        if (!isConsoleController(blockEntity)) {
             return null;
         }
 
@@ -932,9 +943,17 @@ public final class AeroworksControllerCompat {
         if (type == null) {
             return "module";
         }
-        Object id = invokeStatic("com.mred231.aeroworks.content.controls.ModuleTypes",
-                "idOf", new Class<?>[]{type.getClass()}, type);
-        return id == null ? type.getClass().getSimpleName() : String.valueOf(id);
+        for (String pkg : MODULE_TYPE_PACKAGES) {
+            Class<?> declared = cachedClass(pkg + ".ModuleType");
+            if (declared == null || !declared.isInstance(type)) {
+                continue;
+            }
+            Object id = invokeStatic(pkg + ".ModuleTypes", "idOf", new Class<?>[]{declared}, type);
+            if (id != null) {
+                return String.valueOf(id);
+            }
+        }
+        return type.getClass().getSimpleName();
     }
 
     // Get the module label
@@ -1009,11 +1028,25 @@ public final class AeroworksControllerCompat {
         if (blockEntity == null) {
             return false;
         }
-        if ("com.mred231.aeroworks.content.controls.ConsoleBlockEntity"
-                .equals(blockEntity.getClass().getName())) {
+        if (isConsoleClass(blockEntity)) {
             return true;
         }
-        return CONTROL_DESK.equals(blockId(blockEntity));
+        return isConsoleBlockId(blockId(blockEntity));
+    }
+
+    // Check if a block id is an Aeroworks control desk or control stand
+    public static boolean isConsoleBlockId(@Nullable String blockId) {
+        return blockId != null && CONSOLE_BLOCKS.contains(blockId.toLowerCase(Locale.ROOT));
+    }
+
+    // Check the console block entity class across Aeroworks package layouts
+    private static boolean isConsoleClass(BlockEntity blockEntity) {
+        for (Class<?> type = blockEntity.getClass(); type != null; type = type.getSuperclass()) {
+            if (CONSOLE_CLASSES.contains(type.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Get the strongest
@@ -1061,12 +1094,12 @@ public final class AeroworksControllerCompat {
         if (blockEntity == null) {
             return "";
         }
-        if ("com.mred231.aeroworks.content.controls.ConsoleBlockEntity"
-                .equals(blockEntity.getClass().getName())) {
+        String id = String.valueOf(
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(blockEntity.getBlockState().getBlock()));
+        if (isConsoleClass(blockEntity) && !isConsoleBlockId(id)) {
             return CONTROL_DESK;
         }
-        return String.valueOf(
-                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(blockEntity.getBlockState().getBlock()));
+        return id;
     }
 
     // Normalize the aeroworks controller compat

@@ -51,7 +51,10 @@ public final class CTFeatureToggles {
     private static final Set<String> MUSIC_DISC_IDS = Set.of(
             "music_disc_kinetic_currency",
             "music_disc_twisted_alive",
-            "music_disc_unplug_the_earth");
+            "music_disc_unplug_the_earth",
+            "music_disc_alveoli_alveolar",
+            "music_disc_dregs_daggers",
+            "music_disc_2232");
     private static final Map<String, Boolean> BLOCK_DEFAULTS;
     private static final Map<String, Boolean> ITEM_DEFAULTS;
     private static final Map<String, Boolean> ENTITY_DEFAULTS;
@@ -117,6 +120,7 @@ public final class CTFeatureToggles {
         define(blocks, "contraption_network_linker_plane", true);
         define(blocks, "advanced_contraption_controller", true);
         define(blocks, "ship_control_module", true);
+        define(blocks, "compute_module", true);
         define(blocks, "ship_coupler", true);
         define(blocks, ACC_DISPLAY_FEATURE, true); // Disable ACC Displays in Release
         define(blocks, "universal_display_adapter", true);// Disable ACC Displays adaptor in Release
@@ -131,6 +135,7 @@ public final class CTFeatureToggles {
         define(blocks, "rope_knot", true);
         define(blocks, "launcher_endpoint", true);
         define(blocks, "andesite_cable", true);
+        define(blocks, "blackstone_pipe", true);
         define(blocks, "industrial_motor", true);
         define(blocks, "variable_transmission", true);
         define(blocks, "physics_gantry_carriage", true);
@@ -181,6 +186,12 @@ public final class CTFeatureToggles {
         define(items, "music_disc_kinetic_currency", true);
         define(items, "music_disc_twisted_alive", true);
         define(items, "music_disc_unplug_the_earth", true);
+        define(items, "music_disc_alveoli_alveolar", true);
+        define(items, "music_disc_dregs_daggers", true);
+        define(items, "music_disc_2232", true);
+        define(items, "cpu_upgrades", false);
+        define(items, "ram_upgrades", false);
+        define(items, "minidisks", true);
         ITEM_DEFAULTS = immutableCopy(items);
 
         LinkedHashMap<String, Boolean> entities = new LinkedHashMap<>();
@@ -244,7 +255,7 @@ public final class CTFeatureToggles {
         if (BLOCK_DEFAULTS.containsKey(key) || ACC_DISPLAY_IDS.contains(key)) {
             return isBlockEnabled(key);
         }
-        if (ITEM_DEFAULTS.containsKey(key)) {
+        if (ITEM_DEFAULTS.containsKey(key) || computeUpgradeFeature(key) != null) {
             return isItemEnabled(key);
         }
         return !ENTITY_DEFAULTS.containsKey(key) || isEntityEnabled(key);
@@ -279,6 +290,10 @@ public final class CTFeatureToggles {
     // Check if the item is enabled
     public static boolean isItemEnabled(String id) {
         String key = normalize(id);
+        String computeFeature = computeUpgradeFeature(key);
+        if(computeFeature != null){
+            return isBlockEnabled("compute_module") && (computeFeature.equals("compute_module") || rawItemEnabled(computeFeature));
+        }
         if (BLOCK_DEFAULTS.containsKey(key)) {
             return isBlockEnabled(key);
         }
@@ -357,10 +372,22 @@ public final class CTFeatureToggles {
         return switch (normalized) {
             case ACC_DISPLAY_FEATURE -> "ACC Displays";
             case MUSIC_DISCS_FEATURE -> "Music Discs";
+            case "cpu_upgrades" -> "CPU Upgrades";
+            case "ram_upgrades" -> "RAM Upgrades";
+            case "minidisks" -> "Minidisks";
             case "diagnostic_tablet" -> "Smart Tablet";
             case "player_mannequin" -> "Supporter Mannequins";
             default -> normalized.replace('_', ' ');
         };
+    }
+
+    // Resolve addon hardware IDs to their single user-facing feature switch
+    private static String computeUpgradeFeature(String key){
+        if(key.equals("cpu_upgrades") || key.matches("cpu_tier_[1-3]")) return "cpu_upgrades";
+        if(key.equals("ram_upgrades") || key.matches("ram_tier_[1-3]")) return "ram_upgrades";
+        if(key.matches("ssd_tier_[1-3]")) return "compute_module";
+        if(key.equals("minidisks") || key.startsWith("minidisk_")) return "minidisks";
+        return null;
     }
 
     // Check if the raw item is enabled

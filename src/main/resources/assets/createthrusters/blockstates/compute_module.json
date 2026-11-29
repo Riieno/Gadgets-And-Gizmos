@@ -1,0 +1,1356 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "false",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed_raised",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/ship_control_module",
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "false",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed_raised",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/ship_control_module",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "false",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed_raised",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/ship_control_module",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "false",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/body_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_1_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_unlit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_1_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_lit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_2_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_unlit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_2_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_lit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_3_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_unlit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_3_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_lit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_4_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_unlit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_4_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_lit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_5_lit": "false"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_unlit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_5_lit": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_5_lit_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_1_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_1_installed_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_2_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_2_installed_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_3_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_3_installed_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true",
+        "slot_4_installed": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/compute_module/slot_4_installed_raised",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "on_scm": "true"
+      },
+      "apply": {
+        "model": "createthrusters:block/ship_control_module",
+        "y": 270
+      }
+    }
+  ]
+}

@@ -10,7 +10,6 @@ package com.rieno.gadgetsandgizmos.neoforge;
 
 import com.rieno.gadgetsandgizmos.content.ShipControlModuleRuntime;
 import com.rieno.gadgetsandgizmos.content.ShippingRouteSplineSnapshot;
-import com.rieno.gadgetsandgizmos.content.ShippingScheduleItem;
 import com.rieno.gadgetsandgizmos.content.ShippingScheduleRouteData;
 import com.rieno.gadgetsandgizmos.neoforge.network.ShippingRouteSplinePayload;
 import net.minecraft.ChatFormatting;
@@ -69,13 +68,17 @@ public final class ShippingRouteOverlayService {
         if (player == null || hand == null) return;
         ItemStack stack = player.getItemInHand(hand);
         if (!visible) {
-            if (stack.getItem() instanceof ShippingScheduleItem) {
+            // Consumer integration: addon_ShippingRouteOverlayService_1
+            if (stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.ShippingScheduleItem) {
                 ShippingScheduleRouteData.setVisible(stack, false);
             }
+            // End consumer integration: addon_ShippingRouteOverlayService_1
             clear(player);
             return;
         }
-        if (!(stack.getItem() instanceof ShippingScheduleItem)) return;
+        // Consumer integration: addon_ShippingRouteOverlayService_2
+        if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.ShippingScheduleItem)) return;
+        // End consumer integration: addon_ShippingRouteOverlayService_2
         UUID ownerId = ShippingScheduleRouteData.owner(stack);
         ShippingRouteSplineSnapshot snapshot = ownerId == null ? null
                 : ShipControlModuleRuntime.shippingRouteSplineSnapshot(

@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -21,10 +22,11 @@ public abstract class FlightControlHostedMouseClientMixin{
     @Shadow private static MouseFlightControllerBlockEntity active;
 
     // Native camera compensation also applies to a standing ACC pilot on a Sable body
-    @Redirect(method = "*", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "*", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/player/LocalPlayer;getVehicle()Lnet/minecraft/world/entity/Entity;"))
-    private static net.minecraft.world.entity.Entity createThrusters$cameraVehicle(net.minecraft.client.player.LocalPlayer player){
-        return FlightControlClient.cameraVehicle(player, active);
+    private static net.minecraft.world.entity.Entity createThrusters$cameraVehicle(net.minecraft.client.player.LocalPlayer player, Operation<net.minecraft.world.entity.Entity> original){
+        var vehicle = original.call(player);
+        return vehicle == null ? FlightControlClient.cameraVehicle(player, active) : vehicle;
     }
 
     // Scale only player mouse deltas, leaving Sable camera following and target rebasing intact
@@ -50,10 +52,10 @@ public abstract class FlightControlHostedMouseClientMixin{
     }
 
     // Anchor native aiming at the ACC while retaining detached identities for packets and links
-    @Redirect(method = "resolveAircraftFrame", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "resolveAircraftFrame", at = @At(value = "INVOKE", target =
             "Lace/flight/block/MouseFlightControllerBlockEntity;getBlockPos()Lnet/minecraft/core/BlockPos;"))
-    private static BlockPos createThrusters$aimOrigin(MouseFlightControllerBlockEntity component){
+    private static BlockPos createThrusters$aimOrigin(MouseFlightControllerBlockEntity component, Operation<BlockPos> original){
         var host = FlightControlIntegration.componentHost(component);
-        return host == null ? component.getBlockPos() : host.getBlockPos();
+        return host == null ? original.call(component) : host.getBlockPos();
     }
 }

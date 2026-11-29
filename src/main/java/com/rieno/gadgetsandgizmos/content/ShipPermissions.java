@@ -54,12 +54,16 @@ public final class ShipPermissions {
         UUID placerId = controller.shipPermissionPlacerId();
         if(placerId == null) return;
         UUID modulePlacerId = controller.shipPermissionModulePlacerId();
+        var carrier = com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.controlModuleBelow(controller,
+                controller.getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP,
+                AdvancedContraptionControllerBlockEntity.MAX_MOUNTED_COMPUTE_MODULES);
+        if(carrier != null) modulePlacerId = carrier.controlModulePlacerId();
         for(Direction direction : Direction.values()){
             BlockPos modulePos = controller.getBlockPos().relative(direction);
             var moduleState = controller.getLevel().getBlockState(modulePos);
-            if(moduleState.getBlock() instanceof ShipControlModuleBlock
-                    && ShipControlModuleBlock.exposedFace(moduleState) == direction.getOpposite()
-                    && controller.getLevel().getBlockEntity(modulePos) instanceof ShipControlModuleBlockEntity module){
+            if(moduleState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount mount
+                    && mount.controlFace(moduleState) == direction.getOpposite()
+                    && controller.getLevel().getBlockEntity(modulePos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity module){
                 modulePlacerId = module.placerId();
                 break;
             }

@@ -53,5 +53,32 @@
         "stream": true
       }
     ]
+  },
+  "music_disc.alveoli_alveolar": {
+    "sounds": [
+      {
+        "attenuation_distance": 7,
+        "name": "createthrusters:music_disc/alveoli_alveolar",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.dregs_daggers": {
+    "sounds": [
+      {
+        "attenuation_distance": 7,
+        "name": "createthrusters:music_disc/dregs_daggers",
+        "stream": true
+      }
+    ]
+  },
+  "music_disc.2232": {
+    "sounds": [
+      {
+        "attenuation_distance": 7,
+        "name": "createthrusters:music_disc/2232",
+        "stream": true
+      }
+    ]
   }
 }

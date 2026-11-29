@@ -11,7 +11,6 @@ package com.rieno.gadgetsandgizmos.content;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.lib.shipping.NamedDockingOperation;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
-import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -37,6 +36,8 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     private NamedDockingOperation.Phase lastCommandPhase = NamedDockingOperation.Phase.IDLE;
     private ShipDockScheduler.RequestKey owner;
     private Target selected;
+    // The berth this ship stays locked to after its operation ends, such as when ship control resets, until it departs
+    private Choice berth;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -76,21 +77,55 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         return operation.pending() || operation.complete();
     }
 
-    // Retain the completed berth's exit before another movement replaces this operation
-    Departure departure(){
-        if(!complete() || selected == null || selected.choice == null) return null;
-        Choice choice = selected.choice;
-        return new Departure(choice.dock, choice.shipIndex);
+    // Retain the locked berth's exit before another movement replaces this operation; recover also finds a berth
+    // this ship is locked to without a record, such as after a reload or a schedule docked it
+    Departure departure(boolean recover){
+        Choice choice = berth(recover);
+        return choice == null ? null : new Departure(choice.dock, choice.shipIndex);
     }
 
     void beginDeparture(){
-        if(selected != null && selected.choice != null){
-            var ship = controller.getShipDockingConnector(selected.choice.shipIndex);
-            if(ship != null) DockingConnectorAutomation.disengage(
-                    DockingConnectorAutomation.resolve(level(), ship.subLevelId(), ship.blockPosition()),
-                    DockingConnectorAutomation.resolve(level(), selected.choice.dock.connectorSubLevelId(), selected.choice.dock.connectorPos()));
-        }
+        Choice choice = berth(false);
+        if(choice != null) leave(choice);
         cancelForMovement();
+        berth = null;
+    }
+
+    // Undock from the locked berth without starting another movement, such as when ship control stops
+    boolean undock(boolean recover){
+        Choice choice = berth(recover);
+        if(choice == null) return false;
+        leave(choice);
+        return true;
+    }
+
+    // Find the berth: the completed operation's, the one kept after it ended, or one found from the locked connectors
+    private Choice berth(boolean recover){
+        if(complete() && selected != null && selected.choice != null) return selected.choice;
+        if(berth != null && !locked(berth)) berth = null;
+        if(berth == null && recover) berth = lockedBerth();
+        return berth;
+    }
+
+    private Choice lockedBerth(){
+        ServerLevel level = level();
+        if(level == null || controller.getShipDockingConnectors().stream().noneMatch(ship -> DockingConnectorAutomation.isLocked(
+                DockingConnectorAutomation.resolve(level, ship.subLevelId(), ship.blockPosition())))) return null;
+        for(ShipDockRegistry.Dock dock : ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location())){
+            for(Choice choice : choices(dock)) if(locked(choice)) return choice;
+        }
+        return null;
+    }
+
+    // Unlock both connectors of a berth and stop powering this ship's connector
+    private void leave(Choice choice){
+        var ship = controller.getShipDockingConnector(choice.shipIndex);
+        if(ship != null) DockingConnectorAutomation.disengage(
+                DockingConnectorAutomation.resolve(level(), ship.subLevelId(), ship.blockPosition()),
+                DockingConnectorAutomation.resolve(level(), choice.dock.connectorSubLevelId(), choice.dock.connectorPos()));
+        controller.setShipDockingMagneticCapture(choice.shipIndex, false);
+        controller.activateShipDockingConnector(-1);
+        berth = null;
     }
 
     record Departure(ShipDockRegistry.Dock dock, int connectorIdx){}
@@ -346,11 +381,14 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     }
 
     @Override public boolean locked(Target target){
-        if(target.choice == null) return false;
-        var ship = controller.getShipDockingConnector(target.choice.shipIndex);
+        return target.choice != null && locked(target.choice);
+    }
+
+    private boolean locked(Choice choice){
+        var ship = controller.getShipDockingConnector(choice.shipIndex);
         return ship != null && DockingConnectorAutomation.isLockedPair(
                 DockingConnectorAutomation.resolve(level(), ship.subLevelId(), ship.blockPosition()),
-                DockingConnectorAutomation.resolve(level(), target.choice.dock.connectorSubLevelId(), target.choice.dock.connectorPos()));
+                DockingConnectorAutomation.resolve(level(), choice.dock.connectorSubLevelId(), choice.dock.connectorPos()));
     }
 
     @Override public boolean waitingForClearance(Target target){
@@ -366,6 +404,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
 
     @Override public void release(Target target, boolean disconnect){
         if(disconnect) disengage(target);
+        else if(target.choice != null && locked(target.choice)) berth = target.choice;
         if(owner != null && level() != null) ShipDockScheduler.get(level().getServer()).release(owner);
         if(disconnect) controller.activateShipDockingConnector(-1);
         selected = null;

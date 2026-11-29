@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "ISI",
+    "CMC",
+    "III"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "S": {
+      "item": "createthrusters:blackstone_sheet"
+    },
+    "C": {
+      "item": "create:andesite_alloy"
+    },
+    "M": {
+      "item": "createthrusters:computation_mechanism"
+    }
+  },
+  "result": {
+    "id": "createthrusters:compute_module",
+    "count": 1
+  }
+}

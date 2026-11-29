@@ -13,7 +13,6 @@ import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyInvalidation;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SableSubLevelLifecycleApi;
-import com.rieno.gadgetsandgizmos.lib.physics.SubLevelAttachmentApi;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
@@ -158,10 +157,10 @@ public class VectorBearingLinkBlockEntity extends SmartBlockEntity
     // Remove an old head only after its saved parent's position is loaded and no longer a bearing
     private boolean removeOrphanedHead(){
         if(!(level instanceof ServerLevel server) || parentPos == null
-                || SubLevelAttachmentApi.isMoving(level, worldPosition)
-                || SubLevelAttachmentApi.isMoving(level, parentPos)
-                || !SubLevelBlockEntityCollector.isTargetLoaded(level, parentSubLevelId, parentPos)) return false;
-        Level parentLevel = SubLevelBlockEntityCollector.resolveTargetLevel(level, parentSubLevelId);
+                || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, worldPosition)
+                || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, parentPos)
+                || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, parentSubLevelId, parentPos)) return false;
+        Level parentLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, parentSubLevelId);
         if(parentLevel == null || parentLevel.getBlockState(parentPos).getBlock() instanceof VectorBearingBlock) return false;
         SubLevel body = SableLevelApi.containing(this);
         level.removeBlock(worldPosition, false);

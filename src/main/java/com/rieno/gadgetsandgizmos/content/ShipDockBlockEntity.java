@@ -331,7 +331,7 @@ public class ShipDockBlockEntity extends SmartBlockEntity implements LocalResour
                     level, linked.subLevelId(), linked.blockPosition());
             if (candidate == null) {
                 if (linked.subLevelId() != null) {
-                    SubLevelBlockEntityCollector.ensureTargetLoaded(
+                    com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                             level, linked.subLevelId(), linked.blockPosition());
                 } else {
                     level.getChunkAt(linked.blockPosition());

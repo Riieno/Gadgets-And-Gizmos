@@ -187,6 +187,10 @@ public final class AdvancedHudElementBinding {
                         number(elm, property, resolved.getDouble(property), values));
             }
         }
+        if("text_input".equals(resolved.getString("Type"))){
+            resolved.putBoolean("Reset", bool(elm, "Reset", resolved.getBoolean("Reset"), values));
+            resolved.putDouble("ResetTime", Math.max(0, number(elm, "ResetTime", resolved.getDouble("ResetTime"), values)));
+        }
         if (resolved.contains("Text")) {
             resolved.putString("Text", text(elm, "Text", resolved.getString("Text"), values));
         }

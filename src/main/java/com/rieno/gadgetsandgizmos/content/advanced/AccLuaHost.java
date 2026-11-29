@@ -8,10 +8,8 @@ package com.rieno.gadgetsandgizmos.content.advanced;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerData;
-import com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity;
 import com.rieno.gadgetsandgizmos.content.peripheral.ControlPeripheralBindings;
 import com.rieno.gadgetsandgizmos.content.peripheral.AdvancedContraptionControllerPeripheralControl;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
@@ -22,7 +20,7 @@ import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
 import com.rieno.gadgetsandgizmos.lib.namedevents.NamedEvent;
 import com.rieno.gadgetsandgizmos.lib.namedevents.NamedEventBus;
 import com.rieno.gadgetsandgizmos.lib.namedevents.NamedEventSource;
-import com.rieno.gadgetsandgizmos.lib.physics.SableTransformApi;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
 import com.rieno.gadgetsandgizmos.lib.script.LuaJScriptSession;
 import com.rieno.gadgetsandgizmos.lib.script.ScriptArguments;
 import com.rieno.gadgetsandgizmos.lib.script.ScriptDevice;
@@ -99,13 +97,30 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
 
     public static ScriptSession create(AdvancedContraptionControllerBlockEntity controller, UUID id){
         var host = new AccLuaHost(controller);
-        host.session = new LuaJScriptSession(id, host);
+        ScriptHost runtime = net.neoforged.fml.ModList.get().isLoaded("computercraft")
+                ? com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftLuaComputer.luaJHost(controller, id, host) : host;
+        host.session = new LuaJScriptSession(id, runtime);
         host.displaySource = VirtualDisplaySources.register(controller.getLevel().getServer(), id, (width, height) -> {
             var frame = host.session.terminal();
             return frame == null ? new CompoundTag() : frame.displayFrame("ACC Lua");
         }, (player, input) -> host.canAccess(player) && host.session.input(input), host::canAccess);
         host.subscription = NamedEventBus.subscribe("gadgetsandgizmos:lua/" + id, event -> host.receive(id, event));
         return host.session;
+    }
+
+    // The Lua type and method names a block entity would expose as a peripheral, read the same way linked targets are, for
+    // previews of targets that are not linked to a controller such as tutorial demo targets. Methods are listed, never called.
+    public static com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral describe(BlockEntity target, Direction side, String name,
+            java.util.List<String> aliases, java.util.List<String> references){
+        ScriptPeripheralBinding binding = ScriptPeripheralRegistry.resolve(target, side);
+        if(binding == null) binding = ControlPeripheralBindings.resolve(target);
+        String type = binding == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(target.getBlockState().getBlock()).toString() : binding.getType();
+        var methods = new ScriptMethods();
+        try{ methods.data(target); }catch(RuntimeException ignored){ /* detached block entities may lack data adapters */ }
+        if(binding != null) methods.bind(binding);
+        try{ ScriptStoragePeripherals.bind(methods, new ScriptStoragePeripherals.Target(target, side), ignored -> null); }
+        catch(RuntimeException ignored){ /* storage needs a level; detached previews list the device's own methods */ }
+        return new com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral(name, type, aliases, methods.names().stream().sorted().toList(), references);
     }
 
     public static CompoundTag catalog(AdvancedContraptionControllerBlockEntity controller){
@@ -122,12 +137,14 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         targets.clear();
         discoveryTick = now;
         addController();
+        addComputeDrives();
         Map<String, ContraptionNetworkLinkerData.LinkedTarget> linked = new LinkedHashMap<>();
         controller.getLinkedTargets().forEach(target -> linked.put(ContraptionNetworkLinkerData.nodeIdForTarget(target), target));
         for(var target : ContraptionNetworkLinkerData.readTargets(controller.getStoredLinker())){
             String key = ContraptionNetworkLinkerData.nodeIdForTarget(target); if(linked.containsKey(key)) linked.put(key, target);
         }
         for(var entry : linked.values()){
+            if(entry.mode() == ContraptionNetworkLinkerData.LinkMode.SCM) continue;
             var target = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(entry), entry.mode().discoveryKind(), "", entry.blockId(), entry.label(), entry.subLevelId(), entry.blockPos());
             if(entry.scope().usesFaces()) for(var face : entry.faces()){
                 var data = new CompoundTag(); var faces = new CompoundTag(); faces.putString(target.nodeId(), face.face().getSerializedName());
@@ -171,10 +188,41 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         return res;
     }
 
+    public static java.util.List<com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral> computePeripherals(AdvancedContraptionControllerBlockEntity controller){
+        var host = new AccLuaHost(controller); host.addComputeDrives();
+        return host.targets.values().stream().map(bound -> bound.device().catalog()).toList();
+    }
+    private void addComputeDrives(){
+        try{
+            var volumes = controller.getComputeVolumes();
+            for(var volume : volumes){
+                String path = com.rieno.gadgetsandgizmos.lib.control.ComputeResources.mountPath(volumes, volume);
+                String name = "compute_" + volume.id().toString().replace("-", "");
+                var methods = com.rieno.gadgetsandgizmos.lib.control.ComputeResources.driveMethods(volume, path);
+                var device = new ScriptDevice(name, "drive", Set.of("compute_storage"), Set.of(path), Set.of(name), methods.names());
+                targets.put(name, new Bound(device, methods, controller, null, null));
+            }
+        }catch(java.io.IOException ignored){}
+    }
+    public static ScriptSession preview(AdvancedContraptionControllerBlockEntity controller, UUID id,
+            com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage storage){
+        var host = new AccLuaHost(controller);
+        return new LuaJScriptSession(id, new ScriptHost(){
+            @Override public com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage fileStorage(){ return storage; }
+            @Override public List<ScriptDevice> devices(){ return host.devices(); }
+            @Override public Object[] call(String name, String method, List<Object> args) throws Exception{ return host.call(name, method, args); }
+            @Override public long ticks(){ return host.ticks(); }
+            @Override public void close(){ host.close(); }
+        });
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage fileStorage(){
+        try{ return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.storage(controller.getComputeVolumes()); }
+        catch(java.io.IOException ex){ throw new IllegalStateException("Cannot open compute storage", ex); }
+    }
     @Override public long ticks(){ return controller.getLevel().getGameTime(); }
     @Override public long dayTicks(){ return controller.getLevel().getDayTime(); }
     @Override public double[] position(){
-        Vec3 pos = SableTransformApi.projectOut(controller.getLevel(), SableTransformApi.toWorldPosition(controller, Vec3.atCenterOf(controller.getBlockPos())));
+        Vec3 pos = WorldSpaces.projectOut(controller.getLevel(), WorldSpaces.toWorldPosition(controller, Vec3.atCenterOf(controller.getBlockPos())));
         return new double[]{pos.x, pos.y, pos.z};
     }
     @Override public void transmit(UUID id, int sender, Integer recipient, String protocol, Object data){
@@ -193,8 +241,12 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         if(displaySource != null){ try{ displaySource.close(); }catch(Exception ex){ throw new IllegalStateException(ex); } displaySource = null; }
         MONITORS.entrySet().removeIf(entry -> {
             if(entry.getValue().host != this) return false;
-            if(entry.getKey() instanceof AccDisplayBlockEntity display) display.queueDisplayRefresh();
-            if(entry.getKey() instanceof UniversalDisplayAdapterBlockEntity adapter) adapter.clearInputFrame("ACC Lua");
+// Consumer integration: addon_AccLuaHost_1
+if(entry.getKey() instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display) display.queueDisplayRefresh();
+
+if(entry.getKey() instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity adapter) adapter.clearInputFrame("ACC Lua");
+// End consumer integration: addon_AccLuaHost_1
+
             return true;
         });
         targets.clear(); displays.clear();
@@ -204,8 +256,12 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         if(frame == null){
             MONITORS.entrySet().removeIf(entry -> {
                 if(entry.getValue().host != this || !entry.getValue().name.equals(name)) return false;
-                if(entry.getKey() instanceof AccDisplayBlockEntity display) display.queueDisplayRefresh();
-                if(entry.getKey() instanceof UniversalDisplayAdapterBlockEntity adapter) adapter.clearInputFrame("ACC Lua");
+// Consumer integration: addon_AccLuaHost_2
+if(entry.getKey() instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display) display.queueDisplayRefresh();
+
+if(entry.getKey() instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity adapter) adapter.clearInputFrame("ACC Lua");
+// End consumer integration: addon_AccLuaHost_2
+
                 return true;
             });
             return;
@@ -214,29 +270,39 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         try{ target = resolve(name); }catch(ScriptException ex){ return; }
         if(target.target == null || target.target.isRemoved()) return;
         BlockEntity block = target.target;
-        if(block instanceof AccDisplayBlockEntity display){
+if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){
             var root = display.networkRoot(); if(root != null) block = root;
         }
+
         MONITORS.put(block, new Monitor(this, name, frame));
-        if(block instanceof AccDisplayBlockEntity display) display.queueDisplayRefresh();
-        if(block instanceof UniversalDisplayAdapterBlockEntity adapter) adapter.acceptInputFrame("ACC Lua", physicalFrame(frame));
+// Consumer integration: addon_AccLuaHost_4
+if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display) display.queueDisplayRefresh();
+
+if(block instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity adapter) adapter.acceptInputFrame("ACC Lua", physicalFrame(frame));
+// End consumer integration: addon_AccLuaHost_4
+
     }
 
     @Override public int[] terminalSize(String name){
         Bound target = resolve(name);
-        if(target.target instanceof AccDisplayBlockEntity display){
+// Consumer integration: addon_AccLuaHost_5
+if(target.target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){
             var root = display.networkRoot(); if(root != null) display = root;
             return new int[]{Math.max(1, (int)Math.round((display.networkWidth() - .3125) * 64 / 6)),
                     Math.max(1, (int)Math.round((display.networkHeight() - .3125) * 64 / 9))};
         }
-        if(target.target instanceof UniversalDisplayAdapterBlockEntity adapter){
+
+if(target.target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity adapter){
             return new int[]{Math.max(1, adapter.displayWidth() / 6), Math.max(1, adapter.displayHeight() / 9)};
         }
+// End consumer integration: addon_AccLuaHost_5
+
         return ScriptHost.super.terminalSize(name);
     }
 
     public static CompoundTag terminalFrame(BlockEntity block){
-        if(block instanceof AccDisplayBlockEntity display){ var root = display.networkRoot(); if(root != null) block = root; }
+if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){ var root = display.networkRoot(); if(root != null) block = root; }
+
         Monitor monitor = MONITORS.get(block);
         return monitor == null || monitor.host.controller.isRemoved() ? new CompoundTag() : physicalFrame(monitor.frame);
     }
@@ -246,7 +312,8 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
     }
 
     public static boolean terminalInput(BlockEntity block, String action, double x, double y, int val){
-        if(block instanceof AccDisplayBlockEntity display){ var root = display.networkRoot(); if(root != null) block = root; }
+if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){ var root = display.networkRoot(); if(root != null) block = root; }
+
         Monitor monitor = MONITORS.get(block);
         if(monitor == null || monitor.host.controller.isRemoved()) return false;
         try{ return monitor.host.session.monitorInput(monitor.name, new ScriptInput(action, x, y, val, "")); }
@@ -300,8 +367,12 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         if(target == null || target == controller || target.isRemoved()) return;
         ScriptPeripheralBinding binding = ScriptPeripheralRegistry.resolve(target, resolved.side());
         if(binding == null) binding = ControlPeripheralBindings.resolve(target);
-        String type = target instanceof AccDisplayBlockEntity || target instanceof UniversalDisplayAdapterBlockEntity ? "monitor"
-                : binding == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(target.getBlockState().getBlock()).toString() : binding.getType();
+        String type =
+// Consumer integration: addon_AccLuaHost_8
+target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity || target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity ? "monitor"
+                :
+// End consumer integration: addon_AccLuaHost_8
+binding == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(target.getBlockState().getBlock()).toString() : binding.getType();
         String key = type + "/" + resolved.level().dimension().location() + "/" + resolved.pos().asLong() + "/" + resolved.side();
         var names = NAMES.computeIfAbsent(controller, ignored -> new Names());
         String shortName = names.ids.computeIfAbsent(key, ignored -> type + "_" + (names.next.merge(type, 1, Integer::sum) - 1));

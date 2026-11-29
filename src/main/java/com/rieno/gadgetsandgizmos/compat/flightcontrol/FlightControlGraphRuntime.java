@@ -9,11 +9,9 @@ package com.rieno.gadgetsandgizmos.compat.flightcontrol;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
-import ace.flight.api.IFCCThruster;
 import ace.flight.api.WrenchContributor;
 import ace.flight.block.*;
 import ace.flight.item.NavigationProfileItem;
-import ace.flight.navigation.NavigationProfileDraft;
 import ace.flight.navigation.NavigationProfileDefinition;
 import ace.flight.physics.AllocationResult;
 import ace.flight.redstone.RedstoneControllable;
@@ -35,7 +33,6 @@ import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.physics.HostedBlockEntities;
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
-import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
@@ -45,12 +42,8 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.phys.Vec3;
-
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -74,6 +67,11 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
+    // Entry id of the implicit navigation terminal hosted for SCM navigation
+    private static final String SCM_NAVIGATION_ENTRY = "$navigation";
+    // Ticks without an SCM request before the implicit navigation terminal is removed
+    private static final long SCM_NAVIGATION_TIMEOUT_TICKS = 40L;
+
     private final AdvancedContraptionControllerBlockEntity host;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final Map<String, CompoundTag> restored = new HashMap<>();
@@ -88,6 +86,8 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     private List<BlockEntity> physicalComponents = List.of();
     private long lastDiscoveryTick = Long.MIN_VALUE;
     private volatile boolean mousePilotActive;
+    // Last tick the SCM asked this ACC to fly a navigation command with its own navigation terminal
+    private long scmNavigationTick = Long.MIN_VALUE;
 
     public FlightControlGraphRuntime(AdvancedContraptionControllerBlockEntity host){ this.host = host; }
 
@@ -214,6 +214,17 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
                 }catch(ReflectiveOperationException err){ throw new IllegalStateException("Native HUD mouse configuration failed", err); }
             }
         }
+        // Host an implicit navigation terminal while the SCM delegates navigation and the graph has none of its own
+        boolean scmNavigation = host.hasShipControlModule() && scmNavigationTick != Long.MIN_VALUE
+                && host.getLevel().getGameTime() - scmNavigationTick <= SCM_NAVIGATION_TIMEOUT_TICKS
+                && graphNavigationTerminal() == null;
+        if(scmNavigation && !entries.containsKey(SCM_NAVIGATION_ENTRY)){
+            Entry navigation = create(SCM_NAVIGATION_ENTRY, FlightControlNodes.get(FlightControlNodes.PREFIX + "navigation_terminal"));
+            NavigationTerminalBlockEntity terminal = (NavigationTerminalBlockEntity) navigation.blockEntity;
+            terminal.setDefaultEnabled(terminal.getConfigRevision(), true);
+            entries.put(SCM_NAVIGATION_ENTRY, navigation);
+        }
+        if(!scmNavigation && entries.containsKey(SCM_NAVIGATION_ENTRY)) removeEntry(entries.remove(SCM_NAVIGATION_ENTRY));
         boolean contributors = entries.entrySet().stream().anyMatch(pair -> pair.getValue().blockEntity instanceof WrenchContributor
                 && !(host.hasShipControlModule() && "$mouse".equals(pair.getKey())));
         FlightControlComputerBlockEntity selected = entries.entrySet().stream().filter(pair -> !pair.getKey().startsWith("$"))
@@ -309,9 +320,11 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
         for(Entry entry : entries.values()){
             if(entry.physicalSource != entry.blockEntity) nativeTick(entry.blockEntity);
         }
-        for(Entry entry : entries.values()){
+        for(var pair : entries.entrySet()){
+            Entry entry = pair.getValue();
             try{
-                if(entry.blockEntity instanceof NavigationTerminalBlockEntity terminal){
+                // The SCM owns the implicit terminal's profile and task, so graph settings never apply to it
+                if(entry.blockEntity instanceof NavigationTerminalBlockEntity terminal && !SCM_NAVIGATION_ENTRY.equals(pair.getKey())){
                     synchronizeProfile(entry, terminal);
                     configureTerminal(entry, terminal);
                 }
@@ -365,6 +378,29 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
         return physicsEntries.stream().anyMatch(entry -> (entry.blockEntity == mouse
                 || entry.blockEntity instanceof CreativeFlightControlComputerBlockEntity creative && creative.getFlightTerminal() == mouse)
                 && entry.mouseSignalActive);
+    }
+
+    // Get the navigation terminal the SCM may fly with, preferring a graph terminal over the implicit one
+    public NavigationTerminalBlockEntity scmNavigationTerminal(){
+        if(host.getLevel() != null) scmNavigationTick = host.getLevel().getGameTime();
+        NavigationTerminalBlockEntity graph = graphNavigationTerminal();
+        if(graph != null) return graph;
+        Entry implicit = entries.get(SCM_NAVIGATION_ENTRY);
+        return implicit != null && implicit.blockEntity instanceof NavigationTerminalBlockEntity terminal ? terminal : null;
+    }
+
+    // Stop hosting the implicit terminal once the SCM no longer delegates navigation
+    public void releaseScmNavigation(){
+        scmNavigationTick = Long.MIN_VALUE;
+    }
+
+    // Get a navigation terminal placed in the running graph
+    private NavigationTerminalBlockEntity graphNavigationTerminal(){
+        for(var pair : entries.entrySet()){
+            if(!pair.getKey().startsWith("$") && pair.getValue().enabled
+                    && pair.getValue().blockEntity instanceof NavigationTerminalBlockEntity terminal) return terminal;
+        }
+        return null;
     }
 
     // Only running nodes authorize their corresponding native controller logic

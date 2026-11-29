@@ -12,8 +12,6 @@ import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu;
-import com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions;
-import com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -100,15 +98,19 @@ public record AdvancedControllerMouseInputPayload(Target target, BlockPos pos, U
                                 payload.pos(), AdvancedContraptionControllerBlockEntity.class);
                     }
                     if (controller != null && (openMenuTarget || controller.canPlayerUse(player)
-                            || DiagnosticTabletRemoteSessions.isInteractionAuthorized(
+                            // Consumer integration: addon_AdvancedControllerMouseInputPayload_1
+                            || com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions.isInteractionAuthorized(
                             player, payload.pos(), payload.subLevelId()))) {
+                            // End consumer integration: addon_AdvancedControllerMouseInputPayload_1
                         controller.handleMouseInput(player, payload.input(), payload.value(), payload.active());
                     }
                 }
-                case PORTABLE -> PortableContraptionControllerRuntime.handleMouseInput(
+                // Consumer integration: addon_AdvancedControllerMouseInputPayload_2
+                case PORTABLE -> com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime.handleMouseInput(
                         player, payload.hand(), payload.input(), payload.value(), payload.active());
-                case LECTERN -> PortableContraptionControllerRuntime.handleLecternMouseInput(
+                case LECTERN -> com.rieno.gadgetsandgizmos.content.PortableContraptionControllerRuntime.handleLecternMouseInput(
                         player, payload.pos(), payload.input(), payload.value(), payload.active());
+                // End consumer integration: addon_AdvancedControllerMouseInputPayload_2
             }
         });
     }

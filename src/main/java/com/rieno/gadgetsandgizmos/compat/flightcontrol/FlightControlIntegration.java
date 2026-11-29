@@ -56,6 +56,8 @@ public final class FlightControlIntegration{
                 new FlightControlScmAllocator());
         com.rieno.gadgetsandgizmos.lib.scm.ScmWrenchSourceRegistry.register(
                 ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"), FlightControlRequests::sample);
+        com.rieno.gadgetsandgizmos.lib.scm.ScmNavigationDelegateRegistry.register(
+                ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"), new FlightControlNavigationDelegate());
     }
 
     public static void tick(AdvancedContraptionControllerBlockEntity host){

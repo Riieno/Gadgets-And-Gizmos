@@ -1,0 +1,10 @@
+{
+  "comparator_output": 10,
+  "description": {
+    "translate": "jukebox_song.createthrusters.2232"
+  },
+  "length_in_seconds": 139.89721088435374,
+  "sound_event": {
+    "sound_id": "createthrusters:music_disc.2232"
+  }
+}

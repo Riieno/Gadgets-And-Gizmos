@@ -33,6 +33,19 @@ public final class SmartContainerTabletRenderer{
     private SmartContainerTabletRenderer(){}
 
     private static void render(BlockEntity target, float partial, PoseStack poses, MultiBufferSource buffers, int light){
+        render(target, poses, buffers, panel -> light);
+    }
+
+    // Draw panels on converted storage, lit from the open space in front of each panel
+    public static void renderConverted(BlockEntity target, PoseStack poses, MultiBufferSource buffers){
+        var level = target.getLevel();
+        if(level == null) return;
+        render(target, poses, buffers, panel -> net.minecraft.client.renderer.LevelRenderer.getLightColor(level,
+                BlockPos.containing(panel.center().add(panel.facing().getStepX() * .5D, 0, panel.facing().getStepZ() * .5D))));
+    }
+
+    private static void render(BlockEntity target, PoseStack poses, MultiBufferSource buffers,
+                               java.util.function.ToIntFunction<MultiblockPanelLayout.Panel> lights){
         if(!SmartContainerTablets.tabletVisible(target)) return;
         boolean hologram = HologramRenderScope.isActive();
         var mode = DISTANCE.mode(ClientRenderDistance.distanceSquared(target), true);
@@ -55,7 +68,7 @@ public final class SmartContainerTabletRenderer{
                 if(!hologram && !ViewSceneRenderer.isCapturing()
                         && !VISIBILITY.shouldRender(target, face, poses, buffers, TABLET_BOUNDS)) continue;
                 CachedBuffers.partial(CTPartialModels.SMART_CONTAINER_TABLET, Blocks.AIR.defaultBlockState())
-                        .light(light).renderInto(poses, buffers.getBuffer(RenderType.cutoutMipped()));
+                        .light(lights.applyAsInt(panel)).renderInto(poses, buffers.getBuffer(RenderType.cutoutMipped()));
                 if(!hologram) DiagnosticTabletGuiProjection.renderContainer(SmartContainerTablets.controller(target),
                         DiagnosticTabletSurface.screen(net.minecraft.core.Direction.UP), poses, buffers, mode == DisplayDistancePolicy.Mode.LIVE);
             }finally{ poses.popPose(); }

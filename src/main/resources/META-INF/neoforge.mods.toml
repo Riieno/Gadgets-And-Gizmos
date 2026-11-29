@@ -5,6 +5,9 @@ license="${mod_license}"
 [[mixins]]
 config="createthrusters-main.mixins.json"
 
+[[mixins]]
+config="createthrusters-acc.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"

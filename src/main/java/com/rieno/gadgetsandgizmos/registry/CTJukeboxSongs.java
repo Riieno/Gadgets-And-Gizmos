@@ -27,6 +27,9 @@ public final class CTJukeboxSongs {
     public static final ResourceKey<JukeboxSong> KINETIC_CURRENCY = register("kinetic_currency");
     public static final ResourceKey<JukeboxSong> TWISTED_ALIVE = register("twisted_alive");
     public static final ResourceKey<JukeboxSong> UNPLUG_THE_EARTH = register("unplug_the_earth");
+    public static final ResourceKey<JukeboxSong> ALVEOLI_ALVEOLAR = register("alveoli_alveolar");
+    public static final ResourceKey<JukeboxSong> DREGS_DAGGERS = register("dregs_daggers");
+    public static final ResourceKey<JukeboxSong> TRACK_2232 = register("2232");
 
     /*--------------------------------------------------------##---------------------------------------------------------
 

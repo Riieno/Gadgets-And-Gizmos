@@ -86,6 +86,18 @@ public final class AdvancedHudCameraSource{
         });
     }
 
+    // Resolve a display camera through the controller which owns its graph and permissions
+    public static @Nullable ViewReference reference(com.rieno.gadgetsandgizmos.lib.control.ControlComputer controller,
+            AdvancedGraphDocument.Node node, CompoundTag elm, Function<String, AdvancedGraphDocument.Value> values){
+        if(controller == null) return null;
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Id", node.id()); tag.putString("Type", node.type()); tag.putString("Label", node.label());
+        tag.putDouble("X", node.x()); tag.putDouble("Y", node.y()); tag.put("Data", node.data().copy());
+        return controller.controlCamera(tag, elm, port -> {
+            var val = values.apply(port); return val == null ? new CompoundTag() : val.toTag();
+        });
+    }
+
     // Keep empty or unavailable inputs from falling back to the widget's display target
     public static @Nullable ViewReference reference(AdvancedContraptionControllerBlockEntity controller,
             AdvancedGraphDocument.Node node, CompoundTag elm,
@@ -120,7 +132,7 @@ public final class AdvancedHudCameraSource{
         }
         var selected = new AdvancedGraphDocument.Node(node.id(), node.type(), node.label(), node.x(), node.y(), data);
         var camera = controller.graphCamera(selected, AdvancedGraphDocument.Value.target(target));
-        return camera == null || !camera.isViewAvailable() ? null : ViewReference.of(camera);
+        return camera == null || !camera.isViewAvailable() ? null : camera.viewReference();
     }
 
     // Enter only the camera selected by the current server-side element inputs

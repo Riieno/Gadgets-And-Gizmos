@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.config;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
-import com.rieno.gadgetsandgizmos.neoforge.CTCommonEvents;
 import com.rieno.gadgetsandgizmos.registry.CTFeatureToggles;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmBuiltinControlModes;
 import net.neoforged.fml.ModContainer;
@@ -51,6 +50,10 @@ public final class CTConfigs {
 
     // Shared feature toggle snapshot
     private static volatile FeatureToggleSnapshot featureToggleSnapshot;
+    private static final com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings CPU_REQUIREMENT = new com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings();
+    private static final com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings RAM_REQUIREMENT = new com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings();
+    private static boolean syncingComputeRequirements;
+    private static boolean localServerFeatureConfig;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -107,6 +110,9 @@ public final class CTConfigs {
 
     // Handle the load event
     public static void onLoad(ModConfigEvent.Loading evt) {
+        if(evt.getConfig().getSpec() == SERVER_SPEC){
+            CPU_REQUIREMENT.reset(); RAM_REQUIREMENT.reset();
+        }
         syncServerFeatureConfig(evt.getConfig());
     }
 
@@ -143,25 +149,44 @@ public final class CTConfigs {
 
     // Sync the server feature config
     private static synchronized void syncServerFeatureConfig(ModConfig config) {
-        if (config.getSpec() == SERVER_SPEC) {
+        if(syncingComputeRequirements) return;
+        if(config.getSpec() == SERVER_SPEC){
+            try{ config.getFullPath(); localServerFeatureConfig = true; }
+            catch(IllegalStateException err){ localServerFeatureConfig = false; }
             ScmBuiltinControlModes.setGroundSeaEnabled(Boolean.TRUE.equals(SERVER.enableScmGroundSea.get()));
             ScmBuiltinControlModes.setPlaneEnabled(Boolean.TRUE.equals(SERVER.enableScmPlane.get()));
-            Map<String, Boolean> blocks = new LinkedHashMap<>(
-                    snapshotFeatureValues(SERVER.blockFeatures, CTFeatureToggles.blockDefaults()));
-            Map<String, Boolean> items = new LinkedHashMap<>(
-                    snapshotFeatureValues(SERVER.itemFeatures, CTFeatureToggles.itemDefaults()));
-            featureToggleSnapshot = new FeatureToggleSnapshot(
-                    Map.copyOf(blocks), Map.copyOf(items),
-                    snapshotFeatureValues(SERVER.entityFeatures, CTFeatureToggles.entityDefaults()));
-        } else if (config.getSpec() == COMMON_SPEC) {
+        }else if(config.getSpec() == COMMON_SPEC){
             ScmBuiltinControlModes.setIkEnabled(Boolean.TRUE.equals(COMMON.enableScmIk.get()));
-            return;
-        } else {
-            return;
-        }
+        }else return;
+        if(!SERVER_SPEC.isLoaded() || !localServerFeatureConfig) return;
+        if(COMMON_SPEC.isLoaded()) syncComputeRequirements();
+        featureToggleSnapshot = new FeatureToggleSnapshot(
+                snapshotFeatureValues(SERVER.blockFeatures, CTFeatureToggles.blockDefaults()),
+                snapshotFeatureValues(SERVER.itemFeatures, CTFeatureToggles.itemDefaults()),
+                snapshotFeatureValues(SERVER.entityFeatures, CTFeatureToggles.entityDefaults()));
         FeatureToggleSnapshot snapshot = featureToggleSnapshot;
         CTFeatureToggles.applyServerOverrides(snapshot.blocks(), snapshot.items(), snapshot.entities());
-        CTCommonEvents.syncFeatureTogglesToAllPlayers();
+        com.rieno.gadgetsandgizmos.neoforge.AccSettingsSync.syncFeatureTogglesToAllPlayers();
+    }
+
+    // Persist both aliases together and suppress the reload events caused by saving them
+    private static void syncComputeRequirements(){
+        syncingComputeRequirements = true;
+        try{
+            boolean module = Boolean.TRUE.equals(SERVER.blockFeatures.get("compute_module").get());
+            var cpu = SERVER.itemFeatures.get("cpu_upgrades");
+            var ram = SERVER.itemFeatures.get("ram_upgrades");
+            boolean requiresCpu = CPU_REQUIREMENT.resolve(module, COMMON.requiresCpu.get(), cpu.get());
+            boolean requiresRam = RAM_REQUIREMENT.resolve(module, COMMON.requiresRam.get(), ram.get());
+            boolean commonChanged = COMMON.requiresCpu.get() != requiresCpu || COMMON.requiresRam.get() != requiresRam;
+            boolean serverChanged = cpu.get() != requiresCpu || ram.get() != requiresRam;
+            COMMON.requiresCpu.set(requiresCpu); COMMON.requiresRam.set(requiresRam);
+            cpu.set(requiresCpu); ram.set(requiresRam);
+            if(commonChanged) COMMON_SPEC.save();
+            if(serverChanged) SERVER_SPEC.save();
+        }finally{
+            syncingComputeRequirements = false;
+        }
     }
 
     // Create the feature toggle snapshot
@@ -349,6 +374,10 @@ public final class CTConfigs {
         public final ModConfigSpec.DoubleValue gearboxMaxStaticAngleDeg;
         // Gearbox reverse with redstone
         public final ModConfigSpec.BooleanValue gearboxReverseWithRedstone;
+        // Allow servo faces to provide network stress capacity
+        public final ModConfigSpec.BooleanValue enablePerpetualEngine;
+        // Total SU provided by each face with a repeating two-angle target
+        public final ModConfigSpec.IntValue perpetualEngineSuOutput;
         // Scissor piston max range
         public final ModConfigSpec.IntValue scissorPistonMaxRange;
         // Enable mob head drops
@@ -391,12 +420,26 @@ public final class CTConfigs {
         public final ModConfigSpec.DoubleValue entityLauncherGrappleMaxVelocity;
         // Entity launcher grapple swing acceleration
         public final ModConfigSpec.DoubleValue entityLauncherGrappleSwingAcceleration;
+        public final ModConfigSpec.BooleanValue requiresCpu;
+        public final ModConfigSpec.BooleanValue requiresRam;
+        public final ModConfigSpec.BooleanValue requiresSsd;
         // Advanced controller max nodes
         public final ModConfigSpec.IntValue advancedControllerMaxNodes;
         // Enable experimental SCM IK
         public final ModConfigSpec.BooleanValue enableScmIk;
         // Allow Flight Control graph nodes without their dedicated blocks
         public final ModConfigSpec.BooleanValue easyFlightControlIntegration;
+        public final ModConfigSpec.IntValue scmTrafficStandoffTicks;
+        public final ModConfigSpec.IntValue scmTrafficStandoffReleaseTicks;
+        public final ModConfigSpec.DoubleValue scmHeadOnPassingDistance;
+        public final ModConfigSpec.DoubleValue scmCruiseAltitudeMaxClimb;
+        public final ModConfigSpec.DoubleValue scmVectorNozzleMaxStep;
+        public final ModConfigSpec.DoubleValue scmVectorNozzleSmoothing;
+        public final ModConfigSpec.DoubleValue scmFaceIntegralRate;
+        public final ModConfigSpec.DoubleValue scmFaceProportional;
+        public final ModConfigSpec.DoubleValue scmBearingSlewDegreesPerSecond;
+        public final ModConfigSpec.DoubleValue scmSteeringLagScale;
+        public final ModConfigSpec.DoubleValue scmBearingTiltResponse;
         // App purchase Ownership Scope
         public final ModConfigSpec.EnumValue<TabletAppPurchaseScope> appPurchaseScope;
         // Initialize the common
@@ -417,6 +460,52 @@ public final class CTConfigs {
                     .comment("Easy Flight control integration. Allow control nodes without dedicated Flight Control blocks. A Creative Flight Control Computer on the sublevel also enables this. Its node always requires the physical block. Existing blocks synchronize with their nodes in either mode. The HUD node is always available.")
                     .translation("createthrusters.configuration.easyFlightControlIntegration")
                     .define("easyFlightControlIntegration", false);
+            builder.pop();
+            builder.comment("Ship Control Module autopilot tuning").push("scm_autopilot");
+            scmTrafficStandoffTicks = builder
+                    .comment("Ticks a yielding ship waits on a stopped right-of-way holder before it finds its own way around.")
+                    .translation("createthrusters.configuration.scmTrafficStandoffTicks")
+                    .defineInRange("scmTrafficStandoffTicks", 60, 10, 1200);
+            scmTrafficStandoffReleaseTicks = builder
+                    .comment("Ticks a released ship keeps right-of-way while it clears a standoff.")
+                    .translation("createthrusters.configuration.scmTrafficStandoffReleaseTicks")
+                    .defineInRange("scmTrafficStandoffReleaseTicks", 200, 20, 2400);
+            scmHeadOnPassingDistance = builder
+                    .comment("Distance in blocks to a head-on conflict at which both ships move to their own right to pass. 0 disables passing.")
+                    .translation("createthrusters.configuration.scmHeadOnPassingDistance")
+                    .defineInRange("scmHeadOnPassingDistance", 32.0D, 0.0D, 256.0D);
+            scmCruiseAltitudeMaxClimb = builder
+                    .comment("Highest climb in blocks a blocked aircraft searches for a clear cruising altitude. 0 disables climbing.")
+                    .translation("createthrusters.configuration.scmCruiseAltitudeMaxClimb")
+                    .defineInRange("scmCruiseAltitudeMaxClimb", 64.0D, 0.0D, 256.0D);
+            scmVectorNozzleMaxStep = builder
+                    .comment("Largest change per tick of a vector engine's nozzle, as a share of its half angle.")
+                    .translation("createthrusters.configuration.scmVectorNozzleMaxStep")
+                    .defineInRange("scmVectorNozzleMaxStep", 1.0D, 0.01D, 1.0D);
+            scmVectorNozzleSmoothing = builder
+                    .comment("Share of the remaining nozzle error closed each tick. Lower values are smoother but slower.")
+                    .translation("createthrusters.configuration.scmVectorNozzleSmoothing")
+                    .defineInRange("scmVectorNozzleSmoothing", 1.0D, 0.05D, 1.0D);
+            scmFaceIntegralRate = builder
+                    .comment("Share of the demand added each tick to the held level of redstone face controls such as hot air burners.")
+                    .translation("createthrusters.configuration.scmFaceIntegralRate")
+                    .defineInRange("scmFaceIntegralRate", 0.02D, 0.0D, 0.5D);
+            scmFaceProportional = builder
+                    .comment("Immediate share of the demand applied on top of a redstone face control's held level.")
+                    .translation("createthrusters.configuration.scmFaceProportional")
+                    .defineInRange("scmFaceProportional", 0.5D, 0.0D, 2.0D);
+            scmBearingSlewDegreesPerSecond = builder
+                    .comment("Fastest rate in degrees per second an SCM-driven bearing head moves toward its target.")
+                    .translation("createthrusters.configuration.scmBearingSlewDegreesPerSecond")
+                    .defineInRange("scmBearingSlewDegreesPerSecond", 180.0D, 5.0D, 720.0D);
+            scmSteeringLagScale = builder
+                    .comment("Scale on the response delay assumed for easing nozzles and tilting bearing heads. Higher values steer more gently and stably. 0 removes the delay compensation.")
+                    .translation("createthrusters.configuration.scmSteeringLagScale")
+                    .defineInRange("scmSteeringLagScale", 1.0D, 0.0D, 5.0D);
+            scmBearingTiltResponse = builder
+                    .comment("Share of its remaining tilt a vector bearing head closes each tick while the SCM steers it. Higher is faster; 1 is instant.")
+                    .translation("createthrusters.configuration.scmBearingTiltResponse")
+                    .defineInRange("scmBearingTiltResponse", 0.6D, 0.05D, 1.0D);
             builder.pop();
             builder.comment("Thruster propulsion, fuel, beam mode, and upgrade scaling").push("thruster");
             thrusterBaseThrust = builder
@@ -490,6 +579,14 @@ public final class CTConfigs {
             gearboxReverseWithRedstone = builder
                     .comment("Invert gearbox gyro-derived face angles and redstone outputs when the gearbox is powered")
                     .define("gearboxReverseWithRedstone", true);
+            enablePerpetualEngine = builder
+                    .comment("Allow Smart Gearboxes to generate SU in servo mode. False disables all servo SU output; bearings can still follow servo angles without SU.")
+                    .translation("createthrusters.configuration.enablePerpetualEngine")
+                    .define("enablePerpetualEngine", true);
+            perpetualEngineSuOutput = builder
+                    .comment("Constant SU provided per Smart Gearbox face while its target consistently loops between two angles.")
+                    .translation("createthrusters.configuration.perpetualEngineSuOutput")
+                    .defineInRange("perpetualEngineSuOutput", 32768, 0, Integer.MAX_VALUE);
             builder.pop();
 
             // ------------------------------------PISTONS / LOOT------------------------------------
@@ -575,8 +672,20 @@ public final class CTConfigs {
 
             // ------------------------------------CONTROLLERS / TABLETS------------------------------------
             builder.comment("Advanced Contraption Controller graph limits").push("advanced_controller");
+            requiresCpu = builder
+                    .comment("Requires CPU. Enforce the ACC CPU budget: graphs whose average load exceeds the built-in 500 MHz CPU plus connected CPUs do not execute. Linked bidirectionally to Server > Features > Items > CPU Upgrades; disabled when Compute Modules are disabled.")
+                    .translation("createthrusters.configuration.requiresCpu")
+                    .define("requiresCpu", false);
+            requiresRam = builder
+                    .comment("Requires RAM. Enforce the ACC RAM budget: nodes and wires cannot be added beyond the built-in 256 MB plus connected RAM. Linked bidirectionally to Server > Features > Items > RAM Upgrades; disabled when Compute Modules are disabled.")
+                    .translation("createthrusters.configuration.requiresRam")
+                    .define("requiresRam", false);
+            requiresSsd = builder
+                    .comment("Requires SSD. Enforce the ACC storage budget: graphs cannot be saved beyond the built-in drive plus connected SSDs. When disabled, graphs of any size can be saved without an SSD, the same as disabling Compute Modules; always disabled when Compute Modules are disabled.")
+                    .translation("createthrusters.configuration.requiresSsd")
+                    .define("requiresSsd", false);
             advancedControllerMaxNodes = builder
-                    .comment("Maximum number of nodes allowed across an Advanced Contraption Controller graph and its functions")
+                    .comment("Maximum number of nodes allowed across an Advanced Contraption Controller graph and its functions. Ignored while Requires RAM is enabled; the RAM budget limits nodes instead.")
                     .defineInRange("maxNodes", 512, 32, 4096);
             enableScmIk = builder
                     .comment("Enable experimental inverse-kinematics locomotion in the Advanced Contraption Controller")

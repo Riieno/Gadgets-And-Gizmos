@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NCN",
+    "NNN"
+  ],
+  "key": {
+    "N": {
+      "item": "create:copper_nugget"
+    },
+    "C": {
+      "item": "createthrusters:computation_mechanism"
+    }
+  },
+  "result": {
+    "id": "createthrusters:cpu_tier_1",
+    "count": 1
+  }
+}

@@ -1,0 +1,1090 @@
+{
+  "version": 2,
+  "title": "Main Graph: your first graph",
+  "screen": "createthrusters:acc/main_graph",
+  "block": "createthrusters:advanced_contraption_controller",
+  "trigger": "first_open",
+  "priority": 10,
+  "revision": 3,
+  "sandbox": {
+    "tab": "main_graph",
+    "graph": "empty",
+    "demo": {
+      "items": [
+        {
+          "item": "createthrusters:contraption_network_linker",
+          "count": 1,
+          "slot": 40
+        },
+        {
+          "item": "minecraft:air",
+          "count": 1,
+          "slot": 40
+        }
+      ]
+    }
+  },
+  "overlay": {
+    "dim_color": "#05080A",
+    "dim_opacity": 0.68,
+    "highlight_color": "#C6873F",
+    "highlight_thickness": 2,
+    "highlight_padding": 3,
+    "highlight_pulse": true
+  },
+  "steps": [
+    {
+      "id": "welcome",
+      "title": "Welcome to the ACC editor",
+      "body": "This is a practice copy of the real editor with an empty graph. Nothing you do here is saved, sent to the server or applied to your controller.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5,
+        "y": 0.45,
+        "width": 0.36
+      },
+      "overlay": {
+        "dim_opacity": 0.35
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "layout",
+      "title": "Node library and canvas",
+      "body": "The node library on the left lists every node you can add. \nThe canvas in the middle holds your program.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "node_browser",
+          "style": "both"
+        },
+        {
+          "target": "canvas",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.349609375,
+        "y": 0.5134591288862348,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_dc4ee481",
+      "title": "Minimap",
+      "body": "This is your minimap, it provides a quick overview of your entire graph for fast navigation.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.8702651515151515,
+            "y": 0.8012618296529969,
+            "width": 0.1240530303030303,
+            "height": 0.15141955835962145
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.783203125,
+        "y": 0.8757439230510843,
+        "width": 0.2,
+        "height": 0.1955297969107399
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_2a27f03f",
+      "title": "Computer Resources",
+      "body": "Every ACC comes with basic built in resources:\n\nRAM determins how many nodes you can have on a graph.\n\nCPU load isn't your real CPU, it's the graphs runtime load, 100% and higher halt graph execution. Load is calculated by real profiling of the graph, running Lua scripts, and the Ship Control Module.\n\nSSD is used to save the graph, and save Lua scripts.\n\n",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.044233807266982623,
+            "y": 0.9511041009463722,
+            "width": 0.24644549763033174,
+            "height": 0.04258675078864353
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.183203125,
+        "y": 0.8136409441597843,
+        "width": 0.31796875,
+        "height": 0.23414821410481299
+      },
+      "setup": [],
+      "require": [],
+      "when": [
+        {
+          "mod": "createthrusters",
+          "type": "common",
+          "path": "common.advanced_controller.requiresCpu",
+          "value": "true"
+        },
+        {
+          "mod": "createthrusters",
+          "type": "common",
+          "path": "common.advanced_controller.requiresRam",
+          "value": "true"
+        },
+        {
+          "mod": "createthrusters",
+          "type": "server",
+          "path": "server.features.blocks.compute_module",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "step_fb0ea1ef",
+      "title": "Computer Resources",
+      "body": "Resources can be extended by adding a `Compute Module` and filling it with CPU/RAM/SSD upgrades.\n\nYou can stack `Compute Modules` anywhere to form a `Compute Cluster` which can be used by multiple ACC's by adding the cluster to the ACC using the `Contraption Network Linker`.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.044233807266982623,
+            "y": 0.944794952681388,
+            "width": 0.2480252764612954,
+            "height": 0.05362776025236593
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.187890625,
+        "y": 0.8450704600832832,
+        "width": 0.328125,
+        "height": 0.19406567743517836
+      },
+      "setup": [],
+      "require": [],
+      "when": [
+        {
+          "mod": "createthrusters",
+          "type": "server",
+          "path": "server.features.blocks.compute_module",
+          "value": "true"
+        },
+        {
+          "mod": "createthrusters",
+          "type": "common",
+          "path": "common.advanced_controller.requiresCpu",
+          "value": "true"
+        },
+        {
+          "mod": "createthrusters",
+          "type": "common",
+          "path": "common.advanced_controller.requiresRam",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "step_c0af88bc",
+      "title": "Search",
+      "body": "This is the Graph search, it allows you to search for and jump to nodes on the graph.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "widget/search_graph",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.876953125,
+        "y": 0.1993628467686467,
+        "width": 0.223828125,
+        "height": 0.13230500178616175
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_7db06c39",
+      "title": "Mini Node Browser",
+      "body": "Right Click on any empty space on the graph to open the mini node browser.\n\nAdding nodes to the graph from here will place the node where you right clicked.\n\nYou can also access the mini node browser by dragging a wire from a node and releasing it onto the graph, selecting a node from the browser will place it where you released the wire and wire it up.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.3703125,
+        "y": 0.2986521143356811,
+        "width": 0.220703125,
+        "height": 0.27037370769862384
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:150.0f,ViewportY:80.0f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 536,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_nodes": {
+            "text": ""
+          },
+          "widget/search_nodes_2": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "mini_browser",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "event",
+      "title": "Add an event",
+      "body": "Add an \"On Update\" node to the graph by finding it in the Node Library and Clicking on it.\n\nNodes exist in their own Categories, \"On Update\" is an \"Event\" node so it is located in the \"Events\" category.\n\nEvent nodes are also known as \"Pulse Generators\", and provide execution pulses for other nodes to consume.\n\nNodes added to the graph from the Node Library sidebar are created in the center of the current viewport.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "browser/event_tick",
+          "style": "both"
+        },
+        {
+          "target": "node_browser",
+          "style": "outline"
+        },
+        {
+          "target": "browser/category/events",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.346484375,
+        "y": 0.44255010583675014,
+        "width": 0.326953125,
+        "height": 0.2807579724131312
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:150.0f,ViewportY:80.0f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 366,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [
+        {
+          "type": "reveal",
+          "target": "event_tick",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "node",
+          "target": "event_tick",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "number",
+      "title": "Add a value",
+      "body": "Click Number in the System category. Its value output supplies a number to the graph.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "browser/constant_number",
+          "style": "both"
+        },
+        {
+          "target": "node_browser",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "reveal",
+          "target": "constant_number",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "node",
+          "target": "constant_number",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "action",
+      "title": "Add an action",
+      "body": "Set Variable is in the Variables category, shown here. Click it. This action stores its value input when its execution input is pulsed.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "browser/variable_set",
+          "style": "both"
+        },
+        {
+          "target": "node_browser",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "reveal",
+          "target": "variable_set",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "node",
+          "target": "variable_set",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "arrange",
+      "title": "Arrange the nodes",
+      "body": "Your three nodes are highlighted. New nodes are placed in the middle of the canvas, so drag them apart until every port is visible, then click Next.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "node/event_tick",
+          "style": "both"
+        },
+        {
+          "target": "node/constant_number",
+          "style": "both"
+        },
+        {
+          "target": "node/variable_set",
+          "style": "both"
+        },
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.487109375,
+        "y": 0.2651090625049986,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "execution",
+      "title": "Connect execution",
+      "body": "Drag the \"Exec\" wire from the \"On Update\" and wire it into the \"Set Variable\" node.\n\nExecution ports are marked as a white diamond on the nodes and are required for that node to function.\n\nThere are 3 types of nodes: Active, Passive, and Semi-Passive.\nNodes that require execution, marked with a diamond port on the left side of the title bar are \"Active\" and will not function without it being pulsed.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "port/event_tick/out/exec",
+          "style": "both",
+          "padding": 6
+        },
+        {
+          "target": "port/variable_set/in/exec",
+          "style": "both",
+          "padding": 6
+        },
+        {
+          "target": "canvas",
+          "style": "spotlight"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.489453125,
+        "y": 0.24534504913277846,
+        "width": 0.32734375,
+        "height": 0.22435791482940828
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "wire",
+          "target": "event_tick.exec",
+          "value": "variable_set.exec"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_2a5dc4b3",
+      "title": "Modify the node.",
+      "body": "Select the \"Set Variable\" node and change the type from \"Boolean\" to \"Integer\".\n\nNode input ports are type checked and color coded, you cannot wire incorrect types, but you can use the conversion nodes to convert between types.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "node/variable_set",
+          "style": "outline"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.2348993288590604,
+            "y": 0.33076923076923076,
+            "width": 0.7516778523489933,
+            "height": 0.12307692307692308
+          },
+          "style": "both",
+          "anchor": "node/variable_set"
+        },
+        {
+          "target": "canvas",
+          "style": "spotlight"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4875,
+        "y": 0.22457065469493956,
+        "width": 0.3265625,
+        "height": 0.21264495902491562
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "node_value",
+          "target": "variable_set.type",
+          "value": "integer"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "data",
+      "title": "Connect the value",
+      "body": "Drag from the Number value output to the Set Variable value input. The graph now stores the Number nodes Value every tick.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "port/constant_number/out/value",
+          "style": "both",
+          "padding": 6
+        },
+        {
+          "target": "port/variable_set/in/value",
+          "style": "both",
+          "padding": 6
+        },
+        {
+          "target": "canvas",
+          "style": "spotlight"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.482421875,
+        "y": 0.19643514100014398,
+        "width": 0.32890625,
+        "height": 0.1490959888671469
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "wire",
+          "target": "constant_number.value",
+          "value": "variable_set.value"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "tools",
+      "title": "The Tools menu",
+      "body": "Tools holds graph validation, revert, templates, version history and the theme editor. Templates is a quick way to start from a working example.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "tools_menu",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.708203125,
+        "y": 0.11317547573219303,
+        "width": 0.34
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:184.4f,ViewportY:80.55997f,ViewportZoom:0.9f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 327,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "tools_menu",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_c8f7bb1b",
+      "title": "Linker",
+      "body": "Click here to open the Linker modal.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "widget/linker",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "close",
+          "target": "all",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "widget/linker",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_8859dd5d",
+      "title": "Linker Modal",
+      "body": "This is the Linker modal where you insert your `Contraption Network Linker` and bind your `Smart Glasses` or `Pilot Hat` for HUD nodes.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.49296875,
+        "y": 0.7472117214867264,
+        "width": 0.32421875,
+        "height": 0.12320570718676858
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:184.4f,ViewportY:80.55997f,ViewportZoom:0.9f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 0,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "linker",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_a48c759a",
+      "title": "Linker Slot and binding Goggles",
+      "body": "With a `Contraption Network Linker` inserted into the `Linker` slot, all targets stored in the linker will be availible to the nodes in the node graph.\n\nYou can \"PULL\" the targets out of the linker to copy them to the Computer, this will allow you to remove and re-use the linker.\n\nYou can \"PUSH\" targets from the Computer into a Linker to duplicate them for use in a different Computer.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "slot/40",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.293359375,
+        "y": 0.49222459784700856,
+        "width": 0.264453125,
+        "height": 0.26319387053259613
+      },
+      "demo": {
+        "items": [
+          {
+            "item": "createthrusters:contraption_network_linker",
+            "count": 1,
+            "slot": 40
+          }
+        ]
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "linker",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_d08101f3",
+      "title": "Smart Glasses",
+      "body": "Insert the \"Smart Glasses\" into the input slot and click \"Bind\" to bind them to this Computer.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "slot/41",
+          "style": "both"
+        },
+        {
+          "target": "slot/0",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.680859375,
+        "y": 0.4915394581798212,
+        "width": 0.21484375,
+        "height": 0.14487638160946506
+      },
+      "demo": {
+        "items": [
+          {
+            "item": "createthrusters:physics_goggles",
+            "count": 1,
+            "slot": 0
+          }
+        ]
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "linker",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "slot_contains",
+          "target": "slot/41",
+          "value": "createthrusters:physics_goggles"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_217c4af7",
+      "title": "Bind the Smart Glasses",
+      "body": "Click \"BIND\" to bind the Smart Glasses.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.5397727272727273,
+            "y": 0.319634703196347,
+            "width": 0.38636363636363635,
+            "height": 0.1095890410958904
+          },
+          "style": "both",
+          "anchor": "modal/linker"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.659765625,
+        "y": 0.4981263962719871,
+        "width": 0.171484375,
+        "height": 0.10108396026723111
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "linker",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "slot_contains",
+          "target": "slot/42",
+          "value": "createthrusters:physics_goggles"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_c67fe35c",
+      "title": "Graph Sharing",
+      "body": "Click on \"Share\" to open the graph sharing modal.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "widget/share",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "close",
+          "target": "all",
+          "value": ""
+        }
+      ],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "widget/share",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_0c95c5ef",
+      "title": "Graph Sharing",
+      "body": "This is the Graph Sharing modal.\n\nGraphs can be shared and loaded from here.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.23295454545454544,
+            "y": 0.2854889589905363,
+            "width": 0.3229166666666667,
+            "height": 0.3548895899053628
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.496875,
+        "y": 0.7457428033675814,
+        "width": 0.272265625,
+        "height": 0.1324724211289609
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "share",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_3a634b63",
+      "title": "Save",
+      "body": "This saves the graph locally as a JSON file.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.023529411764705882,
+            "y": 0.22727272727272727,
+            "width": 0.13529411764705881,
+            "height": 0.10909090909090909
+          },
+          "style": "both",
+          "anchor": "modal/share"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.258203125,
+        "y": 0.4250798440974018,
+        "width": 0.21640625,
+        "height": 0.11445298129062184
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "share",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_2ecbf3a6",
+      "title": "Upload",
+      "body": "This will save and upload the graph to the GG-MC.COM webserver and generate a share link.\n\nThe share link is automatically coppied to your clipboard and never expires.\n\nYou can send this link to anyone and they can view the graph online and import it directly into their game.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.18529411764705883,
+            "y": 0.22727272727272727,
+            "width": 0.1411764705882353,
+            "height": 0.10454545454545454
+          },
+          "style": "both",
+          "anchor": "modal/share"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.625,
+        "y": 0.5053915426572756,
+        "width": 0.328125,
+        "height": 0.2210873726360016
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "share",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_c2503e8a",
+      "title": "Graphs",
+      "body": "This is a list of all the graphs in the \"shared_graphs\" directory.\n\nGraphs in the local directory are marked with a \"C\" for \"Client Side\".\n\nGraphs saved on the server you're playing on are marked with an \"S\" for \"Server Side\".",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.3911764705882353,
+            "y": 0.18181818181818182,
+            "width": 0.5617647058823529,
+            "height": 0.6772727272727272
+          },
+          "style": "both",
+          "anchor": "modal/share"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.501953125,
+        "y": 0.7318453983673948,
+        "width": 0.3140625,
+        "height": 0.19840258486934365
+      },
+      "setup": [
+        {
+          "type": "open",
+          "target": "share",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "save",
+      "title": "Save and apply",
+      "body": "On your own graph, Save stores the draft and Apply runs it on the controller. Finishing this tutorial discards the practice graph and returns you to your own.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "widget/save",
+          "style": "both"
+        },
+        {
+          "target": "widget/apply",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "close",
+          "target": "all",
+          "value": ""
+        }
+      ],
+      "require": [],
+      "when": []
+    }
+  ],
+  "next": []
+}

@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "createthrusters:minidisk_white",
+    "createthrusters:minidisk_orange",
+    "createthrusters:minidisk_magenta",
+    "createthrusters:minidisk_light_blue",
+    "createthrusters:minidisk_yellow",
+    "createthrusters:minidisk_lime",
+    "createthrusters:minidisk_pink",
+    "createthrusters:minidisk_gray",
+    "createthrusters:minidisk_light_gray",
+    "createthrusters:minidisk_cyan",
+    "createthrusters:minidisk_purple",
+    "createthrusters:minidisk_blue",
+    "createthrusters:minidisk_brown",
+    "createthrusters:minidisk_green",
+    "createthrusters:minidisk_red",
+    "createthrusters:minidisk_black"
+  ]
+}

@@ -51,6 +51,7 @@ public final class LinkedTypewriterGraphCompat {
 
     // Get the readable data
     public static Map<String, String> readableData(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("simulated")) return Map.of();
         if (!(blockEntity instanceof LinkedTypewriterBlockEntity typewriter)) {
             return Map.of();
         }
@@ -68,6 +69,7 @@ public final class LinkedTypewriterGraphCompat {
 
     // Get the readable labels
     public static Map<String, String> readableLabels(BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("simulated")) return Map.of();
         if (!(blockEntity instanceof LinkedTypewriterBlockEntity typewriter)) {
             return Map.of();
         }
@@ -86,6 +88,7 @@ public final class LinkedTypewriterGraphCompat {
 
     // Read the linked typewriter graph compat
     public static AdvancedGraphDocument.Value read(BlockEntity blockEntity, String port) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("simulated")) return null;
         if (!(blockEntity instanceof LinkedTypewriterBlockEntity typewriter) || port == null) {
             return null;
         }

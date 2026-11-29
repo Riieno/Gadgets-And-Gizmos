@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.mixin;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.neoforge.client.AnalogueContraptionControllerClientHandler;
 import com.rieno.gadgetsandgizmos.neoforge.client.AnalogueJoystickClientHandler;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,10 +31,7 @@ public class AnalogueJoystickMousePressMixin {
     private void ct$gateAnalogueJoystickMousePress(long windowPointer, int button, int action, int modifiers,
                                                    CallbackInfo ci) {
 
-        if (AnalogueContraptionControllerClientHandler.onMouseButton(button, action)) {
-            ci.cancel();
-            return;
-        }
+
 
         if (AnalogueJoystickClientHandler.onMouseButton(button, action)) {
             ci.cancel();

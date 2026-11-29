@@ -25,6 +25,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
@@ -32,7 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 // Present the synced ACC surface without requiring its target block to be loaded on the client
-@EventBusSubscriber(modid = "createthrusters", value = Dist.CLIENT)
+@OptionalSubscriber(modid = "createthrusters", value = Dist.CLIENT)
 public final class AccDisplayTargetPreview{
     /*--------------------------------------------------------##---------------------------------------------------------
 

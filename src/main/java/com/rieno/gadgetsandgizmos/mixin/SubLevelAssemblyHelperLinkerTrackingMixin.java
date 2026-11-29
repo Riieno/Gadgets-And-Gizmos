@@ -37,7 +37,9 @@ public abstract class SubLevelAssemblyHelperLinkerTrackingMixin {
                                                              SubLevelAssemblyHelper.AssemblyTransform transform,
                                                              CallbackInfo ci) {
         ContraptionNetworkLinkerTracker.get(level.getServer())
-                .prepareAssemblyTargets(level, bounds, destinationSubLevel, transform);
+                .prepareAssemblyTargets(level, com.rieno.gadgetsandgizmos.lib.physics.SableAssemblies.bounds(bounds),
+                        destinationSubLevel == null ? null : destinationSubLevel.getUniqueId(),
+                        com.rieno.gadgetsandgizmos.lib.physics.SableAssemblies.transform(transform));
     }
 
     // Resolve moved targets after Sable has written their authoritative

@@ -9,9 +9,7 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.rieno.gadgetsandgizmos.lib.physics.SubLevelAttachmentApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockAttachment;
-import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -32,7 +30,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 // Add selectable linker faces which relay their configured redstone signal
-public class ContraptionNetworkLinkerPlaneBlock extends Block implements IBE<ContraptionNetworkLinkerPlaneBlockEntity>, SubLevelBlockAttachment {
+public class ContraptionNetworkLinkerPlaneBlock extends Block implements com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface, net.minecraft.world.level.block.EntityBlock, SubLevelBlockAttachment {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -162,8 +160,9 @@ public class ContraptionNetworkLinkerPlaneBlock extends Block implements IBE<Con
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos fromPos,
                                    boolean isMoving) {
-        if(SubLevelAttachmentApi.isMoving(level, pos) || SubLevelAttachmentApi.isMoving(level, fromPos)) return;
-        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof ContraptionNetworkLinkerPlaneBlockEntity plane)) {
+        if(com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isPhysicsAvailable()
+                && (com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, pos) || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, fromPos))) return;
+        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane)) {
             return;
         }
         for (Direction dir : Direction.values()) {
@@ -185,7 +184,7 @@ public class ContraptionNetworkLinkerPlaneBlock extends Block implements IBE<Con
     // Handle the remove event
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        IBE.onRemove(state, level, pos, newState);
+        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     // Carry each configured face with its supporting neighbor
@@ -203,7 +202,7 @@ public class ContraptionNetworkLinkerPlaneBlock extends Block implements IBE<Con
 
     // Check if this has any plane
     public static boolean hasAnyPlane(BlockState state) {
-        if (state == null || !(state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)) {
+        if (state == null || !(state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)) {
             return false;
         }
         for (Direction dir : Direction.values()) {
@@ -248,14 +247,23 @@ public class ContraptionNetworkLinkerPlaneBlock extends Block implements IBE<Con
     }
 
     // Get the block entity class
-    @Override
     public Class<ContraptionNetworkLinkerPlaneBlockEntity> getBlockEntityClass() {
         return ContraptionNetworkLinkerPlaneBlockEntity.class;
     }
 
     // Get the block entity type
-    @Override
     public BlockEntityType<? extends ContraptionNetworkLinkerPlaneBlockEntity> getBlockEntityType() {
         return CTBlockEntities.CONTRAPTION_NETWORK_LINKER_PLANE.get();
+    }
+
+    @Override public net.minecraft.world.level.block.entity.BlockEntity newBlockEntity(BlockPos pos, BlockState state){
+        return new ContraptionNetworkLinkerPlaneBlockEntity(pos, state);
+    }
+    @Override public <T extends net.minecraft.world.level.block.entity.BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type){
+        if(type != CTBlockEntities.CONTRAPTION_NETWORK_LINKER_PLANE.get()) return null;
+        return (world, pos, blockState, blockEntity) -> {
+            if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane) plane.tick();
+        };
     }
 }

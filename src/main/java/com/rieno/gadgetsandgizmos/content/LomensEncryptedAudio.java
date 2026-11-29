@@ -9,21 +9,16 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
+import com.rieno.gadgetsandgizmos.lib.media.EncryptedAudio;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceProvider;
 
-import javax.crypto.Cipher;
-import javax.crypto.CipherInputStream;
-import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.Set;
 
 // Decrypt and cache the custom music-disc audio stream at runtime
@@ -37,8 +32,6 @@ public final class LomensEncryptedAudio {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     private static final byte[] MAGIC = new byte[]{'C', 'T', 'L', 'M', 'A', 'E', 'S', '1'};
-    private static final int IV_LENGTH = 16;
-    private static final int HEADER_LENGTH = MAGIC.length + IV_LENGTH;
     private static final byte[] KEY_MASK = new byte[]{
             (byte)0x16, (byte)0x8E, (byte)0xA8, (byte)0x7B, (byte)0x7A, (byte)0xFE, (byte)0xDD, (byte)0x1A,
             (byte)0x82, (byte)0xAF, (byte)0xAC, (byte)0x88, (byte)0x1B, (byte)0xB8, (byte)0x8E, (byte)0x4D,
@@ -54,7 +47,10 @@ public final class LomensEncryptedAudio {
     private static final Set<String> ENCRYPTED_DISC_PATHS = Set.of(
             "sounds/music_disc/kinetic_currency.ogg",
             "sounds/music_disc/twisted_alive.ogg",
-            "sounds/music_disc/unplug_the_earth.ogg"
+            "sounds/music_disc/unplug_the_earth.ogg",
+            "sounds/music_disc/alveoli_alveolar.ogg",
+            "sounds/music_disc/dregs_daggers.ogg",
+            "sounds/music_disc/2232.ogg"
     );
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -86,35 +82,16 @@ public final class LomensEncryptedAudio {
 
     // Open the lomens encrypted audio
     public static InputStream open(ResourceProvider provider, ResourceLocation location) throws IOException {
-        InputStream input = provider.open(location);
         if (!isEncryptedDisc(location)) {
-            return input;
+            return provider.open(location);
         }
-
-        byte[] header = input.readNBytes(HEADER_LENGTH);
-        if (header.length < HEADER_LENGTH || !hasMagic(header)) {
-            return new SequenceInputStream(new ByteArrayInputStream(header), input);
-        }
-
-        byte[] iv = Arrays.copyOfRange(header, MAGIC.length, HEADER_LENGTH);
+        SecretKeySpec key;
         try {
-            Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-            cipher.init(Cipher.DECRYPT_MODE, keyFor(location), new IvParameterSpec(iv));
-            return new CipherInputStream(input, cipher);
+            key = keyFor(location);
         } catch (GeneralSecurityException err) {
-            input.close();
             throw new IOException("Could not decrypt Lomens music disc audio " + location, err);
         }
-    }
-
-    // Check if this has magic
-    private static boolean hasMagic(byte[] header) {
-        for (int i = 0; i < MAGIC.length; i++) {
-            if (header[i] != MAGIC[i]) {
-                return false;
-            }
-        }
-        return true;
+        return EncryptedAudio.open(provider.open(location), MAGIC, key);
     }
 
     // Handle key

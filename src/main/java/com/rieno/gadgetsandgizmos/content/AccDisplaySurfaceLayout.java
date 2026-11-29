@@ -33,9 +33,9 @@ public final class AccDisplaySurfaceLayout{
 
 
     // Half the standard display pixels
-    private static final int HALF_BLOCK_PIXELS = AccDisplayBlockEntity.PIXELS_PER_BLOCK / 2;
+    private static final int HALF_BLOCK_PIXELS = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK / 2;
     // Quater the standard display pixels
-    private static final int QUATER_BLOCK_PIXELS = AccDisplayBlockEntity.PIXELS_PER_BLOCK / 4;
+    private static final int QUATER_BLOCK_PIXELS = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK / 4;
 
     private AccDisplaySurfaceLayout(){}
 
@@ -50,12 +50,12 @@ public final class AccDisplaySurfaceLayout{
 
     // Get visible pixels per row
     public static int visiblePixelsPerRow(BlockState state){
-        return usesHalfHeight(state) ? HALF_BLOCK_PIXELS : AccDisplayBlockEntity.PIXELS_PER_BLOCK;
+        return usesHalfHeight(state) ? HALF_BLOCK_PIXELS : com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK;
     }
 
     // Get usable pixel height
     public static int visibleSurfaceHeight(BlockState state, int height){
-        return Math.max(1, Math.max(1, height) * visiblePixelsPerRow(state) - AccDisplayBlockEntity.BORDER_PIXELS * 2);
+        return Math.max(1, Math.max(1, height) * visiblePixelsPerRow(state) - com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS * 2);
     }
 
     // Get the top Y corrdinates

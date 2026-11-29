@@ -12,8 +12,6 @@ import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController;
-import com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.lib.control.AnalogueControlChannel;
 import com.rieno.gadgetsandgizmos.neoforge.network.AnalogueContraptionControllerKeyPayload;
@@ -23,12 +21,7 @@ import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerMouseInputP
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerMouseCapturePayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerPhysicalInteractionPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.ControllerRuntimeSyncPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerKeyPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerModePayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.HardwareControllerInputPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerKeyPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerModePayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerOpenPayload;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -219,8 +212,12 @@ public final class AnalogueContraptionControllerClientHandler {
         } else {
             controller = resolveAdvancedController(payload.pos(), payload.subLevelId());
             if (controller == null) {
-                controller = CTPhysicsGogglesClient.resolvePortableBoundController(
-                        minecraft, payload.gogglesTrackerPairs().keySet());
+                controller =
+// Consumer integration: addon_AnalogueContraptionControllerClientHandler_1
+CTPhysicsGogglesClient.resolvePortableBoundController(
+                        minecraft, payload.gogglesTrackerPairs().keySet())
+// End consumer integration: addon_AnalogueContraptionControllerClientHandler_1
+;
             }
         }
         return controller;
@@ -238,8 +235,12 @@ public final class AnalogueContraptionControllerClientHandler {
         }
         AdvancedContraptionControllerBlockEntity controller = resolveAdvancedController(pos, subLevelId);
         if (controller == null) {
-            controller = CTPhysicsGogglesClient.resolvePortableBoundController(
-                    minecraft, null);
+            controller =
+// Consumer integration: addon_AnalogueContraptionControllerClientHandler_2
+CTPhysicsGogglesClient.resolvePortableBoundController(
+                    minecraft, null)
+// End consumer integration: addon_AnalogueContraptionControllerClientHandler_2
+;
         }
         if (controller != null) {
             applyAdvancedGraphSnapshot(controller, snapshot);
@@ -318,8 +319,10 @@ public final class AnalogueContraptionControllerClientHandler {
         }
     }
 
+
     // Toggle portable controller interaction mode
     public static void togglePortableInteractMode(boolean advanced, InteractionHand hand) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_3
         if (activePortable && activePortableAdvanced == advanced && activePortableHand == hand) {
             stopInteractMode(true);
             return;
@@ -340,15 +343,19 @@ public final class AnalogueContraptionControllerClientHandler {
         activePortableAdvanced = advanced;
         activePortableHand = hand;
         activePortableController = controller;
-        PacketDistributor.sendToServer(new PortableContraptionControllerModePayload(hand, advanced, true));
+        PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerModePayload(hand, advanced, true));
         refreshSuppressedKeyCodes(controller);
         armUseInputGate();
         releaseSuppressedMappings();
         minecraft.player.displayClientMessage(Component.translatable("createthrusters.text.portable_controller_interact_mode_enabled"), true);
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_3
     }
+
+
 
     // Toggle lectern controller interaction mode
     public static void toggleLecternPortableInteractMode(BlockPos pos, boolean advanced) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_4
         if (pos == null) {
             return;
         }
@@ -371,13 +378,15 @@ public final class AnalogueContraptionControllerClientHandler {
         activeLecternPos = pos.immutable();
         activeLecternAdvanced = advanced;
         activeLecternController = controller;
-        PacketDistributor.sendToServer(new LecternPortableContraptionControllerModePayload(
+        PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerModePayload(
                 activeLecternPos, activeLecternAdvanced, true));
         refreshSuppressedKeyCodes(controller);
         armUseInputGate();
         releaseSuppressedMappings();
         minecraft.player.displayClientMessage(Component.translatable("createthrusters.text.lectern_controller_interact_mode_enabled"), true);
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_4
     }
+
 
     // Clear the lectern portable interact mode
     public static void clearLecternPortableInteractMode(BlockPos pos) {
@@ -396,7 +405,11 @@ public final class AnalogueContraptionControllerClientHandler {
 
     // Update the analogue contraption controller client handler
     public static void tick() {
-        PortableContraptionControllerItemRenderer.tick();
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_5
+        if(com.rieno.gadgetsandgizmos.registry.CTItems.PORTABLE_CONTRAPTION_CONTROLLER != null
+                || com.rieno.gadgetsandgizmos.registry.CTItems.ADVANCED_PORTABLE_CONTRAPTION_CONTROLLER != null)
+            PortableContraptionControllerItemRenderer.tick();
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_5
         if(Minecraft.getInstance().level == null) remoteControllers.clear();
         if (activeControllerPos == null && !activePortable && activeLecternPos == null) {
             return;
@@ -411,31 +424,37 @@ public final class AnalogueContraptionControllerClientHandler {
 
         if (activePortable) {
             ItemStack stack = player.getItemInHand(activePortableHand);
-            if (!(stack.getItem() instanceof PortableContraptionControllerItem portable)
+// Consumer integration: addon_AnalogueContraptionControllerClientHandler_6
+if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem portable)
                     || portable.isAdvanced() != activePortableAdvanced
                     || activePortableController == null) {
                 stopInteractMode(false);
                 return;
             }
+// End consumer integration: addon_AnalogueContraptionControllerClientHandler_6
+
             activePortableController.tickClientAnimation();
             releaseSuppressedMappings();
+            // Consumer integration: addon_AnalogueContraptionControllerClientHandler_7
             return;
         }
 
         if (activeLecternPos != null) {
-            ItemStack stack = LecternPortableContraptionController.getControllerStack(
+            ItemStack stack = com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.getControllerStack(
                     minecraft.level, activeLecternPos);
-            if (!LecternPortableContraptionController.isMatchingPortable(stack, activeLecternAdvanced)
+if (!com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.isMatchingPortable(stack, activeLecternAdvanced)
                     || activeLecternController == null) {
                 stopInteractMode(false);
                 return;
             }
+
             activeLecternController.tickClientAnimation();
             releaseSuppressedMappings();
             double range = player.blockInteractionRange();
             if (player.distanceToSqr(activeLecternPos.getCenter()) > range * range) {
                 stopInteractMode(false);
             }
+            // End consumer integration: addon_AnalogueContraptionControllerClientHandler_7
             return;
         }
 
@@ -746,21 +765,27 @@ public final class AnalogueContraptionControllerClientHandler {
                         activeControllerPos, activeControllerSubLevelId, false,
                         activeControllerRemote, "use"));
             }
-        } else if (activePortable) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_8
+        } else
+if (activePortable) {
             for (String channelId : pressedChannelIds) {
-                PacketDistributor.sendToServer(new PortableContraptionControllerKeyPayload(
+                PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerKeyPayload(
                         activePortableHand, activePortableAdvanced, channelId, false));
             }
-            PacketDistributor.sendToServer(new PortableContraptionControllerModePayload(
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerModePayload(
                     activePortableHand, activePortableAdvanced, false));
-        } else if (activeLecternPos != null) {
+        }
+ else
+if (activeLecternPos != null) {
             for (String channelId : pressedChannelIds) {
-                PacketDistributor.sendToServer(new LecternPortableContraptionControllerKeyPayload(
+                PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerKeyPayload(
                         activeLecternPos, activeLecternAdvanced, channelId, false));
             }
-            PacketDistributor.sendToServer(new LecternPortableContraptionControllerModePayload(
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerModePayload(
                     activeLecternPos, activeLecternAdvanced, false));
         }
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_8
+
         pressedChannelIds.clear();
         activeControllerPos = null;
         activeControllerSubLevelId = null;
@@ -783,16 +808,20 @@ public final class AnalogueContraptionControllerClientHandler {
 
     // Send the key payload
     private static void sendKeyPayload(String channelId, boolean pressed) {
-        if (activePortable) {
-            PacketDistributor.sendToServer(new PortableContraptionControllerKeyPayload(
+// Consumer integration: addon_AnalogueContraptionControllerClientHandler_9
+if (activePortable) {
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerKeyPayload(
                     activePortableHand, activePortableAdvanced, channelId, pressed));
             return;
         }
-        if (activeLecternPos != null) {
-            PacketDistributor.sendToServer(new LecternPortableContraptionControllerKeyPayload(
+
+if (activeLecternPos != null) {
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.LecternPortableContraptionControllerKeyPayload(
                     activeLecternPos, activeLecternAdvanced, channelId, pressed));
             return;
         }
+// End consumer integration: addon_AnalogueContraptionControllerClientHandler_9
+
         PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
                 activeControllerPos, activeControllerSubLevelId, channelId, pressed));
     }
@@ -901,29 +930,40 @@ public final class AnalogueContraptionControllerClientHandler {
         }
     }
 
+
     // Get the portable controller
     private static AnalogueContraptionControllerBlockEntity portableController(Minecraft minecraft,
                                                                               InteractionHand hand,
                                                                               boolean advanced) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_10
         if (minecraft.level == null || minecraft.player == null) {
             return null;
         }
         ItemStack stack = minecraft.player.getItemInHand(hand);
-        if (!(stack.getItem() instanceof PortableContraptionControllerItem portable)
+
+if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem portable)
                 || portable.isAdvanced() != advanced) {
             return null;
         }
-        return PortableContraptionControllerItem.createControllerFromStack(stack, minecraft.level, advanced);
+
+
+        return com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem.createControllerFromStack(stack, minecraft.level, advanced);
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_10
     }
+
+
 
     // Get the lectern controller
     private static AnalogueContraptionControllerBlockEntity lecternController(Minecraft minecraft, BlockPos pos,
                                                                               boolean advanced) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_11
         if (minecraft.level == null || minecraft.player == null || pos == null) {
             return null;
         }
-        return LecternPortableContraptionController.createControllerFromLectern(minecraft.level, pos, advanced);
+        return com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.createControllerFromLectern(minecraft.level, pos, advanced);
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_11
     }
+
 
     // Get the active lectern controller
     public static AnalogueContraptionControllerBlockEntity activeLecternController(BlockPos pos, boolean advanced) {
@@ -944,25 +984,32 @@ public final class AnalogueContraptionControllerClientHandler {
         return activePortableHand;
     }
 
+
     // Check if the request portable menu is open
     public static boolean requestPortableMenuOpen(InteractionHand hand, boolean advanced) {
+        // Consumer integration: addon_AnalogueContraptionControllerClientHandler_12
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (minecraft.level == null || player == null || minecraft.screen != null) {
             return false;
         }
         ItemStack stack = player.getItemInHand(hand);
-        if (!(stack.getItem() instanceof PortableContraptionControllerItem portable)
+
+if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.PortableContraptionControllerItem portable)
                 || portable.isAdvanced() != advanced) {
             return false;
         }
 
+
+
         if (activeControllerPos != null || activePortable || activeLecternPos != null) {
             stopInteractMode(false);
         }
-        PacketDistributor.sendToServer(new PortableContraptionControllerOpenPayload(hand, portable.isAdvanced()));
+        PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.PortableContraptionControllerOpenPayload(hand, portable.isAdvanced()));
         return true;
+        // End consumer integration: addon_AnalogueContraptionControllerClientHandler_12
     }
+
 
     // Collect the matching channels
     private static void collectMatchingChannels(AnalogueContraptionControllerBlockEntity controller, int key,

@@ -31,6 +31,9 @@ public final class CTRecipeSerializers {
     public static final DeferredRegister<RecipeSerializer<?>> REGISTRAR =
             DeferredRegister.create(Registries.RECIPE_SERIALIZER, CreateThrusters.MOD_ID);
 
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<com.rieno.gadgetsandgizmos.lib.recipe.ComponentCopyShapedRecipe>> MEDIA_UPGRADE =
+            REGISTRAR.register("media_upgrade", com.rieno.gadgetsandgizmos.lib.recipe.ComponentCopyShapedRecipe.Serializer::new);
+
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<PlayerMannequinRecipe>> PLAYER_MANNEQUIN =
             REGISTRAR.register("player_mannequin", () -> new SimpleCraftingRecipeSerializer<>(PlayerMannequinRecipe::new));
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<IonThrusterRecipe>> ION_THRUSTER =

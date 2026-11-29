@@ -162,7 +162,7 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
         state.resize(root.networkWidth(), root.networkHeight(), root);
         if(!state.terminal.hasOutput()) return new CompoundTag();
         Terminal terminal = state.terminal;
-        var snapshot = com.rieno.gadgetsandgizmos.compat.computercraft.rdp.ComputerCraftTerminalPreview.snapshot(terminal);
+        var snapshot = com.rieno.gadgetsandgizmos.lib.compat.computercraft.TerminalPreview.snapshot(terminal);
         if(snapshot.hasHexColors()){
             var frame = snapshot.displayFrame("CC:Tweaked"); frame.putBoolean("PreserveAspect", false); return frame;
         }
@@ -190,7 +190,7 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
             palette[idx] = terminal.getPalette().getRenderColours(idx) | 0xFF000000;
         }
         frame.put("Palette", new IntArrayTag(palette));
-        frame.put("Terminal", com.rieno.gadgetsandgizmos.compat.computercraft.rdp.ComputerCraftTerminalPreview.snapshot(terminal).displayFrame().getCompound("Terminal"));
+        frame.put("Terminal", com.rieno.gadgetsandgizmos.lib.compat.computercraft.TerminalPreview.snapshot(terminal).displayFrame().getCompound("Terminal"));
         return frame;
     }
 

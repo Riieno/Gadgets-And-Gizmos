@@ -88,6 +88,8 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     // Retain the server's zone independently of the editor client's operating system
     private String serverTimezone;
     private final TimedItemSlotAction gogglesAction = new TimedItemSlotAction();
+    // Stored targets of a client-only tutorial sandbox; they never reach the controller
+    private final ControllerStoredTargets practiceTargets = new ControllerStoredTargets();
     private long gogglesActionRequestId;
     // Keep unsaved execution private to this authenticated menu
     private com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDraftSession draftSession;
@@ -95,6 +97,8 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     private boolean graphProfilerWatching;
     private boolean graphProfilerSimulated;
     private long graphProfilerTick = Long.MIN_VALUE;
+    private CompoundTag computeBudgetSent;
+    private long computeBudgetTick = Long.MIN_VALUE;
     private com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime profiledRuntime;
     private long draftPublishedRevision = -1;
     private long draftHeartbeat = Long.MIN_VALUE;
@@ -309,6 +313,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     public void broadcastChanges(){
         super.broadcastChanges();
         publishWatchedScmConfiguration();
+        if(playerInventory.player instanceof net.minecraft.server.level.ServerPlayer viewer) publishComputeBudget(viewer);
         if(draftSession == null || !(playerInventory.player instanceof net.minecraft.server.level.ServerPlayer player)) return;
         var controller = getMenuConfigTargetBlockEntity();
         if(controller == null || !stillValid(player)
@@ -397,6 +402,20 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
                         com.rieno.gadgetsandgizmos.lib.graph.GraphProfileNbt.write(profile)));
     }
 
+    // Send the editor's compute budget four times per second whenever it changes
+    private void publishComputeBudget(ServerPlayer player){
+        long tick = player.serverLevel().getGameTime();
+        if(computeBudgetTick != Long.MIN_VALUE && tick >= computeBudgetTick && tick - computeBudgetTick < 5) return;
+        computeBudgetTick = tick;
+        var controller = getMenuConfigTargetBlockEntity();
+        if(controller == null) return;
+        CompoundTag budget = controller.getComputeBudget().liveReport().toTag();
+        if(budget.equals(computeBudgetSent)) return;
+        computeBudgetSent = budget;
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                new com.rieno.gadgetsandgizmos.acc.AccComputeBudgetPayload(containerId, budget));
+    }
+
     // Recover a recreated SCM document cache with a fresh publication stream
     public void resetScmPublication(){ scmPublication.reset(); }
 
@@ -447,12 +466,60 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
 
     public boolean canBindGoggles(){
         return !gogglesAction.isActive() && getGogglesLinkProgress() == 0
-                && PhysicsGogglesItem.isFunctionalGoggles(getGogglesInputStack()) && getGogglesOutputStack().isEmpty();
+                && com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(getGogglesInputStack()) && getGogglesOutputStack().isEmpty();
     }
 
     public boolean canUnbindGoggles(){
         return canBindGoggles() && !ItemBindingData.read(getGogglesInputStack(), GOGGLES_BIND_ROOT).isEmpty();
     }
+
+    // Start a binding in a client-only tutorial sandbox menu; nothing is sent to the server
+    public boolean startPracticeGogglesAction(int action){
+        if(action != BIND_GOGGLES && action != UNBIND_GOGGLES || !practiceMenu()) return false;
+        if(action == BIND_GOGGLES ? !canBindGoggles() : !canUnbindGoggles()) return false;
+        return gogglesAction.start(gogglesContainer(), 0, 1, action, getGogglesLinkDuration());
+    }
+
+    // Advance a sandbox binding; READY means the sandbox item moved to the output with its new binding
+    public TimedItemSlotAction.State tickPracticeGogglesAction(){
+        if(!practiceMenu() || !gogglesAction.isActive()) return TimedItemSlotAction.State.IDLE;
+        var state = gogglesAction.tick(gogglesContainer());
+        setGogglesLinkProgress(gogglesAction.progress());
+        if(state != TimedItemSlotAction.State.READY){
+            if(state == TimedItemSlotAction.State.CANCELLED) setGogglesLinkProgress(0);
+            return state;
+        }
+        int action = gogglesAction.action();
+        gogglesAction.cancel();
+        setGogglesLinkProgress(0);
+        boolean changed = ItemSlotActions.apply(gogglesContainer(), 0, 1,
+                stack -> action == BIND_GOGGLES || !ItemBindingData.read(stack, GOGGLES_BIND_ROOT).isEmpty(),
+                stack -> {
+                    if(action == UNBIND_GOGGLES){
+                        ItemBindingData.clear(stack, GOGGLES_BIND_ROOT, ItemBindingData.read(stack, GOGGLES_BIND_ROOT).getString(GOGGLES_BIND_PAIR_LABEL));
+                        return stack;
+                    }
+                    return bindGogglesToController(stack, getContentPos(), getContentSubLevelId(), UUID.randomUUID(), "Tutorial") ? stack : ItemStack.EMPTY;
+                });
+        return changed ? TimedItemSlotAction.State.READY : TimedItemSlotAction.State.CANCELLED;
+    }
+
+    // Copy targets between the sandbox linker item and the sandbox stored targets
+    public boolean practiceLinkerTargets(boolean pull){
+        ItemStack linker = linkerContainer().getItem(0);
+        if(!practiceMenu() || linker.isEmpty()) return false;
+        if(pull) practiceTargets.pull(linker);
+        else{
+            practiceTargets.push(linker);
+            ContraptionNetworkLinkerData.ensureClientSnapshot(linker);
+            linkerContainer().setChanged();
+        }
+        return true;
+    }
+
+    public CompoundTag practiceStoredTargets(){ return practiceTargets.snapshot(); }
+    public boolean editPracticeStoredTargets(CompoundTag edited, int revision){ return practiceMenu() && practiceTargets.edit(edited, revision); }
+    private boolean practiceMenu(){ return playerInventory != null && playerInventory.player != null && playerInventory.player.level().isClientSide; }
 
     // Apply the action to the real input item on the owning server thread
     @Override
@@ -471,8 +538,10 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         return true;
     }
 
+
     @Override
     protected void tickGogglesLinking(){
+        // Consumer integration: addon_AdvancedContraptionControllerMenu_1
         if(playerInventory == null || playerInventory.player == null || playerInventory.player.level().isClientSide) return;
         Player player = playerInventory.player;
         if(gogglesAction == null || !gogglesAction.isActive()){
@@ -491,14 +560,16 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
             sendGogglesActionResult(player, false, "Binding cancelled: input or output changed");
         }else if(state == TimedItemSlotAction.State.READY){
             int action = gogglesAction.action();
-            String item = getGogglesInputStack().getItem() instanceof PilotCapItem ? "Pilot Hat" : "Smart Glasses";
+            String item = getGogglesInputStack().getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerWearable wearable && wearable.isPilotHat() ? "Pilot Hat" : "Smart Glasses";
             gogglesAction.cancel();
             boolean changed = finishGogglesAction(player, action);
             setGogglesLinkProgress(0);
             sendGogglesActionResult(player, changed, changed
                     ? (action == BIND_GOGGLES ? "Bound " : "Unbound ") + item : "Could not update headwear binding");
         }
+        // End consumer integration: addon_AdvancedContraptionControllerMenu_1
     }
+
 
     private void sendGogglesActionResult(Player player, boolean success, String message){
         if(gogglesActionRequestId > 0 && player instanceof ServerPlayer serverPlayer){
@@ -514,7 +585,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         AdvancedContraptionControllerBlockEntity controller = getMenuConfigTargetBlockEntity();
         if(controller == null) return false;
         boolean changed = ItemSlotActions.apply(gogglesContainer(), 0, 1,
-                stack -> PhysicsGogglesItem.isFunctionalGoggles(stack)
+                stack -> com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(stack)
                         && (action == BIND_GOGGLES || !ItemBindingData.read(stack, GOGGLES_BIND_ROOT).isEmpty()),
                 stack -> {
                     CompoundTag prev = ItemBindingData.read(stack, GOGGLES_BIND_ROOT);
@@ -532,7 +603,9 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
                     return stack;
                 });
         if(changed){
+            // Consumer integration: addon_AdvancedContraptionControllerMenu_2
             if(this instanceof PortableAdvancedContraptionControllerMenu portable) portable.savePortableState();
+            // End consumer integration: addon_AdvancedContraptionControllerMenu_2
         }
         return changed;
     }
@@ -544,10 +617,8 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         UUID bodyId = prev.hasUUID(GOGGLES_BIND_SUBLEVEL) ? prev.getUUID(GOGGLES_BIND_SUBLEVEL) : null;
         BlockEntity owner;
         if(pos.equals(getContentPos()) && java.util.Objects.equals(bodyId, getContentSubLevelId())) owner = current;
-        else if(bodyId != null) owner = SubLevelBlockEntityCollector.getBlockEntity(
-                SubLevelBlockEntityCollector.getSubLevel(player.level(), bodyId), pos);
-        else owner = player.level().isLoaded(pos) ? player.level().getBlockEntity(pos) : null;
-        if(owner instanceof AdvancedContraptionControllerBlockEntity controller) controller.unregisterGogglesTrackerPair(prev.getUUID(GOGGLES_BIND_PAIR_ID));
+        else owner = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.loadedBlockEntity(player.level(), bodyId, pos);
+        if(owner instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer controller) controller.unregisterGogglesTrackerPair(prev.getUUID(GOGGLES_BIND_PAIR_ID));
     }
 
     // Save the data

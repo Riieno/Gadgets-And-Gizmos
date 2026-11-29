@@ -1,11 +1,11 @@
 package com.rieno.gadgetsandgizmos.content;
 
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
+import com.rieno.gadgetsandgizmos.lib.create.CreateStorageContainers;
 import com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockPanelLayout;
 import com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity;
-import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.nio.charset.StandardCharsets;
@@ -29,25 +29,38 @@ public final class SmartContainerTablets{
     private static final VoxelShapeCache SELECTION_SHAPES = new VoxelShapeCache(2048);
     private SmartContainerTablets(){}
 
-    public static boolean supports(BlockEntity target){
+    public static boolean nativeSmart(BlockEntity target){
         return target instanceof SmartTankBlockEntity || target instanceof SmartVaultBlockEntity
                 || target instanceof SmartBatteryBlockEntity;
+    }
+
+    public static boolean supports(BlockEntity target){
+        return nativeSmart(target) || SmartContainerConversions.converted(target);
     }
 
     public static BlockEntity controller(BlockEntity target){
         if(target instanceof FluidTankBlockEntity tank){ var root = tank.getControllerBE(); return root == null ? tank : root; }
         if(target instanceof ItemVaultBlockEntity vault){ var root = vault.getControllerBE(); return root == null ? vault : root; }
-        return target;
+        return target == null ? null : CreateStorageContainers.controller(target);
+    }
+
+    // Native containers own their tablet state; converted storage keeps it in its conversion attachment
+    public static MountedTabletState tabletState(BlockEntity target){
+        if(target == null) return null;
+        if(controller(target) instanceof MountedTabletState.Host host) return host.mountedTabletState();
+        var converted = SmartContainerConversions.state(target);
+        return converted == null ? null : converted.tablet();
     }
 
     public static String tab(BlockEntity target){
-        String tab = controller(target) instanceof MountedTabletState.Host host ? host.mountedTabletState().tab() : "contents";
+        var state = tabletState(target);
+        String tab = state == null ? "contents" : state.tab();
         return SmartContainerManifest.APP.tabs().stream().anyMatch(entry -> entry.id().equals(tab)) ? tab : "contents";
     }
 
     public static MountedTabletState.Presentation presentation(BlockEntity target){
-        return controller(target) instanceof MountedTabletState.Host host ? host.mountedTabletState().presentation()
-                : MountedTabletState.Presentation.CONTENTS;
+        var state = tabletState(target);
+        return state == null ? MountedTabletState.Presentation.CONTENTS : state.presentation();
     }
 
     public static boolean tabletVisible(BlockEntity target){ return supports(target) && presentation(target).tablet(); }
@@ -62,25 +75,41 @@ public final class SmartContainerTablets{
     public static boolean cyclePresentation(BlockEntity target){
         if(!supports(target) || target.getLevel() == null || target.getLevel().isClientSide) return false;
         BlockEntity root = controller(target);
-        if(!(root instanceof MountedTabletState.Host host)) return false;
-        var next = host.mountedTabletState().presentation().next(root instanceof FluidTankBlockEntity);
-        int x = 1, y = 1, z = 1;
-        if(root instanceof FluidTankBlockEntity tank){ x = z = tank.getWidth(); y = tank.getHeight(); }
-        else if(root instanceof ItemVaultBlockEntity vault){
-            x = vault.getMainConnectionAxis() == Direction.Axis.X ? vault.getHeight() : vault.getWidth();
-            y = vault.getWidth();
-            z = vault.getMainConnectionAxis() == Direction.Axis.Z ? vault.getHeight() : vault.getWidth();
-        }
-        for(BlockPos pos : BlockPos.betweenClosed(root.getBlockPos(), root.getBlockPos().offset(Math.max(1, x) - 1, Math.max(1, y) - 1, Math.max(1, z) - 1))){
-            if(!root.getLevel().hasChunkAt(pos)) continue;
-            var member = root.getLevel().getBlockEntity(pos);
-            if(member == null || member.getType() != root.getType() || controller(member) != root
-                    || !(member instanceof MountedTabletState.Host mounted)) continue;
-            mounted.mountedTabletState().setPresentation(next);
-            member.setChanged();
-            if(member instanceof SmartBlockEntity smart) smart.sendData();
+        var state = tabletState(target);
+        if(state == null) return false;
+        boolean converted = !nativeSmart(root);
+        boolean contents = root instanceof SmartTankBlockEntity || converted && SmartContainerConversions.contentsToggle(root);
+        var next = state.presentation().next(contents);
+        for(var member : CreateStorageContainers.members(root)){
+            var mounted = converted ? SmartContainerConversions.adopt(member) : null;
+            var memberState = converted ? mounted == null ? null : mounted.tablet()
+                    : member instanceof MountedTabletState.Host host ? host.mountedTabletState() : null;
+            if(memberState == null) continue;
+            memberState.setPresentation(next);
+            if(converted) SmartContainerConversions.changed(member);
+            else{
+                member.setChanged();
+                if(member instanceof SmartBlockEntity smart) smart.sendData();
+            }
         }
         if(root instanceof SmartTankBlockEntity tank) tank.refreshPresentation();
+        else if(contents && root instanceof FluidTankBlockEntity tank){
+            // Converted Create tanks show their fluid through Create's windows, which boilers keep closed
+            tank.setWindows(next.contents() && !tank.boiler.isActive());
+            tank.setChanged();
+            tank.sendData();
+        }
+        return true;
+    }
+
+    // Cycle the mounted tablet of converted storage, which has no wrench handler of its own
+    public static boolean wrenchConverted(Level level, BlockPos pos, Player player){
+        var target = level.getBlockEntity(pos);
+        if(target == null || nativeSmart(target) || !SmartContainerConversions.converted(target)) return false;
+        if(!level.isClientSide && cyclePresentation(target) && player != null){
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "createthrusters.smart_container.presentation." + presentation(target).id()), true);
+        }
         return true;
     }
 
@@ -109,26 +138,26 @@ public final class SmartContainerTablets{
     public static List<MultiblockPanelLayout.Panel> panels(BlockEntity target){
         if(!tabletVisible(target)) return List.of();
         BlockEntity root = controller(target);
-        if(root instanceof FluidTankBlockEntity tank){
-            return MultiblockPanelLayout.panels(root.getBlockPos(), tank.getWidth(), tank.getHeight(),
-                    tank.getWidth(), Direction.Axis.Y, true, true);
-        }
-        if(root instanceof ItemVaultBlockEntity vault){
-            Direction.Axis axis = vault.getMainConnectionAxis();
-            return MultiblockPanelLayout.panels(root.getBlockPos(),
-                    axis == Direction.Axis.X ? vault.getHeight() : vault.getWidth(), vault.getWidth(),
-                    axis == Direction.Axis.Z ? vault.getHeight() : vault.getWidth(), axis, false, false);
-        }
-        return List.of();
+        // Vertical multiblocks carry panels on every side; horizontal storage only on its main axis
+        var extent = CreateStorageContainers.extent(root);
+        return MultiblockPanelLayout.panels(root.getBlockPos(), extent.sizeX(), extent.sizeY(), extent.sizeZ(),
+                extent.axis(), extent.vertical(), extent.vertical());
     }
 
     public static void selectTab(BlockEntity target, String tab){
         if(SmartContainerManifest.APP.tabs().stream().noneMatch(entry -> entry.id().equals(tab))) return;
         BlockEntity root = controller(target);
-        if(root instanceof MountedTabletState.Host host
-                && host.mountedTabletState().select(tab)){
-            root.setChanged();
-            if(root instanceof SmartBlockEntity smart) smart.sendData();
+        if(nativeSmart(root)){
+            if(root instanceof MountedTabletState.Host host && host.mountedTabletState().select(tab)){
+                root.setChanged();
+                if(root instanceof SmartBlockEntity smart) smart.sendData();
+            }
+            return;
+        }
+        if(!SmartContainerConversions.converted(target)) return;
+        for(var member : CreateStorageContainers.members(root)){
+            var mounted = SmartContainerConversions.adopt(member);
+            if(mounted != null && mounted.tablet().select(tab)) SmartContainerConversions.changed(member);
         }
     }
 
@@ -178,6 +207,7 @@ public final class SmartContainerTablets{
         if(!supports(target)) return null;
         var location = local ? hit.getLocation() : SimulatedHelper.toContainingLocalPosition(target, hit.getLocation());
         var localHit = new BlockHitResult(location, hit.getDirection(), target.getBlockPos(), hit.isInside());
+        // With its tablet hidden, any smart storage opens its GUI from the block itself, like native Smart Containers
         boolean containerHit = !tabletVisible(target)
                 && new AABB(target.getBlockPos()).inflate(.001D).contains(location);
         return containerHit || isPanelHit(target, localHit) ? new PanelInteraction(target, localHit) : null;

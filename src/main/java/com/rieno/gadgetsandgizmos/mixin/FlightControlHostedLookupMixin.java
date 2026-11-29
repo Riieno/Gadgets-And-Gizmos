@@ -7,7 +7,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 // Resolve ACC-hosted components only inside Flight Control's native linking logic
 @Pseudo
@@ -29,10 +30,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
         "dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity"
 }, remap = false, priority = 900)
 public abstract class FlightControlHostedLookupMixin{
-    @Redirect(method = "*", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "*", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/world/level/Level;getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;"), require = 0)
-    private static BlockEntity createThrusters$hostedLookup(Level level, BlockPos pos){
+    private static BlockEntity createThrusters$hostedLookup(Level level, BlockPos pos, Operation<BlockEntity> original){
         BlockEntity component = HostedBlockEntities.resolve(level, pos);
-        return component == null ? level.getBlockEntity(pos) : component;
+        return component == null ? original.call(level, pos) : component;
     }
 }

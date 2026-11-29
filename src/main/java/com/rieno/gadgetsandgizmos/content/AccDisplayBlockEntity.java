@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.control.ControlComputer;
 import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayDropdownOpenPayload;
 import com.rieno.gadgetsandgizmos.lib.display.DropdownOptions;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudDropdown;
@@ -36,8 +37,7 @@ import com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagCopies;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityLookupApi;
 import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayTextInputOpenPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
-import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+import com.rieno.gadgetsandgizmos.lib.blockentity.SyncedBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -68,7 +68,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 // Own one connected ACC display surface and the presentation data shared across its panels
-public class AccDisplayBlockEntity extends SmartBlockEntity implements MultiblockOutlineTargets.Source,
+public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ControlDisplay, MultiblockOutlineTargets.Source,
         com.rieno.gadgetsandgizmos.lib.network.BlockEntitySnapshotChannel.Source {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -114,7 +114,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // Current controller sources
     private ListTag controllerSources = new ListTag();
     // Current ACC display controller
-    private @Nullable AdvancedContraptionControllerBlockEntity controller;
+    private @Nullable ControlComputer controller;
     // Publish explicit presentation requests even when their metadata is unchanged
     private boolean frameRefreshForced;
     // Last network graph revision
@@ -211,6 +211,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     @Override
     public void onLoad(){
         super.onLoad();
+        initialize();
         requestClientSnapshot();
         displayTopologyChanged(level, worldPosition);
         com.rieno.gadgetsandgizmos.lib.view.ViewInteractionTargets.register(this, (entity, pose, range) -> {
@@ -222,11 +223,6 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                     pose.position().add(pose.forward().scale(hit.distance())),
                     display.getBlockState().getValue(AccDisplayBlock.FACING), hit.distance(), false);
         });
-    }
-
-    // Add the behaviours
-    @Override
-    public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
     }
 
     // Reconnect controllers after a display chunk becomes available
@@ -452,9 +448,47 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         if(display.displayRefreshQueued.getAndSet(false)) display.requestDisplayRefresh();
     }
 
+
+    // Decode foreign controller snapshots once while preserving independent change readers
+    private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<AdvancedGraphDocument> endpointGraphCache =
+            new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>();
+    private ControlComputer endpointOwner;
+    private com.rieno.gadgetsandgizmos.lib.control.ControlRuntimeView<AdvancedGraphDocument.Node, AdvancedGraphDocument.Value> endpointView;
+
+    private AdvancedGraphDocument endpointGraph(ControlComputer sender){
+        if(sender instanceof AdvancedContraptionControllerBlockEntity local) return local.activeGraphView();
+        CompoundTag tag = sender.controlGraph();
+        return endpointGraphCache.get(tag, sender.getActiveGraphRevision(), () -> AdvancedGraphDocument.fromTag(tag));
+    }
+    private com.rieno.gadgetsandgizmos.lib.control.ControlRuntimeView<AdvancedGraphDocument.Node, AdvancedGraphDocument.Value> endpointRuntime(ControlComputer sender){
+        if(endpointOwner != sender){
+            endpointOwner = sender;
+            endpointView = new com.rieno.gadgetsandgizmos.lib.control.ControlRuntimeView<>(sender, tag ->
+                    new AdvancedGraphDocument.Node(tag.getString("Id"), tag.getString("Type"), tag.getString("Label"),
+                            tag.getDouble("X"), tag.getDouble("Y"), tag.getCompound("Data")), AdvancedGraphDocument.Value::fromTag);
+        }
+        return endpointView;
+    }
+    private static AdvancedGraphDocument.Value endpointShipValue(ControlComputer sender, String port){
+        return AdvancedGraphDocument.Value.fromTag(sender.controlShipValue(port));
+    }
+    private static boolean endpointInteraction(ControlComputer sender, ServerPlayer player, String nodeId,
+            String interactionId, AdvancedGraphDocument.Value val){
+        return sender.controlInteraction(player, nodeId, interactionId, val.toTag());
+    }
+
+    // Preserve callers compiled against the consumer's original display methods
+    public void receiveControllerUpdate(AdvancedContraptionControllerBlockEntity sender,
+            Map<String, AdvancedGraphDocument.Value> inputs, Map<String, AdvancedGraphDocument.Value> outputs){
+        receiveControllerUpdate((ControlComputer)sender, inputs, outputs);
+    }
+    public void receiveControllerChanges(AdvancedContraptionControllerBlockEntity sender){ receiveControllerChanges((ControlComputer)sender); }
+    public void releaseController(AdvancedContraptionControllerBlockEntity sender){ releaseController((ControlComputer)sender); }
+    void invalidateControllerGraph(AdvancedContraptionControllerBlockEntity sender){ invalidateControllerGraph((ControlComputer)sender); }
+
     // Receive the controller update
     public void receiveControllerUpdate(
-            AdvancedContraptionControllerBlockEntity sender,
+            ControlComputer sender,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
     ) {
@@ -486,7 +520,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     }
 
     // Update cached widget values from the controller's independent change journals
-    public void receiveControllerChanges(AdvancedContraptionControllerBlockEntity sender){
+    public void receiveControllerChanges(ControlComputer sender){
         if(level == null || level.isClientSide || sender == null || sender.isRemoved()) return;
         AccDisplayBlockEntity root = networkRoot();
         if(root == null) root = this;
@@ -494,10 +528,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     }
 
     // Rebuild sources only when their selected values, topology, or telemetry changes
-    private void applyControllerChanges(AdvancedContraptionControllerBlockEntity sender){
+    private void applyControllerChanges(ControlComputer sender){
         // ------------------------------------COMPILE VALUE INTEREST------------------------------------
-        var graph = sender.activeGraphView();
-        var runtime = sender.displayRuntime();
+        var graph = endpointGraph(sender);
+        var runtime = endpointRuntime(sender);
         boolean structureChanged = controller != sender || projectedControllerGraph != graph
                 || projectedControllerRevision != graph.revision();
         if(structureChanged){
@@ -543,7 +577,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         // ------------------------------------PUBLISH CHANGED SOURCES------------------------------------
         ControllerFrameState next = new ControllerFrameState(sender.displaysShipInitializationProgress(),
                 sender.getShipInitializationProgressPercent(), sender.getShipInitializationProgressStatus(),
-                sender.getBlockPos(), SimulatedHelper.getContainingSubLevelId(sender),
+                sender.getBlockPos(), SimulatedHelper.getContainingSubLevelId(sender.controlBlockEntity()),
                 controllerShowsGraph ? runtime.liveValueRevision() : 0L);
         if(!structureChanged && prevRevision == controllerValueChanges.revision()
                 && next.equals(controllerFrameState) && !controllerSourcesNeedPolling) return;
@@ -573,7 +607,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                                         BlockPos pos, UUID subLevelId, long pulseRevision){}
 
     // Keep the next controller update complete even when a document reuses its saved revision
-    void invalidateControllerGraph(AdvancedContraptionControllerBlockEntity sender){
+    public void invalidateControllerGraph(ControlComputer sender){
         AccDisplayBlockEntity root = networkRoot();
         if(root == null) root = this;
         if(root.controller != sender) return;
@@ -583,13 +617,16 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     }
 
     // Release the controller
-    public void releaseController(AdvancedContraptionControllerBlockEntity sender) {
+    public void releaseController(ControlComputer sender) {
         AccDisplayBlockEntity root = networkRoot();
         if (root == null) root = this;
         if (root.controller != sender) {
             return;
         }
         root.controller = null;
+        root.endpointOwner = null;
+        root.endpointView = null;
+        root.endpointGraphCache.invalidate();
         root.projectedControllerGraph = null;
         root.controllerInputs = null;
         root.controllerOutputs = null;
@@ -886,9 +923,11 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 BlockPos displayPos = worldPosition.below(y).relative(screenRight(), x);
                 for (Direction dir : Direction.values()) {
                     BlockEntity candidate = level.getBlockEntity(displayPos.relative(dir));
+// Consumer integration: display_AccDisplayBlockEntity_1
                     if (candidate instanceof GyroscopeLinkBlockEntity link) {
                         link.refreshDisplayRelayTarget();
                     }
+// End consumer integration: display_AccDisplayBlockEntity_1
                 }
             }
         }
@@ -956,8 +995,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         String src = root.displayFrame.getString("ActiveSource");
         if ("adapter".equals(src) || "adapter:ship_information".equals(src)) {
             BlockEntity adapter = root.adjacentAdapter();
+// Consumer integration: display_AccDisplayBlockEntity_2
             return adapter instanceof UniversalDisplayAdapterBlockEntity displayAdapter
                     && displayAdapter.interact(point.x(), point.y(), mouseButton);
+// End consumer integration: display_AccDisplayBlockEntity_2
         }
         if ("external_source".equals(src)) {
             BlockEntity external = root.adjacentExternalSource();
@@ -977,8 +1018,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 return false;
             }
             BlockEntity link = level.getBlockEntity(linkPos);
+// Consumer integration: display_AccDisplayBlockEntity_interaction
             return link instanceof GyroscopeLinkBlockEntity dataLink
                     && dataLink.interactLinkedDisplay(point.x(), point.y(), mouseButton);
+// End consumer integration: display_AccDisplayBlockEntity_interaction
         }
         if ("display_link".equals(src)) {
             return false;
@@ -987,11 +1030,11 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             return root.interactComputerCraft(point.x(), point.y());
         }
         // -----------------------------------------------------GRAPH TARGETS-----------------------------------------------------
-        AdvancedContraptionControllerBlockEntity activeController = root.boundController();
+        ControlComputer activeController = root.boundController();
         if (activeController == null || activeController.displaysShipInitializationProgress()) {
             return false;
         }
-        AdvancedGraphDocument graph = activeController.activeGraphView();
+        AdvancedGraphDocument graph = endpointGraph(activeController);
         String contentNodeId = root.displayFrame.getString("ContentNode");
         AdvancedGraphDocument.Node contentNode = contentNodeId.isBlank() ? null
                 : graph.nodes().stream()
@@ -1134,7 +1177,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         if(root == null || player == null || !root.playerIsNear(player)
                 || ref == null || !(ref.equals(root.displayedCamera()) || root.displaysWidgetCamera(ref))) return false;
         var source = ref.resolve(player.level());
-        if(!(source instanceof CameraBlockEntity camera)) return false;
+        if(!(source instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera)) return false;
         if(!com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
                 SimulatedHelper.getContainingSubLevelId(root), root.getBlockPos())
                 || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
@@ -1194,18 +1237,20 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         }
         if ("adapter".equals(src)) {
             BlockEntity adapter = root.adjacentAdapter();
+// Consumer integration: display_AccDisplayBlockEntity_4
             return adapter instanceof UniversalDisplayAdapterBlockEntity displayAdapter
                     && displayAdapter.input(action, x, y, val);
+// End consumer integration: display_AccDisplayBlockEntity_4
         }
         if ("external_source".equals(src)) {
             BlockEntity external = root.adjacentExternalSource();
             AccDisplaySource displaySource = AccDisplaySourceRegistry.source(external);
             return displaySource != null && displaySource.input(external, action, x, y, val);
         }
-        AdvancedContraptionControllerBlockEntity activeController = root.boundController();
+        ControlComputer activeController = root.boundController();
         if (activeController == null) return false;
         String contentNodeId = root.displayFrame.getString("ContentNode");
-        AdvancedGraphDocument.Node contentNode = activeController.activeGraphView().nodes().stream()
+        AdvancedGraphDocument.Node contentNode = endpointGraph(activeController).nodes().stream()
                 .filter(node -> node.id().equals(contentNodeId)
                         && "acc_display_external".equals(node.type()))
                 .findFirst().orElse(null);
@@ -1227,8 +1272,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                         new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(action, x, y, val)); }
                 catch(IllegalArgumentException ignored){ return false; }
             }
+// Consumer integration: display_AccDisplayBlockEntity_5
             UniversalDisplayAdapterBlockEntity adapter = root.externalAdapter(contentNode);
             if (adapter != null) return adapter.input(action, x, y, val);
+// End consumer integration: display_AccDisplayBlockEntity_5
             BlockEntity external = root.externalSource(contentNode);
             AccDisplaySource displaySource = AccDisplaySourceRegistry.source(external);
             return displaySource != null && displaySource.input(external, action, x, y, val);
@@ -1242,11 +1289,11 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         if (!playerIsNear(player)) {
             return;
         }
-        AdvancedContraptionControllerBlockEntity activeController = boundController();
+        ControlComputer activeController = boundController();
         if (activeController == null) {
             return;
         }
-        AdvancedGraphDocument.Node node = activeController.activeGraphView().nodes().stream()
+        AdvancedGraphDocument.Node node = endpointGraph(activeController).nodes().stream()
                 .filter(candidate -> candidate.id().equals(nodeId)
                         && (isDisplayWidgetNode(candidate)
                         || "advanced_hud_element".equals(candidate.type())))
@@ -1265,7 +1312,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 if (val.length() > 64) {
                     val = val.substring(0, 64);
                 }
-                activeController.handleHudInteraction(player, nodeId, interactionId,
+                endpointInteraction(activeController, player, nodeId, interactionId,
                         AdvancedGraphDocument.Value.string(val));
                 return;
             }
@@ -1279,25 +1326,25 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.INTERACT)) return;
         var controller = boundController();
         if(controller == null) return;
-        var node = controller.activeGraphView().nodes().stream().filter(candidate -> candidate.id().equals(nodeId)
+        var node = endpointGraph(controller).nodes().stream().filter(candidate -> candidate.id().equals(nodeId)
                 && (isDisplayWidgetNode(candidate) || "advanced_hud_element".equals(candidate.type()))).findFirst().orElse(null);
         if(node == null || !targetsThisDisplay(node) || !value(node.id(), "visible").asBoolean()) return;
         for(var raw : node.data().getList(AdvancedHudInteractions.ELEMENTS, Tag.TAG_COMPOUND)){
             var elm = (CompoundTag)raw;
             if(!"dropdown".equals(elm.getString("Type")) || !interactionId.equals(elm.getString("InteractionId"))) continue;
-            var resolved = AdvancedHudElementBinding.resolvedCopy(elm, port -> controller.previewActiveGraphInput(node, port));
+            var resolved = AdvancedHudElementBinding.resolvedCopy(elm, port -> AdvancedGraphDocument.Value.fromTag(controller.controlInput(node.id(), port)));
             if(resolved.contains("Visible") && !resolved.getBoolean("Visible")) return;
             var option = DropdownOptions.find(
                     AdvancedHudDropdown.options(elm,
-                            port -> controller.previewActiveGraphInput(node, port)), key);
-            if(option != null && controller.handleHudInteraction(player, nodeId, interactionId, AdvancedGraphDocument.Value.string(key)))
+                            port -> AdvancedGraphDocument.Value.fromTag(controller.controlInput(node.id(), port))), key);
+            if(option != null && endpointInteraction(controller, player, nodeId, interactionId, AdvancedGraphDocument.Value.string(key)))
                 widgetInteractionPulse(nodeId, interactionId);
             return;
         }
     }
 
     // Open or update the selected display control
-    private boolean runInteraction(AdvancedContraptionControllerBlockEntity activeController, ServerPlayer player, AdvancedGraphDocument.Node node,
+    private boolean runInteraction(ControlComputer activeController, ServerPlayer player, AdvancedGraphDocument.Node node,
                                    CompoundTag elm, double horizontalFraction) {
         String interactionId = elm.getString("InteractionId");
         if (interactionId.isBlank()) {
@@ -1337,7 +1384,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 if (step > 0.0D && Double.isFinite(step)) {
                     next = minimum + Math.round((next - minimum) / step) * step;
                 }
-                if (activeController.handleHudInteraction(
+                if (endpointInteraction(activeController, 
                         player, node.id(), interactionId,
                         AdvancedGraphDocument.Value.number(
                                 Mth.clamp(next, minimum, maximum)))) {
@@ -1389,7 +1436,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     }
 
     // Get the bound controller
-    private @Nullable AdvancedContraptionControllerBlockEntity boundController() {
+    private @Nullable ControlComputer boundController() {
         return controller == null || controller.isRemoved() ? null : controller;
     }
 
@@ -1549,6 +1596,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 }
             }
         }
+// Consumer integration: display_AccDisplayBlockEntity_6
         DiagnosticTabletBlockEntity diagnosticTablet = diagnosticTabletSource();
         if (diagnosticTablet != null) {
             CompoundTag external = new CompoundTag();
@@ -1559,10 +1607,13 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             external.put("External", tabletFrame);
             addSource(sources, "diagnostic_tablet", "Smart Tablet", external);
         }
+// End consumer integration: display_AccDisplayBlockEntity_6
         CompoundTag adapter = adjacentAdapterFrame();
+// Consumer integration: display_AccDisplayBlockEntity_7
         if (!adapter.isEmpty()) {
             addTransportSources(sources, presentations, "adapter", "Adapter", adapter);
         }
+// End consumer integration: display_AccDisplayBlockEntity_7
         BlockEntity externalSource = adjacentExternalSource();
         AccDisplaySource sourceProvider = AccDisplaySourceRegistry.source(externalSource);
         if (sourceProvider != null) {
@@ -1857,7 +1908,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
 
     // Create the controller sources
     private ListTag createControllerSources(
-            AdvancedContraptionControllerBlockEntity controller,
+            ControlComputer controller,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
     ) {
@@ -1904,7 +1955,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
 
     // Create the controller frame
     private CompoundTag createControllerFrame(
-            AdvancedContraptionControllerBlockEntity controller,
+            ControlComputer controller,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs,
             @Nullable AdvancedGraphDocument.Node contentNode,
@@ -1912,7 +1963,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     ) {
         CompoundTag frame = new CompoundTag();
         frame.putLong("ControllerPos", controller.getBlockPos().asLong());
-        java.util.UUID controllerSubLevel = SimulatedHelper.getContainingSubLevelId(controller);
+        java.util.UUID controllerSubLevel = SimulatedHelper.getContainingSubLevelId(controller.controlBlockEntity());
         if (controllerSubLevel != null) {
             frame.putUUID("ControllerSubLevel", controllerSubLevel);
         }
@@ -1955,10 +2006,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             putContentLayout(frame, contentNode, inputs, outputs);
         }
         int graphRevision = controller.getActiveGraphRevision();
-        AdvancedGraphDocument graph = controller.activeGraphView();
+        AdvancedGraphDocument graph = endpointGraph(controller);
         frame.putInt("GraphRevision", graphRevision);
         if("widgets".equals(frame.getString("Mode"))){
-            var nodes = controller.displayRuntime().presentationNodes().stream()
+            var nodes = endpointRuntime(controller).presentationNodes().stream()
                     .filter(node -> isDisplayWidgetNode(node) || "advanced_hud_element".equals(node.type()))
                     .filter(node -> targetsThisDisplay(node, inputs.getOrDefault(node.id() + ":target", outputs.get(node.id() + ":target"))))
                     .toList();
@@ -1979,7 +2030,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         }
         CompoundTag cameras = new CompoundTag();
         if(contentNode == null){
-            for(var node : controller.displayRuntime().presentationNodes()){
+            for(var node : endpointRuntime(controller).presentationNodes()){
                 if(!isDisplayWidgetNode(node) && !"advanced_hud_element".equals(node.type())) continue;
                 for(Tag raw : node.data().getList("WidgetElements", Tag.TAG_COMPOUND)){
                     CompoundTag elm = (CompoundTag)raw;
@@ -2004,12 +2055,12 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
 
     // Get the visible content nodes
     private List<AdvancedGraphDocument.Node> visibleContentNodes(
-            AdvancedContraptionControllerBlockEntity activeController,
+            ControlComputer activeController,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
     ) {
         List<AdvancedGraphDocument.Node> res = new ArrayList<>();
-        for (AdvancedGraphDocument.Node node : activeController.displayRuntime().presentationNodes()) {
+        for (AdvancedGraphDocument.Node node : endpointRuntime(activeController).presentationNodes()) {
             if (node != null && (node.type().startsWith("acc_display_")
                     || "acc_hologram_widget".equals(node.type()))
                     && targetsThisDisplay(node, inputs.getOrDefault(node.id() + ":target", outputs.get(node.id() + ":target")))
@@ -2159,7 +2210,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // Populate the CRN frame
     static void populateCrnFrame(
             CompoundTag frame,
-            AdvancedContraptionControllerBlockEntity controller,
+            ControlComputer controller,
             AdvancedGraphDocument.Node node,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
@@ -2169,8 +2220,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 ? ShipInformationDisplayModes.DEFAULT
                 : ShipInformationDisplayModes.normalize(displayMode);
         frame.putString("Mode", mode);
-        frame.put("CrnData", RailwayNavigatorGraphCompat.shipDisplayFrame(
-                controller.getCrnShipDisplayData()));
+        frame.put("CrnData", controller.controlShippingData());
         if (AdvancedGraphCatalog.isCrnStaticTextMode(mode)) {
             frame.putString("Text", runtimeString(node, "text", inputs, outputs, ""));
         }
@@ -2187,20 +2237,19 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // display state so the normal display chooser and network arbitration work.
     static void populateScmFrame(
             CompoundTag frame,
-            AdvancedContraptionControllerBlockEntity controller,
+            ControlComputer controller,
             AdvancedGraphDocument.Node node,
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
     ) {
         frame.putString("Mode", "static_text/rich_text");
-        frame.put("CrnData", RailwayNavigatorGraphCompat.shipDisplayFrame(
-                controller.getCrnShipDisplayData()));
+        frame.put("CrnData", controller.controlShippingData());
         List<String> lines = new ArrayList<>();
         if (scmMetricEnabled(node, inputs, outputs, "show_status")) {
-            lines.add("Status: " + controller.getShipControlGraphValue("status").asString());
+            lines.add("Status: " + endpointShipValue(controller, "status").asString());
         }
         if (scmMetricEnabled(node, inputs, outputs, "show_ready")) {
-            lines.add("Ready: " + controller.getShipControlGraphValue("ready").asString());
+            lines.add("Ready: " + endpointShipValue(controller, "ready").asString());
         }
         if (scmMetricEnabled(node, inputs, outputs, "show_initialization")) {
             lines.add("Initialization: " + scmNumber(controller, "progress") + "%");
@@ -2212,7 +2261,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             lines.add("Weight: " + scmNumber(controller, "weight"));
         }
         if (scmMetricEnabled(node, inputs, outputs, "show_facing")) {
-            lines.add("Facing: " + controller.getShipControlGraphValue("facing").asString());
+            lines.add("Facing: " + endpointShipValue(controller, "facing").asString());
         }
         if (scmMetricEnabled(node, inputs, outputs, "show_center_of_mass")) {
             lines.add("Center mass: " + scmVector(controller, "center_of_mass"));
@@ -2244,7 +2293,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             lines.add("Navigation distance: " + scmNumber(controller, "navigation_target_distance"));
         }
         if (scmMetricEnabled(node, inputs, outputs, "show_inertia")) {
-            lines.add("Inertia: " + controller.getShipControlGraphValue("inertia_tensor").asString());
+            lines.add("Inertia: " + endpointShipValue(controller, "inertia_tensor").asString());
         }
         frame.putString("Text", lines.isEmpty() ? "No SCM metrics selected" : String.join("\n", lines));
     }
@@ -2263,12 +2312,12 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         return value != null && value.asBoolean();
     }
 
-    private static String scmNumber(AdvancedContraptionControllerBlockEntity controller, String port) {
-        double value = controller.getShipControlGraphValue(port).asNumber();
+    private static String scmNumber(ControlComputer controller, String port) {
+        double value = endpointShipValue(controller, port).asNumber();
         return Double.isFinite(value) ? String.format(java.util.Locale.ROOT, "%.2f", value) : "-";
     }
 
-    private static String scmVector(AdvancedContraptionControllerBlockEntity controller, String prefix) {
+    private static String scmVector(ControlComputer controller, String prefix) {
         String x = prefix.isBlank() ? "x" : prefix + "_x";
         String y = prefix.isBlank() ? "y" : prefix + "_y";
         String z = prefix.isBlank() ? "z" : prefix + "_z";
@@ -2313,7 +2362,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         if (contentNodeId.isBlank()) {
             return;
         }
-        AdvancedGraphDocument.Node node = controller.activeGraphView().nodes().stream()
+        AdvancedGraphDocument.Node node = endpointGraph(controller).nodes().stream()
                 .filter(candidate -> contentNodeId.equals(candidate.id())
                         && ("acc_display_external".equals(candidate.type())
                         || "acc_display_camera_source".equals(candidate.type())))
@@ -2332,13 +2381,15 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // Enforce the selected camera source on the server
     private CompoundTag externalFrame(AdvancedGraphDocument.Node node, CompoundTag src, int width, int height){
         if(!"acc_display_camera_source".equals(node.type())) return externalSourceFrame(node, src, width, height);
+// Consumer integration: display_AccDisplayBlockEntity_8
         if(BoundGlassesCamera.pairId(src) != null){
             CompoundTag wearable = BoundGlassesCamera.frame(boundController(), src);
             return wearable.isEmpty() ? unavailableExternalFrame("Bound glasses are not being worn") : wearable;
         }
+// End consumer integration: display_AccDisplayBlockEntity_8
         if(level == null || !src.contains("BlockPos")) return unavailableExternalFrame("Select a camera source");
         BlockEntity source = linkedExternalSource(node, src);
-        return source instanceof CameraBlockEntity camera ? camera.displayFrame()
+        return source instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera ? camera.displayFrame()
                 : unavailableExternalFrame("Camera source is unavailable");
     }
 
@@ -2358,12 +2409,14 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                     : adjacent;
         }
         BlockEntity blockEntity = linkedExternalSource(node, src);
+// Consumer integration: display_AccDisplayBlockEntity_10
         if (blockEntity instanceof UniversalDisplayAdapterBlockEntity adapter) {
             adapter.configureDisplaySize(width, height);
             CompoundTag external = adapter.externalFrame();
             return external.isEmpty()
                     ? unavailableExternalFrame("Waiting for display source") : external;
         }
+// End consumer integration: display_AccDisplayBlockEntity_10
         AccDisplaySource displaySource = AccDisplaySourceRegistry.source(blockEntity);
         if (displaySource != null) {
             CompoundTag external = displaySource.frame(blockEntity, width, height);
@@ -2376,11 +2429,14 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // Handle external display interaction
     private boolean interactExternal(AdvancedGraphDocument.Node node, ScreenPoint point,
                                      int mouseButton) {
+// Consumer integration: display_AccDisplayBlockEntity_11
         UniversalDisplayAdapterBlockEntity adapter = externalAdapter(node);
         if (adapter != null) return adapter.interact(point.x(), point.y(), mouseButton);
+// End consumer integration: display_AccDisplayBlockEntity_11
         BlockEntity external = externalSource(node);
         AccDisplaySource displaySource = AccDisplaySourceRegistry.source(external);
         return displaySource != null && displaySource.interact(external, point.x(), point.y(), mouseButton);
+// Consumer integration: display_AccDisplayBlockEntity_12
     }
 
     // Get the external adapter
@@ -2393,6 +2449,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         }
         BlockEntity adjacent = adjacentExternalSource();
         return adjacent instanceof UniversalDisplayAdapterBlockEntity adapter ? adapter : null;
+// End consumer integration: display_AccDisplayBlockEntity_12
     }
 
     // Get the external source
@@ -2411,9 +2468,11 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         BlockPos pos = BlockPos.of(src.getLong("BlockPos"));
         BlockEntity direct = BlockEntityLookupApi.findLoadedExact(level, subLevelId, pos);
         if(direct != null && direct.isRemoved()) direct = null;
+// Consumer integration: display_AccDisplayBlockEntity_13
         if (direct instanceof UniversalDisplayAdapterBlockEntity
                 || AccDisplaySourceRegistry.source(direct) != null) return direct;
-        if (!"createthrusters:contraption_network_linker_plane".equals(src.getString("BlockId"))) return direct;
+// End consumer integration: display_AccDisplayBlockEntity_13
+        if (!com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(src.getString("BlockId"))) return direct;
         ControllerDiscoveryNode target = ControllerDiscoveryNode.fromTag(src);
         if (target == null) return direct;
         Direction face = target.nodeId().equals(node.data().getString("Source"))
@@ -2423,8 +2482,10 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         if(face == null){
             for(var option : ContraptionNetworkLinkerData.faceOptionsForNode(target)){
                 BlockEntity support = BlockEntityLookupApi.findLoadedBehindFace(level, subLevelId, pos, option.face());
+// Consumer integration: display_AccDisplayBlockEntity_14
                 if(support instanceof UniversalDisplayAdapterBlockEntity
                         || AccDisplaySourceRegistry.source(support) != null) return support;
+// End consumer integration: display_AccDisplayBlockEntity_14
             }
             return direct;
         }
@@ -2462,10 +2523,12 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
     // Get the adjacent external frame
     private CompoundTag adjacentExternalFrame(int width, int height) {
         BlockEntity src = adjacentExternalSource();
+// Consumer integration: display_AccDisplayBlockEntity_15
         if (src instanceof UniversalDisplayAdapterBlockEntity adapter) {
             adapter.configureDisplaySize(width, height);
             return adapter.externalFrame();
         }
+// End consumer integration: display_AccDisplayBlockEntity_15
         AccDisplaySource displaySource = AccDisplaySourceRegistry.source(src);
         if (displaySource != null) {
             CompoundTag frame = displaySource.frame(src, width, height);
@@ -2476,6 +2539,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
 
     // Get the adjacent adapter frame
     private CompoundTag adjacentAdapterFrame() {
+// Consumer integration: display_AccDisplayBlockEntity_16
         BlockEntity src = adjacentAdapter();
         if (!(src instanceof UniversalDisplayAdapterBlockEntity adapter)) {
             return new CompoundTag();
@@ -2483,10 +2547,12 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
         adapter.configureDisplaySize(
                 surfacePixelWidth(), surfacePixelHeight());
         return adapter.accDisplayFrame();
+// End consumer integration: display_AccDisplayBlockEntity_16
     }
 
     // Get the adjacent adapter
     private @Nullable BlockEntity adjacentAdapter() {
+// Consumer integration: display_AccDisplayBlockEntity_17
         if (level == null) return null;
         for (int y = 0; y < networkHeight(); y++) {
             for (int x = 0; x < networkWidth(); x++) {
@@ -2514,6 +2580,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 }
             }
         }
+// End consumer integration: display_AccDisplayBlockEntity_17
         return null;
     }
 
@@ -2525,7 +2592,9 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
                 BlockPos displayPos = worldPosition.below(y).relative(screenRight(), x);
                 for (Direction dir : Direction.values()) {
                     BlockEntity candidate = level.getBlockEntity(displayPos.relative(dir));
+// Consumer integration: display_AccDisplayBlockEntity_18
                     if (candidate instanceof UniversalDisplayAdapterBlockEntity || AccDisplaySourceRegistry.isSource(candidate)) {
+// End consumer integration: display_AccDisplayBlockEntity_18
                         return candidate;
                     }
                 }
@@ -2566,8 +2635,7 @@ public class AccDisplayBlockEntity extends SmartBlockEntity implements Multibloc
             return false;
         }
         BlockPos targetPos = BlockPos.of(target.getLong("BlockPos"));
-        ControllerDiscoveryNode linked = "createthrusters:contraption_network_linker_plane"
-                .equals(target.getString("BlockId")) ? ControllerDiscoveryNode.fromTag(target) : null;
+        ControllerDiscoveryNode linked = com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(target.getString("BlockId")) ? ControllerDiscoveryNode.fromTag(target) : null;
         Direction face = linked == null ? null
                 : AdvancedContraptionControllerBlockEntity.selectedDataTargetFace(node, linked);
         BlockPos linkedSupport = face == null ? null : targetPos.relative(face.getOpposite());

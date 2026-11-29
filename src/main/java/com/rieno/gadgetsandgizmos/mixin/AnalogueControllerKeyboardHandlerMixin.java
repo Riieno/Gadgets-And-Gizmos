@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.mixin;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.neoforge.client.AccDisplayGuiProjection;
-import com.rieno.gadgetsandgizmos.neoforge.client.AnalogueContraptionControllerClientHandler;
 import com.rieno.gadgetsandgizmos.lib.client.input.ClientActionKey;
 import net.minecraft.client.KeyboardHandler;
 import org.spongepowered.asm.mixin.Mixin;
@@ -39,8 +38,6 @@ public class AnalogueControllerKeyboardHandlerMixin {
             return;
         }
 
-        if (AnalogueContraptionControllerClientHandler.onKeyInput(key, scanCode, action)) {
-            ci.cancel();
-        }
+
     }
 }

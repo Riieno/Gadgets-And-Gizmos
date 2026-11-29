@@ -127,7 +127,8 @@ public record DiagnosticTabletActionPayload(boolean placed, InteractionHand hand
             ResourceLocation settingsId = DiagnosticTabletData.appId("settings");
             ResourceLocation homeId = DiagnosticTabletData.appId("home");
             if (!homeId.equals(payload.appId()) && !settingsId.equals(payload.appId())
-                    && !TabletStorageApi.storage().installedApps(state.tabletId()).contains(payload.appId())) {
+                    && !TabletStorageApi.storage().installedApps(state.tabletId()).contains(payload.appId())
+                    && !com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.contextualOffered(blockTablet, payload.appId())) {
                 return;
             }
             boolean backgroundRefresh = "background_refresh".equals(payload.actionId());

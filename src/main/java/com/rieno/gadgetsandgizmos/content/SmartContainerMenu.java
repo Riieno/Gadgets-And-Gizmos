@@ -51,7 +51,7 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
             com.rieno.gadgetsandgizmos.lib.tablet.TabletInventoryLayout.stacked(CONTENT_WIDTH, 40, 180, GRID_COLUMNS, GRID_ROWS);
     public static final int GRID_SIZE = GRID_COLUMNS * GRID_ROWS;
     public static final int PLAYER_START = GRID_SIZE + 18;
-    public static final List<String> TABS = List.of("contents", "resources", "network", "storage", "transfers");
+    public static final List<String> TABS = List.of("contents", "resources", "network", "storage", "transfers", "revert");
     public final BlockPos targetPos;
     public final UUID subLevelId;
     public final UUID tabletId;
@@ -107,7 +107,7 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
             addSlot(new SlotItemHandler(charging, idx, CONTENT_X + (idx < 9 ? LAYOUT.inputs() : LAYOUT.outputs()).x(idx % 9),
                     CONTENT_Y + (idx < 9 ? LAYOUT.inputs() : LAYOUT.outputs()).y(idx % 9)){
                 @Override public boolean isActive(){
-                    return storageTab() && kind == 2 && (!viewer.level().isClientSide || search.isBlank()
+                    return storageTab() && kind == 2 && target instanceof SmartBatteryBlockEntity && (!viewer.level().isClientSide || search.isBlank()
                             || getItem().getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(search.toLowerCase(java.util.Locale.ROOT)));
                 }
             });
@@ -125,7 +125,7 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
                 SimulatedHelper.getContainingSubLevelId(target), target.getBlockPos())) return;
         BlockPos pos = target.getBlockPos();
         UUID subLevel = SimulatedHelper.getContainingSubLevelId(target), tablet = SmartContainerTablets.tabletId(target);
-        int kind = target instanceof SmartBatteryBlockEntity ? 2 : target instanceof SmartTankBlockEntity ? 1 : 0;
+        int kind = kind(target);
         int tab = Math.max(0, TABS.indexOf(SmartContainerTablets.state(target).tab()));
         player.openMenu(new SimpleMenuProvider((id, inv, ignored) ->
                 new SmartContainerMenu(id, inv, pos, subLevel, tablet, kind, tab), SmartContainerManifest.APP.title()), buffer -> {
@@ -136,6 +136,27 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
             buffer.writeVarInt(kind);
             buffer.writeVarInt(tab);
         });
+    }
+
+    // Map native and converted storage onto the item, fluid and energy layouts
+    static int kind(BlockEntity target){
+        if(target instanceof SmartBatteryBlockEntity) return 2;
+        if(target instanceof SmartTankBlockEntity) return 1;
+        if(target instanceof SmartVaultBlockEntity) return 0;
+        var converted = SmartContainerConversions.kind(target);
+        return converted == null ? 0 : switch(converted){
+            case FLUIDS -> 1;
+            case ENERGY -> 2;
+            default -> 0;
+        };
+    }
+
+    // Native tanks fill through their bucket handler; converted tanks use their own fluid storage
+    private net.neoforged.neoforge.fluids.capability.IFluidHandler fluidHandler(){
+        if(target instanceof SmartTankBlockEntity tank) return tank.bucketHandler();
+        if(kind != 1 || !SmartContainerConversions.converted(target)) return null;
+        var fluids = SmartContainerConversions.localResources(target).fluids();
+        return fluids.isEmpty() ? null : fluids.getFirst();
     }
 
     private void addPlayerSlot(Inventory inventory, int slot, int x, int y){
@@ -184,9 +205,10 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
             if(button == 100 && kind == 0){ data.set(3, network() ? 0 : 1); data.set(1, 0); }
             else if(button == 101 && kind == 0) data.set(1, Math.max(0, row() - 1));
             else if(button == 102 && kind == 0) data.set(1, Math.min(Math.max(0, totalRows() - GRID_ROWS), row() + 1));
-            else if((button == 110 || button == 111 || button == 112) && target instanceof SmartTankBlockEntity tank){
-                setCarried(button == 112 ? FluidContainerTransfers.transferBucket(player, getCarried(), tank.bucketHandler())
-                        : FluidContainerTransfers.transfer(player, getCarried(), tank.bucketHandler(), button == 110));
+            else if((button == 110 || button == 111 || button == 112) && fluidHandler() != null){
+                var handler = fluidHandler();
+                setCarried(button == 112 ? FluidContainerTransfers.transferBucket(player, getCarried(), handler)
+                        : FluidContainerTransfers.transfer(player, getCarried(), handler, button == 110));
             }else return false;
         }else return false;
         refreshGrid();

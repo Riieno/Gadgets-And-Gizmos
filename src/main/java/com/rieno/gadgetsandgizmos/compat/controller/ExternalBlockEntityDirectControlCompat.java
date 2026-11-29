@@ -165,11 +165,13 @@ public final class ExternalBlockEntityDirectControlCompat {
 
     // Get the readable data
     public static Map<String, String> readableData(@Nullable BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         return dndDataPorts(blockEntity);
     }
 
     // Get the writable data
     public static Map<String, String> writableData(@Nullable BlockEntity blockEntity) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         Map<String, String> ports = dndDataPorts(blockEntity);
         ports.entrySet().removeIf(entry -> BlockEntityDataAccessPolicy.isItemContentMutation(
                 entry.getKey(), entry.getValue()));
@@ -178,6 +180,7 @@ public final class ExternalBlockEntityDirectControlCompat {
 
     // Read the data
     public static @Nullable AdvancedGraphDocument.Value readData(@Nullable BlockEntity blockEntity, String port) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return null;
         ScrollValueBehaviour behaviour = dndBehaviours(blockEntity).get(port);
         if (behaviour == null) {
             return null;
@@ -194,6 +197,7 @@ public final class ExternalBlockEntityDirectControlCompat {
     // Write the data
     public static boolean writeData(@Nullable BlockEntity blockEntity, String port,
                                     AdvancedGraphDocument.Value val) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         if (BlockEntityDataAccessPolicy.isItemContentMutation(port)) {
             return false;
         }

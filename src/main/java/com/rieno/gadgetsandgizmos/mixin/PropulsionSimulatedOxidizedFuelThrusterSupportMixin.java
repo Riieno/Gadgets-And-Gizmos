@@ -11,7 +11,6 @@ package com.rieno.gadgetsandgizmos.mixin;
 import dev.propulsionteam.propulsionsimulated.content.thruster.thruster.ThrusterBlockEntity;
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.util.OxidizedFuel;
-import dev.propulsionteam.propulsionsimulated.PropulsionConfig;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -143,15 +142,11 @@ public abstract class PropulsionSimulatedOxidizedFuelThrusterSupportMixin{
         return controller != null && controller.oxidizerTank != null && !controller.oxidizerTank.isEmpty() && controller.oxidizerTank.getPrimaryHandler().getFluidAmount() > 0;
     }
 
-    private static float createthrusters$getnOxidizerEfficiency(int thrusterSize){
-        return switch(thrusterSize){
-            case 2 -> PropulsionConfig.MULTIBLOCK_2X_OXIDIZER_EFFICIENCY.get().floatValue();
-            case 3 -> PropulsionConfig.MULTIBLOCK_3X_OXIDIZER_EFFICIENCY.get().floatValue();
-            default -> 1.0F;
-        };
+    private float createthrusters$getnOxidizerEfficiency(int thrusterSize){
+        return (float) com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.oxidizerEfficiency(this, thrusterSize);
     }
 
-    private static float createthrusters$getnOxidizerThrustMultiplier(int thrusterSize){
+    private float createthrusters$getnOxidizerThrustMultiplier(int thrusterSize){
         float oxidizerEfficiency = createthrusters$getnOxidizerEfficiency(thrusterSize);
         return oxidizerEfficiency <= 0.0F ? 1.0F : 1.0F / oxidizerEfficiency;
     }

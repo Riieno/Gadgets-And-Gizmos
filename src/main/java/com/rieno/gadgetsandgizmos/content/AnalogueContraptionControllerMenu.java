@@ -19,7 +19,6 @@ import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuOpenHeader;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
 import com.rieno.gadgetsandgizmos.registry.CTMenuTypes;
-import com.simibubi.create.foundation.gui.menu.GhostItemMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -50,7 +49,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // Sync controller configuration and its filtered item slots between the screen and server
-public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueContraptionControllerBlockEntity>
+public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmos.lib.inventory.GhostInventoryMenu<AnalogueContraptionControllerBlockEntity>
     implements ISimulatedMenuOpen, MenuBackedBlockEntityTarget<AnalogueContraptionControllerBlockEntity> {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -243,7 +242,6 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
     }
 
     // Read the extra open data
-    @Override
     public void readExtraOpenData(RegistryFriendlyByteBuf buf) {
         readInitialState(buf);
     }
@@ -340,6 +338,7 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
         Map<String, ControllerDiscoveryNode> targets = new LinkedHashMap<>();
         for (ControllerDiscoveryNode node : getInitialStoredTargets()) targets.putIfAbsent(node.nodeId(), node);
         for (ControllerDiscoveryNode node : getInitialLinkerTargets()) targets.putIfAbsent(node.nodeId(), node);
+        for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.adjacent(getMenuConfigTargetBlockEntity())) targets.putIfAbsent(node.nodeId(), node);
         return List.copyOf(targets.values());
     }
 
@@ -437,13 +436,13 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
             if (!moveControllerStackTo(sourceStack, 0, Math.min(36, slots.size()), false)) {
                 return ItemStack.EMPTY;
             }
-        } else if (src instanceof ActivePlayerSlot && sourceStack.getItem() instanceof ContraptionNetworkLinkerItem) {
+        } else if (src instanceof ActivePlayerSlot && sourceStack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker) {
             if (linkerIndex < 0) return ItemStack.EMPTY;
             if (!moveControllerStackTo(sourceStack, linkerIndex, linkerIndex + 1, false)) {
                 return ItemStack.EMPTY;
             }
         } else if (src instanceof ActivePlayerSlot
-                && PhysicsGogglesItem.isFunctionalGoggles(sourceStack)) {
+                && com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(sourceStack)) {
             if (gogglesInputIndex < 0) return ItemStack.EMPTY;
             if (!moveControllerStackTo(sourceStack, gogglesInputIndex, gogglesInputIndex + 1, false)) {
                 return ItemStack.EMPTY;
@@ -625,7 +624,7 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
     }
 
     // Get the linker container
-    private Container linkerContainer() {
+    protected Container linkerContainer() {
         if (linkerContainer == null) {
             linkerContainer = new SimpleContainer(1) {
                 // Set the changed
@@ -643,6 +642,13 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
             };
         }
         return linkerContainer;
+    }
+
+    // Which linker modal slot this is: 0 linker, 1 headwear input, 2 headwear output, otherwise -1
+    public int linkerModalSlot(net.minecraft.world.inventory.Slot slot){
+        if(slot.container == linkerContainer() && slot.getContainerSlot() == 0) return 0;
+        if(slot.container == gogglesContainer() && (slot.getContainerSlot() == 0 || slot.getContainerSlot() == 1)) return 1 + slot.getContainerSlot();
+        return -1;
     }
 
     // Get the goggles container
@@ -692,8 +698,10 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
     // Choose whether inserting goggles starts the linking timer
     protected boolean automaticallyLinkGoggles(){ return true; }
 
+
     // Update the goggles linking
     protected void tickGogglesLinking() {
+        // Consumer integration: addon_AnalogueContraptionControllerMenu_1
         if(!automaticallyLinkGoggles()){
             gogglesLinkProgress = 0;
             return;
@@ -740,7 +748,9 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
             gogglesContainer().setItem(1, linked);
         }
         gogglesLinkProgress = 0;
+        // End consumer integration: addon_AnalogueContraptionControllerMenu_1
     }
+
 
     // Bind the goggles to controller
     public static boolean bindGogglesToController(ItemStack stack, BlockPos pos, UUID subLevelId) {
@@ -750,11 +760,12 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
     // Bind the goggles to controller
     public static boolean bindGogglesToController(ItemStack stack, BlockPos pos, UUID subLevelId,
                                                   UUID pairId, String pairLabel) {
-        if (!PhysicsGogglesItem.isFunctionalGoggles(stack) || pos == null) {
+        if (!com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(stack) || pos == null) {
             return false;
         }
         CompoundTag customData = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         CompoundTag binding = new CompoundTag();
+        binding.putString("ControllerOwner", com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID);
         binding.putInt(GOGGLES_BIND_X, pos.getX());
         binding.putInt(GOGGLES_BIND_Y, pos.getY());
         binding.putInt(GOGGLES_BIND_Z, pos.getZ());
@@ -770,6 +781,15 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
         customData.put(GOGGLES_BIND_ROOT, binding);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(customData));
         return true;
+    }
+
+    // Replace the pair label stored on bound headwear and its linked display name
+    static void relabelLinkedGoggles(ItemStack stack, String previousPairLabel, String pairLabel){
+        CompoundTag binding = com.rieno.gadgetsandgizmos.lib.item.ItemBindingData.read(stack, GOGGLES_BIND_ROOT);
+        if(binding.isEmpty()) return;
+        binding.putString(GOGGLES_BIND_PAIR_LABEL, pairLabel);
+        com.rieno.gadgetsandgizmos.lib.item.ItemBindingData.write(stack, GOGGLES_BIND_ROOT, binding);
+        renameLinkedGoggles(stack, previousPairLabel, pairLabel);
     }
 
     // Rename the linked goggles
@@ -1292,7 +1312,7 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
         // Check if this may place
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return stack != null && !stack.isEmpty() && stack.getItem() instanceof ContraptionNetworkLinkerItem;
+            return stack != null && !stack.isEmpty() && stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker;
         }
 
         // Get the max stack size
@@ -1318,7 +1338,7 @@ public class AnalogueContraptionControllerMenu extends GhostItemMenu<AnalogueCon
         // Check if this may place
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return PhysicsGogglesItem.isFunctionalGoggles(stack);
+            return com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(stack);
         }
 
         // Get the max stack size

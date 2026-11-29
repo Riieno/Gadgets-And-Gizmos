@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.control.ControlDisplay;
 import com.rieno.gadgetsandgizmos.lib.display.DropdownOptions;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudDropdown;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
@@ -18,7 +19,6 @@ import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphLiveValue;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphFunctions;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphPortState;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphProfilerMath;
-import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDataProvider;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudElementBinding;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudCameraSource;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudElementStyle;
@@ -54,6 +54,7 @@ import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityDataAccessPolicy;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityDataAdapterRegistry;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityDataPortGroups;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockStateDataAccess;
+import com.rieno.gadgetsandgizmos.lib.seat.SeatData;
 import com.rieno.gadgetsandgizmos.lib.probe.ContainerData;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphDynamicPortSchema;
 import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyBoundsApi;
@@ -76,7 +77,7 @@ import com.rieno.gadgetsandgizmos.lib.scm.ScmOrientation;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmControlModeRegistry;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
-import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerRuntimePayload;
+import com.rieno.gadgetsandgizmos.registry.CTFeatureToggles;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerMouseCapturePayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerMouseInputPayload;
 import com.rieno.gadgetsandgizmos.lib.control.InputCaptureState;
@@ -95,6 +96,7 @@ import dev.ryanhcode.sable.api.schematic.SubLevelSchematicSerializationContext;
 import dev.simulated_team.simulated.content.blocks.altitude_sensor.AltitudeSensorBlockEntity;
 import dev.simulated_team.simulated.content.blocks.nav_table.NavTableBlockEntity;
 import net.minecraft.core.BlockPos;
+import com.rieno.gadgetsandgizmos.lib.control.FaceBoundSignalRoute;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -118,10 +120,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.AbstractCookingRecipe;
-import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.StonecutterRecipe;
 import com.rieno.gadgetsandgizmos.lib.control.AnalogueChannelMode;
 import com.rieno.gadgetsandgizmos.compat.createrailwaysnavigator.RailwayNavigatorGraphCompat;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
@@ -131,13 +130,11 @@ import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockTargetApi;
 import com.rieno.gadgetsandgizmos.lib.physics.EntityTelemetryApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SubLevelTrackingApi;
-import com.rieno.gadgetsandgizmos.lib.physics.SableTransformApi;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
 import com.rieno.gadgetsandgizmos.lib.display.AccDisplaySourceRegistry;
 import com.rieno.gadgetsandgizmos.lib.display.DisplayLinkData;
 import com.rieno.gadgetsandgizmos.lib.display.DisplayLinkInbox;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedControllerDisplayLinks;
-import com.rieno.gadgetsandgizmos.lib.worker.WorkerAssignmentRanker;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerEndpointSnapshot;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerFailureReason;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerResourceKey;
@@ -145,7 +142,6 @@ import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipeChain;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipeDefinition;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipeCatalog;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipeLookup;
-import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipeIndex;
 import com.rieno.gadgetsandgizmos.lib.util.DeferredWorkScheduler;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerRecipePlan;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerResourceType;
@@ -154,6 +150,7 @@ import com.rieno.gadgetsandgizmos.lib.worker.WorkerStatusSnapshot;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerTask;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerTaskRequest;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerWorkOrder;
+import com.rieno.gadgetsandgizmos.lib.worker.WorkerMoveTarget;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -164,10 +161,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
@@ -194,7 +188,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 // Handle ACC graphs, manifests, displays and SCM control
-public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor {
+public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, com.rieno.gadgetsandgizmos.lib.control.ControlComputer {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -203,6 +197,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
+    public static final int MAX_MOUNTED_COMPUTE_MODULES = 5;
     private static final int GRAPH_OBSERVER_SAMPLE_INTERVAL = 5;
     private static final int GRAPH_OBSERVER_EDGE_BUDGET = 32;
     private static final int GRAPH_RUNTIME_SEND_INTERVAL = 5;
@@ -272,6 +267,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private AdvancedGraphDocument shippingScheduleActiveGraph = new AdvancedGraphDocument();
     // Graph runtime
     private final GraphRuntime graphRuntime = new GraphRuntime(this);
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter shipControlLoad = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter();
+    private final com.rieno.gadgetsandgizmos.acc.AccComputeBudget computeBudget = new com.rieno.gadgetsandgizmos.acc.AccComputeBudget(this);
     private final DisplayLinkInbox displayLinkInbox = new DisplayLinkInbox();
     private ServerChatApi.Subscription chatSubscription;
     private final com.rieno.gadgetsandgizmos.lib.plot.PlotPointTimeline plotPoints =
@@ -305,12 +302,12 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return plotPoints.toUpdateTag(knownTimelineId, knownRevision);
     }
     // Ship control runtime
-    private final ShipControlModuleRuntime shipControlRuntime = new ShipControlModuleRuntime(this);
+    private final ShipControlService shipControlRuntime = ShipControlServices.create(this);
     private ScmControlTelemetry clientScmControlTelemetry = ScmControlTelemetry.IDLE;
     private long clientScmControlTelemetryTime;
     private boolean lastScmControlSyncActive;
     // Shipping schedule runtime
-    private final ShippingScheduleRuntime shippingScheduleRuntime = new ShippingScheduleRuntime(this);
+    private final ShippingScheduleService shippingScheduleRuntime = ShippingScheduleServices.create(this);
     // Last shipping status sent to the client block entity. Schedule state is
     // server-authoritative, but goggles build their tooltip from the client
     // copy and otherwise keep displaying the transient load message.
@@ -411,12 +408,18 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private Map<String, AdvancedGraphDocument.Value> accDisplayRuntimeInputs = Map.of();
     // Tracked ACC display runtime outputs
     private Map<String, AdvancedGraphDocument.Value> accDisplayRuntimeOutputs = Map.of();
+
     // Tracked published ACC displays
-    private final Set<AccDisplayBlockEntity> publishedAccDisplays =
+    private final Set<ControlDisplay> publishedAccDisplays =
             Collections.newSetFromMap(new IdentityHashMap<>());
+
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_2
+
     // Tracked published display adapters
     private final Set<UniversalDisplayAdapterBlockEntity> publishedDisplayAdapters =
             Collections.newSetFromMap(new IdentityHashMap<>());
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_2
+
     // Tracks whether ACC display targets are dirty
     private boolean accDisplayTargetsDirty = true;
     // Retry selected displays that were unavailable during chunk loading
@@ -605,10 +608,15 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return workerRoster.owns(workerId, podId);
     }
 
+
     // Dispatch one named Worker Graph task through the controller-owned worker roster.
     public List<com.rieno.gadgetsandgizmos.lib.worker.WorkerStatusSnapshot> managedWorkers(){
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_3
+        if(CTBlockEntities.WORKER_POD == null) return List.of();
         return WorkerPodBlockEntity.linkedPods(this).stream().flatMap(pod -> pod.workerSnapshots().stream()).toList();
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_3
     }
+
 
     // Share the loaded SCM storage behind this controller's explicit links
     @Override public List<BlockEntity> linkedStorage(){
@@ -624,16 +632,20 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 .map(node -> workerInputString(node, "task_name", "Worker Task")).distinct().sorted().toList();
     }
 
+
     // Enable or pause an owned worker while retaining its cargo and task queue
     public boolean setWorkerEnabled(UUID workerId, boolean enabled){
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_4
         for(WorkerPodBlockEntity pod : WorkerPodBlockEntity.linkedPods(this)){
             if(ownsWorker(workerId, pod.podId()) && pod.setWorkerEnabled(workerId, enabled)){
                 invalidateWorkerRoutinePlans();
                 return true;
             }
         }
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_4
         return false;
     }
+
 
     private void invalidateWorkerRoutinePlans(){
         compiledWorkerRoutines.clear();
@@ -641,8 +653,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         workerRecipeLookup.clear();
     }
 
+
     // Compile direct item and recipe requests through the existing worker runtime
     public WorkerFailureReason requestItems(com.rieno.gadgetsandgizmos.lib.worker.WorkerItemRequest request){
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_5
         workerPlanningDetails = List.of();
         if(request == null) return new WorkerFailureReason("invalid_request", "Item request is missing");
         if(managedWorkers().stream().mapToInt(worker -> worker.plannedOrders().size() + (worker.currentOrder() == null ? 0 : 1)).sum() >= 256){
@@ -650,7 +664,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         }
         List<WorkerPodBlockEntity> pods = WorkerPodBlockEntity.linkedPods(this);
         for(WorkerPodBlockEntity pod : pods) pod.bindController(this);
-        List<WorkerStatusSnapshot> candidates = WorkerAssignmentRanker.ordered(
+        List<WorkerStatusSnapshot> candidates = com.rieno.gadgetsandgizmos.lib.worker.WorkerAssignmentRanker.ordered(
                 managedWorkers(), WorkerResourceType.ITEM, request.selectedWorkerId());
         if(candidates.isEmpty()) return new WorkerFailureReason("no_worker_available", request.selectedWorkerId() == null
                 ? "No enabled item worker is available"
@@ -697,7 +711,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 .toList();
         if(submitItemOrders(orders, allowed, pods)) return WorkerFailureReason.none();
         return new WorkerFailureReason("no_worker_available", "No eligible worker can accept this request");
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_5
     }
+
 
     // Treat a filled item as a tank-and-container operation when draining and refilling its
     // default stack reproduces that item. This works for modded containers as well as buckets.
@@ -744,10 +760,12 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     record FluidContainerRecipe(ResourceLocation fluidId, ResourceLocation emptyContainerId, int millibuckets){}
 
+
     // Queue empty-container prerequisites and exact fluid fills on the same capable worker.
     public WorkerFailureReason requestFluidContainers(ResourceLocation fluidId, ResourceLocation containerId,
                                                        int count, int millibuckets, UUID recipient,
                                                        @Nullable UUID selectedWorkerId){
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_6
         workerPlanningDetails = List.of();
         if(fluidId == null || containerId == null || recipient == null || count < 1 || millibuckets < 1)
             return new WorkerFailureReason("invalid_request", "Select a fluid, container and positive amount");
@@ -780,7 +798,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 && source.extract(fluidKey, millibuckets, true).amount() == millibuckets);
         List<WorkerPodBlockEntity> pods = WorkerPodBlockEntity.linkedPods(this);
         for(WorkerPodBlockEntity pod : pods) pod.bindController(this);
-        List<WorkerStatusSnapshot> candidates = WorkerAssignmentRanker.ordered(managedWorkers(),
+        List<WorkerStatusSnapshot> candidates = com.rieno.gadgetsandgizmos.lib.worker.WorkerAssignmentRanker.ordered(managedWorkers(),
                 WorkerResourceType.FLUID, selectedWorkerId);
         long bestFluidStock = linkedFluid;
         boolean exactFillAvailable = linkedFill;
@@ -827,7 +845,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return new WorkerFailureReason("fluid_unavailable", workerPlanningDetails.getFirst());
         }
         return new WorkerFailureReason("no_fluid_worker", "No worker can fill the selected container with stocked fluid");
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_6
     }
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_7
+
+
 
     // Keep every order of one item request on the same ranked worker
     private boolean submitItemOrders(List<WorkerWorkOrder> orders, List<WorkerStatusSnapshot> candidates,
@@ -843,8 +865,12 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return false;
     }
 
+
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_7
+
     // Dispatch one named Worker Graph task through the controller-owned worker roster
     public WorkerFailureReason requestWorkerTask(WorkerTaskRequest request) {
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_8
         if (request == null) return new WorkerFailureReason("invalid_request", "Worker task request is missing");
         WorkerGraphOrder graphOrder = workerGraphOrder(request);
         if (graphOrder == null) {
@@ -871,10 +897,14 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             }
         }
         return new WorkerFailureReason("selected_workers_unavailable", "The selected workers cannot accept this task");
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_8
     }
+
+
 
     // Cancel one queued Worker Graph task at every linked Worker Pod.
     public boolean cancelWorkerTask(UUID requestId) {
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_9
         if (requestId == null) return false;
         workerRecipeLookup.cancel(requestId);
         boolean cancelled = false;
@@ -882,7 +912,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             cancelled |= pod.cancel(requestId);
         }
         return cancelled;
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_9
     }
+
 
     // Compile one executable Worker Graph path from the persisted worker workspace.
     private @Nullable WorkerGraphOrder workerGraphOrder(WorkerTaskRequest request) {
@@ -912,6 +944,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return new WorkerGraphOrder(List.of(WorkerWorkOrder.returnToStation(request.id(), task, stationId)),
                     workerSelectedIds(move));
         }
+        if ("worker_move_to".equals(move.type())) return workerMoveToOrder(workerGraph, move, request);
         if ("worker_craft".equals(move.type())) return workerCraftOrder(workerGraph, move, request);
         if ("worker_process".equals(move.type())) return workerProcessOrder(workerGraph, move, request);
         WorkerResourceType type = workerMoveType(move.type());
@@ -975,6 +1008,27 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             if (resourceId == null) resourceId = workerAvailableResource(type, sourceId, filter);
         }
         if (resourceId == null) return null;
+        String amountMode = workerInputString(move, "amount_mode", "up_to");
+        List<WorkerResourceKey> batch = List.of();
+        // Up To and No Limit transfers finish with the stock there now, so a looping routine moves on
+        if(mode == WorkerWorkOrder.Mode.TRANSFER && recipePlan == null && type != WorkerResourceType.ENERGY
+                && !"exact".equalsIgnoreCase(amountMode)){
+            long available = workerAvailableAmount(type, sourceId, resourceId);
+            // Unrequested item moves fill the worker with every matching item in the source in one trip
+            if(type == WorkerResourceType.ITEM && requestedResource == null){
+                ResourceLocation primary = resourceId;
+                UUID batchSource = sourceId;
+                List<ResourceLocation> matching = workerMatchingResources(WorkerResourceType.ITEM, sourceId, filter);
+                batch = matching.stream().filter(id -> !id.equals(primary))
+                        .map(id -> new WorkerResourceKey(WorkerResourceType.ITEM, id)).toList();
+                available = matching.stream()
+                        .mapToLong(id -> workerAvailableAmount(WorkerResourceType.ITEM, batchSource, id))
+                        .reduce(0L, AdvancedContraptionControllerBlockEntity::saturatedWorkerAmount);
+            }
+            if(available <= 0L) return null;
+            amount = "no_limit".equalsIgnoreCase(amountMode) ? available : Math.min(amount, available);
+            outputAmount = amount;
+        }
         if (next != null && "worker_deposit".equals(next.type())) {
             destinationId = workerSelectorEndpoint(workerConnectedInput(workerGraph, next, "destination"));
             next = workerExecutionTarget(workerGraph, next, "complete");
@@ -993,8 +1047,59 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         WorkerWorkOrder order = new WorkerWorkOrder(request.id(), task, mode, sourceId, destinationId,
                 processorId, new WorkerResourceKey(outputType, outputId), outputAmount);
         if (recipePlan != null) order = order.withRecipePlan(recipePlan);
+        if (!batch.isEmpty()) order = order.withBatchResources(batch);
         if (returnStationId != null) order = order.withReturnStation(returnStationId);
         return new WorkerGraphOrder(List.of(order), returnWorkers);
+    }
+
+    // Compile a Move To node, followed by the worker step its arrived output leads to
+    private @Nullable WorkerGraphOrder workerMoveToOrder(AdvancedGraphDocument.FunctionGraph workerGraph,
+                                                         AdvancedGraphDocument.Node move, WorkerTaskRequest request){
+        WorkerMoveTarget.Kind kind = WorkerMoveTarget.Kind.byId(workerInputString(move, "target_mode", "target"));
+        UUID targetId = null;
+        Vec3 position = null;
+        String name = "";
+        switch(kind){
+            case TARGET -> {
+                targetId = workerSelectorEndpoint(workerConnectedInput(workerGraph, move, "target"));
+                if(targetId == null) targetId = workerTargetEndpoint(move, "target");
+                if(targetId == null) return null;
+            }
+            case PLAYER, ENTITY -> {
+                name = workerInputString(move, kind == WorkerMoveTarget.Kind.PLAYER ? "player" : "entity", "");
+                targetId = WorkerMoveTarget.parseId(name);
+                if(targetId == null && name.isBlank()) return null;
+            }
+            case POSITION -> {
+                position = WorkerMoveTarget.parsePosition(workerInputString(move, "position", ""));
+                if(position == null) return null;
+            }
+            case HOME -> {
+            }
+        }
+        WorkerMoveTarget target = new WorkerMoveTarget(kind, targetId, position, name,
+                workerInputNumber(move, "stopping_distance", 1.5D),
+                workerInputBoolean(move, "follow_moving_target", true),
+                Math.round(Math.max(0.0D, workerInputNumber(move, "timeout", 0.0D)) * 20.0D));
+        AdvancedGraphDocument.Node next = workerExecutionTarget(workerGraph, move, "arrived");
+        boolean returning = next != null && "worker_return_to_pod".equals(next.type());
+        WorkerGraphOrder following = next == null || returning ? null : workerGraphOrder(workerGraph, next, request);
+        UUID orderId = following == null ? request.id()
+                : UUID.nameUUIDFromBytes((request.id() + ":move_to").getBytes(StandardCharsets.UTF_8));
+        WorkerTask task = new WorkerTask(orderId, request.taskName(), WorkerResourceKey.energy(), 1L, 0L,
+                request.priority(), true);
+        WorkerWorkOrder order = WorkerWorkOrder.moveTo(orderId, task, target);
+        if(returning){
+            UUID stationId = workerReturnStation(next);
+            if(stationId == null) return null;
+            order = order.withReturnStation(stationId);
+        }
+        Set<UUID> workers = workerSelectedIds(move);
+        if(following == null) return new WorkerGraphOrder(List.of(order), workers);
+        List<WorkerWorkOrder> orders = new ArrayList<>();
+        orders.add(order);
+        orders.addAll(following.orders());
+        return new WorkerGraphOrder(List.copyOf(orders), workers.isEmpty() ? following.workers() : workers);
     }
 
     // Compile a direct Craft node into automatic dependency-first worker orders.
@@ -1109,8 +1214,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 .map(ServerPlayer::getUUID).findFirst().orElse(null);
     }
 
+
     // Dispatch each enabled default Worker Routine when a compatible worker becomes available.
     private void dispatchWorkerRoutines() {
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_10
+        if(CTBlockEntities.WORKER_POD == null) return;
         if (activeGraph.revision() != dispatchedWorkerRoutineRevision) {
             dispatchedWorkerRoutineRevision = activeGraph.revision();
             dispatchedWorkerRoutines.clear();
@@ -1119,7 +1227,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         List<WorkerPodBlockEntity> pods = WorkerPodBlockEntity.linkedPods(this);
         if (pods.isEmpty()) return;
         for (WorkerPodBlockEntity pod : pods) pod.bindController(this);
-        if (pods.stream().noneMatch(WorkerPodBlockEntity::hasAvailableWorker)) return;
+
+if (pods.stream().noneMatch(WorkerPodBlockEntity::hasAvailableWorker)) return;
+
+
         Map<UUID, Long> inputRevisions = null;
         for (AdvancedGraphDocument.FunctionGraph workerGraph : activeGraph.functions()) {
             if (!isWorkerGraphFunction(workerGraph)) continue;
@@ -1132,8 +1243,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 if(unavailable != null){
                     if(inputRevisions == null) inputRevisions = workerRoutineInputRevisions(pods);
                     if(unavailable.revisions().equals(inputRevisions)) continue;
-                    if(unavailable.relevant().isEmpty()
-                            || unavailable.stock().equals(workerRoutineStock(pods, unavailable.relevant()))){
+                    // Recipe routines wait for relevant stock; transfer routines retry whenever linked inputs change
+                    if(!unavailable.relevant().isEmpty()
+                            && unavailable.stock().equals(workerRoutineStock(pods, unavailable.relevant()))){
                         unavailableWorkerRoutines.put(routineKey, unavailable.withRevisions(inputRevisions));
                         continue;
                     }
@@ -1149,7 +1261,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 WorkerGraphOrder graphOrder = compiledWorkerRoutines.get(routineKey);
                 if(graphOrder == null){
                     WorkerTaskRequest request = workerRoutineRequest(workerGraph, routine);
-                    graphOrder = workerGraphOrder(workerGraph, move, request);
+                    // A routine waiting on recipe data must not hold back the routines after it
+                    try{ graphOrder = workerGraphOrder(workerGraph, move, request); }
+                    catch(DeferredWorkScheduler.Pending pending){ continue; }
                     if(graphOrder == null || graphOrder.orders().isEmpty()){
                         Set<WorkerResourceKey> relevant;
                         try{ relevant = workerRoutineRelevantResources(workerGraph, move); }
@@ -1159,7 +1273,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                                 workerRoutineStock(pods, relevant), inputRevisions));
                         continue;
                     }
-                    compiledWorkerRoutines.put(routineKey, graphOrder);
+                    // Transfers pick their resource from live stock, so only stock-independent orders are reused
+                    if(graphOrder.orders().stream().allMatch(order -> order.lookingUpRecipe() || order.returningToStation()))
+                        compiledWorkerRoutines.put(routineKey, graphOrder);
                 }
                 List<WorkerWorkOrder> orders = graphOrder.orders();
                 boolean accepted = false;
@@ -1182,7 +1298,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 }
             }
         }
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_10
     }
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_11
+
+
 
     // Watch the pod's existing stock snapshots without repeatedly running the recipe planner.
     private static Map<UUID, Long> workerRoutineInputRevisions(List<WorkerPodBlockEntity> pods){
@@ -1190,6 +1310,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         for(WorkerPodBlockEntity pod : pods) revisions.put(pod.podId(), pod.planningInputsRevision());
         return Map.copyOf(revisions);
     }
+
+
 
     private static Map<WorkerResourceKey, Long> workerRoutineStock(List<WorkerPodBlockEntity> pods,
                                                                     Set<WorkerResourceKey> relevant){
@@ -1213,6 +1335,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         }
         return Map.copyOf(stock);
     }
+
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_11
 
     private Set<WorkerResourceKey> workerRoutineRelevantResources(
             AdvancedGraphDocument.FunctionGraph graph, @Nullable AdvancedGraphDocument.Node move){
@@ -1356,6 +1480,28 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             case "worker_fluid_filter" -> WorkerResourceType.FLUID;
             default -> null;
         };
+    }
+
+    // Sum the stocked amount of one resource in the selected source
+    private long workerAvailableAmount(WorkerResourceType type, @Nullable UUID sourceId, ResourceLocation resourceId){
+        return WorkerStorageEndpoint.linked(this, true).stream()
+                .filter(endpoint -> sourceId == null || sourceId.equals(endpoint.id()))
+                .flatMap(endpoint -> endpoint.snapshot().resources().stream())
+                .filter(amount -> amount.resource().type() == type && amount.resource().id().equals(resourceId))
+                .mapToLong(WorkerEndpointSnapshot.ResourceAmount::amount)
+                .reduce(0L, AdvancedContraptionControllerBlockEntity::saturatedWorkerAmount);
+    }
+
+    // List every stocked resource matching the Worker Graph's Create-style filter
+    private List<ResourceLocation> workerMatchingResources(WorkerResourceType type, @Nullable UUID sourceId,
+                                                          @Nullable AdvancedGraphDocument.Node filter) {
+        return WorkerStorageEndpoint.linked(this, true).stream()
+                .filter(endpoint -> sourceId == null || sourceId.equals(endpoint.id()))
+                .flatMap(endpoint -> endpoint.snapshot().resources().stream())
+                .filter(amount -> amount.amount() > 0L && amount.resource().type() == type)
+                .map(amount -> amount.resource().id())
+                .filter(resource -> workerFilterMatches(filter, type, resource))
+                .distinct().sorted(Comparator.comparing(ResourceLocation::toString)).toList();
     }
 
     // Select a stocked resource that matches the Worker Graph's Create-style filter.
@@ -1524,11 +1670,13 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                             input.alternatives())).toList(), recipe.result(), recipe.resultAmount());
             List<WorkerStorageEndpoint> candidates = processors.stream()
                     .filter(endpoint -> endpoint.hasProcessorFor(plan)).toList();
+            // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_12
             if(candidates.isEmpty() && plan.requiresProcessor())
                 reported.add("No linked machine for " + plan.processorType() + " ("
                         + processors.stream().filter(WorkerStorageEndpoint::isProcessingMachine).count()
                         + " linked machine endpoints discovered)");
             else if(!candidates.isEmpty() && candidates.stream()
+            // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_12
                     .noneMatch(endpoint -> endpoint.supportsRecipePlan(plan)))
                 reported.add("Linked " + plan.processorType() + " at " + candidates.stream()
                         .limit(3).map(endpoint -> endpoint.position().toShortString())
@@ -2003,79 +2151,106 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Discover the ACC display targets
     private List<ControllerDiscoveryNode> discoverAccDisplayTargets() {
-        if (level == null) {
-            return List.of();
+        Map<String, ControllerDiscoveryNode> nodes = new LinkedHashMap<>();
+        for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.adjacent(this)) nodes.put(node.nodeId(), node);
+        if(net.neoforged.fml.ModList.get().isLoaded("create")){
+            for(var node : new DisplayDiscovery().discoverAccDisplayTargets()) nodes.putIfAbsent(node.nodeId(), node);
         }
-        Map<BlockPos, AccDisplayBlockEntity> displays = new LinkedHashMap<>();
-        Map<BlockPos, UniversalDisplayAdapterBlockEntity> adapters = new LinkedHashMap<>();
-        Map<BlockPos, BlockEntity> externalSources = new LinkedHashMap<>();
-        for (Direction dir : Direction.values()) {
-            BlockEntity adjacent = level.getBlockEntity(worldPosition.relative(dir));
-            addDisplayTarget(displays, adjacent);
-            addDisplayAdapter(adapters, adjacent);
-            addExternalDisplaySource(externalSources, adjacent);
-        }
-
-        List<ControllerDiscoveryNode> res = new ArrayList<>();
-        for (AccDisplayBlockEntity display : displays.values()) {
-            UUID subLevelId = SimulatedHelper.getContainingSubLevelId(display);
-            BlockPos pos = display.getBlockPos();
-            String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
-            String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
-                    display.getBlockState().getBlock()));
-            String nodeId = "acc_display::" + group + "::" + pos.asLong();
-            String label = display.getBlockState().getBlock().getName().getString()
-                    + " [" + pos.toShortString() + "]";
-            res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY,
-                    group, blockId, label, subLevelId, pos));
-        }
-        for (UniversalDisplayAdapterBlockEntity adapter : adapters.values()) {
-            UUID subLevelId = SimulatedHelper.getContainingSubLevelId(adapter);
-            BlockPos pos = adapter.getBlockPos();
-            String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
-            String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
-                    adapter.getBlockState().getBlock()));
-            String nodeId = "display_adapter::" + group + "::" + pos.asLong();
-            String label = adapter.getBlockState().getBlock().getName().getString()
-                    + " [" + pos.toShortString() + "]";
-            res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY_ADAPTER,
-                    group, blockId, label, subLevelId, pos));
-        }
-        for (BlockEntity src : externalSources.values()) {
-            UUID subLevelId = SimulatedHelper.getContainingSubLevelId(src);
-            BlockPos pos = src.getBlockPos();
-            String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
-            String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
-                    src.getBlockState().getBlock()));
-            String nodeId = "display_source::" + group + "::" + pos.asLong();
-            String label = src.getBlockState().getBlock().getName().getString()
-                    + " [" + pos.toShortString() + "]";
-            res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY_ADAPTER,
-                    group, blockId, label, subLevelId, pos));
-        }
-        return res;
+        return List.copyOf(nodes.values());
     }
 
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_13
+
+    // Keep optional display implementations outside the controller's vanilla class loading path
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_13
+    private final class DisplayDiscovery{
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_14
+        private List<ControllerDiscoveryNode> discoverAccDisplayTargets() {
+            if (level == null) {
+                return List.of();
+            }
+            Map<BlockPos, ControlDisplay> displays = new LinkedHashMap<>();
+            Map<BlockPos, UniversalDisplayAdapterBlockEntity> adapters = new LinkedHashMap<>();
+            Map<BlockPos, BlockEntity> externalSources = new LinkedHashMap<>();
+            for (Direction dir : Direction.values()) {
+                BlockEntity adjacent = level.getBlockEntity(worldPosition.relative(dir));
+                addDisplayTarget(displays, adjacent);
+                addDisplayAdapter(adapters, adjacent);
+                addExternalDisplaySource(externalSources, adjacent);
+            }
+
+            List<ControllerDiscoveryNode> res = new ArrayList<>();
+            for (ControlDisplay display : displays.values()) {
+                UUID subLevelId = SimulatedHelper.getContainingSubLevelId(display.displayBlockEntity());
+                BlockPos pos = display.getBlockPos();
+                String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
+                String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
+                        display.getBlockState().getBlock()));
+                String nodeId = "acc_display::" + group + "::" + pos.asLong();
+                String label = display.getBlockState().getBlock().getName().getString()
+                        + " [" + pos.toShortString() + "]";
+                res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY,
+                        group, blockId, label, subLevelId, pos));
+            }
+            for (UniversalDisplayAdapterBlockEntity adapter : adapters.values()) {
+                UUID subLevelId = SimulatedHelper.getContainingSubLevelId(adapter);
+                BlockPos pos = adapter.getBlockPos();
+                String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
+                String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
+                        adapter.getBlockState().getBlock()));
+                String nodeId = "display_adapter::" + group + "::" + pos.asLong();
+                String label = adapter.getBlockState().getBlock().getName().getString()
+                        + " [" + pos.toShortString() + "]";
+                res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY_ADAPTER,
+                        group, blockId, label, subLevelId, pos));
+            }
+            for (BlockEntity src : externalSources.values()) {
+                UUID subLevelId = SimulatedHelper.getContainingSubLevelId(src);
+                BlockPos pos = src.getBlockPos();
+                String group = subLevelId == null ? "world" : "sublevel:" + subLevelId;
+                String blockId = String.valueOf(BuiltInRegistries.BLOCK.getKey(
+                        src.getBlockState().getBlock()));
+                String nodeId = "display_source::" + group + "::" + pos.asLong();
+                String label = src.getBlockState().getBlock().getName().getString()
+                        + " [" + pos.toShortString() + "]";
+                res.add(new ControllerDiscoveryNode(nodeId, ControllerDiscoveryKind.DISPLAY_ADAPTER,
+                        group, blockId, label, subLevelId, pos));
+            }
+            return res;
+        }
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_14
+    }
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_15
+
+
+
     // Add the display target
-    private static void addDisplayTarget(Map<BlockPos, AccDisplayBlockEntity> displays,
+    private static void addDisplayTarget(Map<BlockPos, ControlDisplay> displays,
                                          @Nullable BlockEntity candidate) {
-        if (!(candidate instanceof AccDisplayBlockEntity display)) {
+        if (!(candidate instanceof ControlDisplay display)) {
             return;
         }
-        AccDisplayBlockEntity root = display.networkRoot();
+        ControlDisplay root = display.networkRoot();
         if (root == null) {
             root = display;
         }
         displays.putIfAbsent(root.getBlockPos(), root);
     }
 
+
+
     // Add the display adapter
     private static void addDisplayAdapter(Map<BlockPos, UniversalDisplayAdapterBlockEntity> adapters,
                                           @Nullable BlockEntity candidate) {
-        if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
+
+if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
             adapters.putIfAbsent(adapter.getBlockPos(), adapter);
         }
+
+
     }
+
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_15
 
     // Add the external display source
     private static void addExternalDisplaySource(Map<BlockPos, BlockEntity> sources,
@@ -2131,7 +2306,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return;
         }
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.track(this,
+                // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_16
                 SmartContainerManifest::linkedStorage, SmartContainerManifest::storageSubLevels);
+                // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_16
         super.tick();
         if(level != null && !level.isClientSide && !isRemoved()) scmLogistics.tick();
         Level currentLevel = getLevel();
@@ -2154,7 +2331,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         restoreScmPersistenceIfAvailable();
         syncScmPersistenceSubLevel();
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.tick(this);
+        long shipControlStart = System.nanoTime();
         shipControlRuntime.tick();
+        sampleShipControlLoad(System.nanoTime() - shipControlStart);
         syncScmGoggleControl();
         if (currentLevel != null && !currentLevel.isClientSide
                 && Math.floorMod(currentLevel.getGameTime() + getBlockPos().asLong(), 20L) == 0L) {
@@ -2169,6 +2348,17 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             sendData();
         }
         if (getLevel() != null) {
+            computeBudget.tick(getLevel().getGameTime());
+            if(!graphRuntime.checkComputeRequirements(activeGraph)){
+                graphDiagnostics = graphRuntime.diagnostics();
+                updateMouseCaptureRequests(Map.of());
+                updateGraphMirrors(cachedGraphRuntimeObservers());
+                publishAccDisplayUpdates();
+                return;
+            }
+            if(graphDiagnostics.stream().anyMatch(diagnostic -> diagnostic.code().equals("compute_upgrade"))){
+                graphDiagnostics = graphDiagnostics.stream().filter(diagnostic -> !diagnostic.code().equals("compute_upgrade")).toList();
+            }
             resetStaleMouseAxes();
             checkGraphBindings();
             flushGraphBindingSync();
@@ -2213,7 +2403,6 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     }
 
     // Forward physics to the native components hosted by this ACC
-    @Override
     public void sable$physicsTick(dev.ryanhcode.sable.sublevel.ServerSubLevel subLevel,
             dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle handle, double dt){
         if(serverShutdownPrepared || !isControllerRuntimeLoaded() || !SablePhysicsBodyApi.isLoaded(subLevel)) return;
@@ -2243,6 +2432,72 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         setChanged();
     }
 
+    @Override
+    public void onLoad(){
+        super.onLoad();
+        com.rieno.gadgetsandgizmos.lib.view.BlockShapeInteractionTarget.register(this);
+    }
+
+    // Discover the currently available physical and linked compute clusters
+    public List<com.rieno.gadgetsandgizmos.lib.multiblock.ConnectedBlockGroup> getComputeMultiblocks(){
+        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.groups(this,
+                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+    }
+
+    private List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link> computeModuleLinks(){
+        var links = new ArrayList<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link>();
+        for(var target : getLinkedTargets()){
+            if(target.scope().usesFaces()){
+                for(var face : target.faces()) links.add(new com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link(
+                        target.subLevelId(), target.blockPos().relative(face.face().getOpposite())));
+            }else links.add(new com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link(target.subLevelId(), target.blockPos()));
+        }
+        return List.copyOf(links);
+    }
+
+    public java.util.List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModule> getComputeModules(){
+        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.modules(this,
+                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+    }
+    public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeResources.Hardware> getComputeUpgrades(){
+        return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.hardware(getComputeModules());
+    }
+    // Grouped hardware switches also represent the synchronized ACC requirements
+    public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem.Kind> missingComputeUpgrades(){
+        boolean cpu = CTFeatureToggles.itemDefaults().containsKey("cpu_upgrades") && CTFeatureToggles.isItemEnabled("cpu_upgrades");
+        boolean ram = CTFeatureToggles.itemDefaults().containsKey("ram_upgrades") && CTFeatureToggles.isItemEnabled("ram_upgrades");
+        if(!cpu && !ram) return java.util.List.of();
+        return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.missingHardware(getComputeUpgrades(), cpu, ram);
+    }
+    // Get the budget this ACC draws from its built-in hardware and connected module cluster
+    public com.rieno.gadgetsandgizmos.acc.AccComputeBudget getComputeBudget(){ return computeBudget; }
+    // Read graph revisions and sizes without copying the documents
+    public int activeGraphRevision(){ return activeGraph.revision(); }
+    public int graphNodeCount(boolean draft){ return (draft ? draftGraph : activeGraph).totalNodeCount(); }
+    public int graphEdgeCount(boolean draft){ return (draft ? draftGraph : activeGraph).totalEdgeCount(); }
+    // Get the live graph's measured load, including the measured Ship Control Module work
+    public long graphLoadNanos(){ return computeBudget.load(graphRuntime.computeLoadNanos()); }
+    // Get the settled per-tick time the attached Ship Control Module spends in its runtime
+    public long shipControlLoadNanos(){ return shipControlLoad.settledNanos(); }
+    // Profile the SCM runtime only while a module is attached
+    private void sampleShipControlLoad(long nanos){
+        if(hasShipControlModule()) shipControlLoad.sample(nanos);
+        else if(shipControlLoad.samples() > 0) shipControlLoad.reset();
+    }
+    public void resetComputeGraphOutputs(){
+        resetDeletedGraphOutputs(activeGraph, new AdvancedGraphDocument());
+        resetDeletedGraphTargetWrites(activeGraph, new AdvancedGraphDocument());
+    }
+    public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeResources.Volume> getComputeVolumes() throws java.io.IOException{
+        if(getLevel() == null || getLevel().getServer() == null) return java.util.List.of();
+        return computeBudget.volumes(getLevel().getServer(),
+                com.rieno.gadgetsandgizmos.lib.control.ComputeResources.volumes(getLevel().getServer(), this::getComputeModules));
+    }
+    public int getComputeModuleCount(){
+        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.moduleCount(this,
+                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+    }
+
     // Check if this has ship control module
     public boolean hasShipControlModule() {
         return shipControlRuntime.isModuleAttached();
@@ -2266,19 +2521,15 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // control/display behaviour; the dedicated SCM editor must only appear
     // when the controller is actually on a Ship Control Module.
     public boolean isMountedOnShipControlModule() {
-        if (CTBlocks.SHIP_CONTROL_MODULE == null) {
-            return false;
-        }
-        var module = CTBlocks.SHIP_CONTROL_MODULE.get();
-        if (getEmbeddedBlockState() != null && getEmbeddedBlockState().is(module)) {
-            return true;
-        }
+        if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.controlModuleBelow(this,
+                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, MAX_MOUNTED_COMPUTE_MODULES) != null) return true;
+        if(getEmbeddedBlockState() != null && getEmbeddedBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount) return true;
         Level level = getLevel();
         if(level == null) return false;
         for(Direction direction : Direction.values()){
-            BlockState mountedState = level.getBlockState(getBlockPos().relative(direction));
-            if(mountedState.is(module)
-                    && ShipControlModuleBlock.exposedFace(mountedState) == direction.getOpposite()) return true;
+            BlockState mounted = level.getBlockState(getBlockPos().relative(direction));
+            if(mounted.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount module
+                    && module.controlFace(mounted) == direction.getOpposite()) return true;
         }
         return false;
     }
@@ -2628,7 +2879,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return;
         }
         boolean visible = shipControlRuntime.displaysInitializationProgress();
-        int percent = ShipControlModuleRuntime.progressPercent(
+        int percent = com.rieno.gadgetsandgizmos.lib.util.ProgressValues.percent(
                 shipControlRuntime.initializationProgress());
         String status = visible ? shipControlRuntime.initializationStatus() : "";
         if (visible == lastSyncedShipInitializationVisible
@@ -3361,7 +3612,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return List.of();
         }
         UUID subLevelId = SimulatedHelper.getContainingSubLevelId(this);
-        boolean portable = this instanceof PortableAdvancedContraptionControllerBlockEntity;
+        boolean portable =
+// Consumer integration: addon_AdvancedContraptionControllerBlockEntity_17
+this instanceof PortableAdvancedContraptionControllerBlockEntity
+// End consumer integration: addon_AdvancedContraptionControllerBlockEntity_17
+;
         return ControllerRuntimeObserver.graphObservers(
                         getLevel().getServer(), this, getBlockPos(), subLevelId,
                         portable, gogglesTrackerPairs.keySet(), liveMenus).stream()
@@ -3466,8 +3721,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Preserve complete runtime diagnostics for controller menus and remote tablet sessions
     private boolean requiresGraphDiagnostics(GraphRuntimeObserver observer){
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_18
         return observer.containerId() >= 0 || DiagnosticTabletRemoteSessions.isObserver(
                 observer.player(), getBlockPos(), SimulatedHelper.getContainingSubLevelId(this));
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_18
     }
 
     // Get the tracker pairs for observer
@@ -3920,6 +4177,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // state too; relying only on the NBT read path left a valid held schedule
     // looking like an empty Schedule tab until the controller reloaded.
     private void hydrateShippingScheduleGraphFromRuntime() {
+        if(CTBlocks.SHIP_CONTROL_MODULE == null) return;
         if (getLevel() == null || getLevel().isClientSide) {
             return;
         }
@@ -3948,6 +4206,61 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetMap.encode(targets));
         return AdvancedGraphDocument.Value.target(targets.isEmpty() ? new CompoundTag() : targets.getFirst().toTag());
     }
+
+
+    // Expose live graph state through the shared controller contract
+    private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<CompoundTag> controlGraphCache =
+            new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>();
+    private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<net.minecraft.nbt.ListTag> controlNodesCache =
+            new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>();
+
+    @Override public CompoundTag controlGraph(){
+        return controlGraphCache.get(activeGraph, activeGraph.revision(), activeGraph::toTag);
+    }
+    @Override public net.minecraft.nbt.ListTag controlPresentationNodes(){
+        var nodes = graphRuntime.presentationNodes();
+        return controlNodesCache.get(nodes, activeGraph.revision(), () -> {
+            var tags = new net.minecraft.nbt.ListTag();
+            for(var node : nodes){
+                var tag = new CompoundTag();
+                tag.putString("Id", node.id()); tag.putString("Type", node.type()); tag.putString("Label", node.label());
+                tag.putDouble("X", node.x()); tag.putDouble("Y", node.y()); tag.put("Data", node.data().copy()); tags.add(tag);
+            }
+            return tags;
+        });
+    }
+    @Override public Map<String, CompoundTag> controlInputs(){
+        return new com.rieno.gadgetsandgizmos.lib.util.MappedValueView<>(graphRuntime.liveInputsView(), AdvancedGraphDocument.Value::toTag);
+    }
+    @Override public Map<String, CompoundTag> controlOutputs(){
+        return new com.rieno.gadgetsandgizmos.lib.util.MappedValueView<>(graphRuntime.liveOutputsView(), AdvancedGraphDocument.Value::toTag);
+    }
+    @Override public long controlValueRevision(){ return graphRuntime.liveValueRevision(); }
+    @Override public com.rieno.gadgetsandgizmos.lib.util.ValueChangeJournal.Changes<String> controlInputChanges(long revision){
+        return graphRuntime.inputChangesSince(revision);
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.util.ValueChangeJournal.Changes<String> controlOutputChanges(long revision){
+        return graphRuntime.outputChangesSince(revision);
+    }
+    @Override public CompoundTag controlInput(String nodeId, String port){
+        var node = graphRuntime.presentationNodes().stream().filter(val -> nodeId.equals(val.id())).findFirst().orElse(null);
+        return node == null ? new CompoundTag() : previewActiveGraphInput(node, port).toTag();
+    }
+    @Override public CompoundTag controlShipValue(String port){ return getShipControlGraphValue(port).toTag(); }
+    @Override public CompoundTag controlShippingData(){
+        return RailwayNavigatorGraphCompat.shipDisplayFrame(getCrnShipDisplayData());
+    }
+    @Override public boolean controlInteraction(ServerPlayer player, String nodeId, String interactionId, CompoundTag val){
+        return handleHudInteraction(player, nodeId, interactionId, AdvancedGraphDocument.Value.fromTag(val));
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.view.ViewReference controlCamera(CompoundTag tag, CompoundTag elm,
+            java.util.function.Function<String, CompoundTag> values){
+        var node = new AdvancedGraphDocument.Node(tag.getString("Id"), tag.getString("Type"), tag.getString("Label"),
+                tag.getDouble("X"), tag.getDouble("Y"), tag.getCompound("Data"));
+        return com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudCameraSource.reference(this, node, elm,
+                port -> AdvancedGraphDocument.Value.fromTag(values.apply(port)));
+    }
+    @Override public void controlDisplaysDirty(){ requestAccDisplayTargetRefresh(); requestAccDisplayFrameRefresh(); }
 
     // Get the active graph revision
     public int getActiveGraphRevision() {
@@ -4024,6 +4337,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return false;
         }
         if (!draftFitsStorage(graph) || !canEditGraph(draftGraph, graph)) return false;
+        if (!computeBudget.ramAllows(draftGraph, graph) || !computeBudget.storageAllows(draftGraph, graph)) return false;
         loadLuaLibrary();
         deletedLuaFunctions.forEach(id -> com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.remove(graph, id));
         for(var function : graph.luaFunctions()){
@@ -4122,9 +4436,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         lastAccDisplayGraphRevision = Integer.MIN_VALUE;
         accDisplayTargetsDirty = true;
         accDisplayFramesDirty = true;
-        for(AccDisplayBlockEntity display : List.copyOf(publishedAccDisplays)){
+        for(ControlDisplay display : List.copyOf(publishedAccDisplays)){
             if(display != null && !display.isRemoved()) display.invalidateControllerGraph(this);
         }
+
     }
 
     // Publish changed HUD topology and display widgets before returning from Save/Apply
@@ -4348,6 +4663,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // Remove the advanced contraption controller
     @Override
     public void remove() {
+        com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.remove(this);
         releaseAccDisplays();
         AccDisplayControllerRegistry.unregister(this);
@@ -4361,6 +4677,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // Handle the chunk unloaded event
     @Override
     public void onChunkUnloaded() {
+        com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.suspend(this);
         workerRecipeLookup.clear();
         releaseAccDisplays();
@@ -5183,7 +5500,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     }
 
     public String nextGogglesTrackerPairLabel(ItemStack stack){
-        if(!(stack.getItem() instanceof PilotCapItem)) return nextGogglesTrackerPairLabel();
+// Consumer integration: addon_AdvancedContraptionControllerBlockEntity_20
+if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerWearable wearable && wearable.isPilotHat())) return nextGogglesTrackerPairLabel();
+// End consumer integration: addon_AdvancedContraptionControllerBlockEntity_20
+
         int idx = 1;
         while(gogglesTrackerPairs.containsValue("Pilot Hat " + idx)) idx++;
         return "Pilot Hat " + idx;
@@ -5238,6 +5558,20 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         setChanged();
         sendData();
         sendGraphRuntimeData(observers);
+        return true;
+    }
+
+    // Rename a bound pair and relabel its headwear while the wearer is online
+    public boolean renameGogglesTrackerPair(UUID pairId, String label){
+        if(pairId == null || label == null || label.isBlank() || !gogglesTrackerPairs.containsKey(pairId)) return false;
+        String prev = gogglesTrackerPairs.get(pairId);
+        String next = label.trim().length() > 48 ? label.trim().substring(0, 48).trim() : label.trim();
+        if(next.equals(prev)) return true;
+        registerGogglesTrackerPair(pairId, next);
+        var server = getLevel() == null ? null : getLevel().getServer();
+        var wearer = ControllerRuntimeObserver.findGogglesWearer(server, pairId);
+        ItemStack worn = wearer == null ? ItemStack.EMPTY : ControllerRuntimeObserver.wornGoggles(wearer);
+        if(pairId.equals(ControllerRuntimeObserver.gogglesPairId(worn))) AnalogueContraptionControllerMenu.relabelLinkedGoggles(worn, prev, next);
         return true;
     }
 
@@ -5296,15 +5630,15 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Resolve the controller's world-space position and mounted axes
     private Vec3 trackingOrigin() {
-        return SableTransformApi.toWorldPosition(this, getBlockPos().getCenter());
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(this, getBlockPos().getCenter());
     }
 
     private Vec3 trackingForward() {
-        return SableTransformApi.toWorldDirection(this, getScmDefaultOrientation().forwardVector());
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldDirection(this, getScmDefaultOrientation().forwardVector());
     }
 
     private Vec3 trackingUp() {
-        return SableTransformApi.toWorldDirection(this, getScmDefaultOrientation().upVector());
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldDirection(this, getScmDefaultOrientation().upVector());
     }
 
     private record ShipTrackingSnapshot(String filter, double range, List<SubLevelTrackingApi.Target> targets) {
@@ -5314,10 +5648,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private TrackedShipMetadata trackedShipMetadata(dev.ryanhcode.sable.sublevel.SubLevel body){
         return trackedShips.computeIfAbsent(body.getUniqueId(), id -> {
             boolean controlModule = false;
-            AdvancedContraptionControllerBlockEntity named = null;
+            com.rieno.gadgetsandgizmos.lib.control.ControlComputer named = null;
             for(BlockEntity blockEntity : SubLevelBlockEntityCollector.getBlockEntities(body)){
-                if(blockEntity instanceof ShipControlModuleBlockEntity) controlModule = true;
-                if(blockEntity instanceof AdvancedContraptionControllerBlockEntity acc
+                if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity) controlModule = true;
+                if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleCarrier module && module.hasControlModule()) controlModule = true;
+                if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer acc
                         && acc.isMountedOnShipControlModule()){
                     controlModule = true;
                     if(named == null || acc.getBlockPos().asLong() < named.getBlockPos().asLong()) named = acc;
@@ -5403,7 +5738,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         Object subLevel = SimulatedHelper.getEntityTrackingSubLevel(wearer);
         UUID subLevelId = SimulatedHelper.getSubLevelId(subLevel);
         String wearerType = wearer instanceof Player ? "player"
-                : wearer instanceof PlayerMannequinEntity ? "mannequin"
+// Consumer integration: addon_AdvancedContraptionControllerBlockEntity_21
+: wearer instanceof PlayerMannequinEntity ? "mannequin"
+// End consumer integration: addon_AdvancedContraptionControllerBlockEntity_21
+
                 : wearer instanceof ArmorStand ? "armor_stand" : "entity";
         Vec3 facing = wearer.getLookAngle();
         double range = wearer instanceof Player player ? Math.max(player.blockInteractionRange(), 8.0D) : 8.0D;
@@ -5647,7 +5985,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             var target = entry.getValue();
             boolean valid = target.target() == AdvancedControllerMouseInputPayload.Target.BLOCK
                     ? hasPhysicalInteractionParticipant(player.getUUID())
+                    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_22
                     : PortableContraptionControllerRuntime.matchesMouseCaptureSession(player, target, this);
+                    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_22
             if(valid) PacketDistributor.sendToPlayer(player, target.withRequests(mouseCapture.requests(), mouseAxisTimeouts));
             return !valid;
         });
@@ -6252,6 +6592,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // Borrow runtime values and change history for display publication on the owning thread
     GraphRuntime displayRuntime(){ return graphRuntime; }
 
+
     // Publish the ACC display updates
     private void publishAccDisplayUpdates() {
         if (level == null || level.isClientSide) {
@@ -6265,7 +6606,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             for (AdvancedGraphDocument.Node node : activeGraph.nodes()) {
                 if (node == null) continue;
                 if (node.type().startsWith("acc_display_") || "acc_hologram_widget".equals(node.type())) targetNodes.add(node);
-                if (AccDisplayBlockEntity.isShippingInformationNode(node)) publishesShipInformation = true;
+
+if (AccDisplayBlockEntity.isShippingInformationNode(node)) publishesShipInformation = true;
+
+
             }
             accDisplayTargetNodes = List.copyOf(targetNodes);
             accDisplayStructureRevision = graphRevision;
@@ -6290,8 +6634,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         boolean refreshTargets = graphChanged || bindingsChanged || accDisplayTargetsDirty || retryTargets;
 
         if (refreshTargets) {
-            Set<AccDisplayBlockEntity> currentTargets = directAccDisplayTargets();
-            for (AccDisplayBlockEntity prev : List.copyOf(publishedAccDisplays)) {
+            Set<ControlDisplay> currentTargets = directAccDisplayTargets();
+            for (ControlDisplay prev : List.copyOf(publishedAccDisplays)) {
                 if (!currentTargets.contains(prev)) {
                     prev.releaseController(this);
                 }
@@ -6326,7 +6670,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
         Map<String, AdvancedGraphDocument.Value> outputs = graphRuntime.liveOutputsView();
         publishDisplayUpdates(inputs, outputs);
-        for (AccDisplayBlockEntity display : List.copyOf(publishedAccDisplays)) {
+        for (ControlDisplay display : List.copyOf(publishedAccDisplays)) {
             if (display == null || display.isRemoved()) {
                 publishedAccDisplays.remove(display);
                 accDisplayTargetsDirty = true;
@@ -6340,19 +6684,25 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         accDisplayFramesDirty = false;
     }
 
+
+
     // Publish the display updates
     private void publishDisplayUpdates(
             Map<String, AdvancedGraphDocument.Value> inputs,
             Map<String, AdvancedGraphDocument.Value> outputs
     ) {
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_24
         Set<UniversalDisplayAdapterBlockEntity> current =
                 Collections.newSetFromMap(new IdentityHashMap<>());
         for (AdvancedGraphDocument.Node node : accDisplayTargetNodes) {
-            if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
+
+if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
                     && !"acc_display_scm_information".equals(node.type()))
                     || !AccDisplayBlockEntity.contentNodeVisible(node, inputs, outputs)) {
                 continue;
             }
+
+
             UniversalDisplayAdapterBlockEntity adapter = displayAdapter(node);
             if (adapter == null) {
                 continue;
@@ -6377,7 +6727,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         }
         publishedDisplayAdapters.clear();
         publishedDisplayAdapters.addAll(current);
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_24
     }
+
 
     // Request the ACC display target refresh
     void requestAccDisplayTargetRefresh() {
@@ -6403,6 +6755,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 Math.round(data.distanceToTarget()));
     }
 
+    // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_25
+
     // Get the display adapter
     private @Nullable UniversalDisplayAdapterBlockEntity displayAdapter(AdvancedGraphDocument.Node node) {
         TargetAccess target = displayTarget(node);
@@ -6411,6 +6765,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return blockEntity instanceof UniversalDisplayAdapterBlockEntity adapter
                 ? adapter : null;
     }
+
+
 
     // Resolve the current display binding without replacing the graph's saved picker selection
     private @Nullable TargetAccess displayTarget(AdvancedGraphDocument.Node node) {
@@ -6424,9 +6780,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return resolveGraphTarget(new AdvancedGraphDocument.Node(node.id(), node.type(), node.label(), node.x(), node.y(), data));
     }
 
+
+
     // Get the direct ACC display targets
-    private Set<AccDisplayBlockEntity> directAccDisplayTargets() {
-        Set<AccDisplayBlockEntity> targets = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<ControlDisplay> directAccDisplayTargets() {
+        Set<ControlDisplay> targets = Collections.newSetFromMap(new IdentityHashMap<>());
         accDisplayTargetsUnavailable = false;
         for (AdvancedGraphDocument.Node node : accDisplayTargetNodes) {
             if (node == null || (!node.type().startsWith("acc_display_")
@@ -6437,24 +6795,28 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             if (binding == null || !binding.contains("BlockPos")) continue;
             TargetAccess access = displayTarget(node);
             BlockEntity blockEntity = access == null ? null : access.level().getBlockEntity(access.pos());
-            if (!(blockEntity instanceof AccDisplayBlockEntity display) || display.isRemoved()) {
+            if (!(blockEntity instanceof ControlDisplay display) || display.isRemoved()) {
                 if(blockEntity == null || blockEntity.isRemoved()) accDisplayTargetsUnavailable = true;
                 continue;
             }
-            AccDisplayBlockEntity root = display.networkRoot();
+            ControlDisplay root = display.networkRoot();
             targets.add(root == null ? display : root);
         }
         return targets;
     }
 
+
+
+    // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_25
     // Release the ACC displays
     private void releaseAccDisplays() {
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_26
         hudRuntimeSync.clear();
         clientHudSequence.reset();
         clientRuntimeEvents.clear();
         clientRuntimePulses.clear();
         clientRuntimeMetadata = new CompoundTag();
-        for (AccDisplayBlockEntity display : List.copyOf(publishedAccDisplays)) {
+        for (ControlDisplay display : List.copyOf(publishedAccDisplays)) {
             if (display != null && !display.isRemoved()) {
                 display.releaseController(this);
             }
@@ -6467,7 +6829,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             }
         }
         publishedDisplayAdapters.clear();
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_26
     }
+
 
     // Get the graph execution pulses snapshot
     public Map<String, Long> getGraphExecutionPulsesSnapshot() {
@@ -6696,7 +7060,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
         if ("discovered_target_input".equals(node.type()) && "value".equals(port)) {
             boolean redstone = state.isSignalSource()
-                    || blockEntity instanceof com.simibubi.create.content.redstone.link.RedstoneLinkBlockEntity;
+                    || (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof com.simibubi.create.content.redstone.link.RedstoneLinkBlockEntity);
             if (redstone && !(blockEntity instanceof DirectionalAnalogSource)
                     && ExternalBlockEntityDirectControlCompat.sampleDirectSignal(blockEntity) == null
                     && AeroworksControllerCompat.sampleDirectSignal(blockEntity, node.data().getString("BindingId")) == null) {
@@ -6704,21 +7068,17 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             }
             return getGraphTargetData(node, "direct_signal");
         }
-        if (blockEntity instanceof AccDisplayBlockEntity display && "display_mode".equals(port)) {
+if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay display && "display_mode".equals(port)) {
             return AdvancedGraphDocument.Value.string(display.displayMode());
         }
-        if ("altitude".equals(port) && blockEntity instanceof AltitudeSensorBlockEntity altitudeSensor) {
-            return AdvancedGraphDocument.Value.number(altitudeSensor.getWorldHeight());
-        }
-        if ("distance_to_target".equals(port) && blockEntity instanceof NavTableBlockEntity navigationTable) {
-            return AdvancedGraphDocument.Value.number(NavigationTableGraphData.targetDistance(
-                    navigationTable, navigationTable.getTargetPosition(false)));
-        }
-        if ("target_coordinates".equals(port) && blockEntity instanceof NavTableBlockEntity navigationTable) {
-            return NavigationTableGraphData.targetCoordinates(navigationTable);
-        }
-        if ("angle_to_target".equals(port) && blockEntity instanceof NavTableBlockEntity navigationTable) {
-            return AdvancedGraphDocument.Value.number(navigationTable.getRelativeAngle());
+
+        if(net.neoforged.fml.ModList.get().isLoaded("simulated")){
+            Double reading = com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.readNumber(blockEntity, port);
+            if(reading != null) return AdvancedGraphDocument.Value.number(reading);
+            if("target_coordinates".equals(port)
+                    && com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.isNavigationTable(blockEntity))
+                return NavigationTableGraphData.coordinateMap(
+                        com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.targetCoordinates(blockEntity));
         }
         // Read native and provider backed values
         AdvancedGraphDocument.Value navigationTableValue = NavigationTableGraphCompat.read(blockEntity, port);
@@ -6763,11 +7123,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return AdvancedGraphDocument.Value.number(angles == null ? 0 : angles["angle_x".equals(port) ? 0 : 1]);
         }
         // Read displays and inventories
-        if (blockEntity instanceof DisplayLinkBlockEntity displayLink) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof DisplayLinkBlockEntity displayLink) {
             if ("display_text".equals(port)) return AdvancedGraphDocument.Value.string(displayText(displayLink));
             if ("target_line".equals(port)) return AdvancedGraphDocument.Value.number(displayLink.targetLine);
         }
-        if (blockEntity instanceof ClipboardBlockEntity clipboard) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof ClipboardBlockEntity clipboard) {
             if ("clipboard_text".equals(port)) {
                 return AdvancedGraphDocument.Value.string(clipboardText(clipboard));
             }
@@ -6810,17 +7170,19 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             }
         }
         AdvancedGraphDocument.Value rotationSpeedController =
-                CreateRotationSpeedControllerGraphCompat.read(blockEntity, port);
+                net.neoforged.fml.ModList.get().isLoaded("create") ? CreateRotationSpeedControllerGraphCompat.read(blockEntity, port) : null;
         if (rotationSpeedController != null) return rotationSpeedController;
-        AdvancedGraphDocument.Value fantasizing = CreateFantasizingGraphCompat.read(blockEntity, port);
+        AdvancedGraphDocument.Value fantasizing = net.neoforged.fml.ModList.get().isLoaded("create") ? CreateFantasizingGraphCompat.read(blockEntity, port) : null;
         if (fantasizing != null) return fantasizing;
         AdvancedGraphDocument.Value aeroworks = AeroworksControllerCompat.read(blockEntity, port);
         if (aeroworks != null) return aeroworks;
-        AdvancedGraphDocument.Value linkedTypewriter = LinkedTypewriterGraphCompat.read(blockEntity, port);
+        AdvancedGraphDocument.Value linkedTypewriter = net.neoforged.fml.ModList.get().isLoaded("create") ? LinkedTypewriterGraphCompat.read(blockEntity, port) : null;
         if (linkedTypewriter != null) return linkedTypewriter;
-        AdvancedGraphDocument.Value railwayNavigator = RailwayNavigatorGraphCompat.read(blockEntity, port);
+        AdvancedGraphDocument.Value railwayNavigator = net.neoforged.fml.ModList.get().isLoaded("create") ? RailwayNavigatorGraphCompat.read(blockEntity, port) : null;
         if (railwayNavigator != null) return railwayNavigator;
         // Read block state and common capability data
+        GraphValue seatValue = SeatData.read(target.level(), target.pos(), state, blockEntity, port);
+        if (seatValue != null) return GraphRuntime.fromLibraryValue(seatValue);
         GraphValue stateValue = BlockStateDataAccess.read(state, port);
         if (stateValue != null) {
             return GraphRuntime.fromLibraryValue(stateValue);
@@ -6853,6 +7215,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         return tag;
     }
 
+
     // Set the graph display mode
     public boolean setGraphDisplayMode(AdvancedGraphDocument.Node node, String mode) {
         TargetAccess target = cachedGraphTarget(node);
@@ -6860,12 +7223,13 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return false;
         }
         BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
-        if (!(blockEntity instanceof AccDisplayBlockEntity display)) {
+        if (!(blockEntity instanceof ControlDisplay display)) {
             return false;
         }
         display.setDisplayMode(mode);
         return true;
     }
+
 
     // Get the graph redstone power
     private static int graphRedstonePower(AdvancedGraphDocument.Node node, TargetAccess target, BlockState state) {
@@ -6907,12 +7271,12 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         if (targetLevel == null || targetPos == null || targetState == null || face == null) {
             return 0;
         }
-        if (targetState.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock) {
-            if (targetLevel.getBlockEntity(targetPos) instanceof ContraptionNetworkLinkerPlaneBlockEntity plane) {
+        if (targetState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface) {
+            if (targetLevel.getBlockEntity(targetPos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane) {
                 return plane.sampleInputSignal(face);
             }
             BlockPos attachedPos = targetPos.relative(face.getOpposite());
-            if (!SubLevelBlockEntityCollector.isTargetLoaded(targetLevel, null, attachedPos)) {
+            if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(targetLevel, null, attachedPos)) {
                 return 0;
             }
             BlockState attachedState = targetLevel.getBlockState(attachedPos);
@@ -7144,7 +7508,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             }
         }
         // Write display and clipboard data
-        if (blockEntity instanceof DisplayLinkBlockEntity displayLink) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof DisplayLinkBlockEntity displayLink) {
             if (activePorts.contains("display_text")) {
                 ListTag lines = new ListTag();
                 for (String line : values.apply("display_text").asString().split("\\R", -1)) lines.add(StringTag.valueOf(line));
@@ -7158,7 +7522,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 changed = true;
             }
         }
-        if (blockEntity instanceof ClipboardBlockEntity clipboard) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof ClipboardBlockEntity clipboard) {
             if (activePorts.contains("clipboard_text")) {
                 changed |= writeClipboardText(clipboard, values.apply("clipboard_text").asString());
             }
@@ -7179,13 +7543,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         if (activePorts.contains("direct_signal") && !nixieDirectSignalHandled
                 && !CreateRotationSpeedControllerGraphCompat.hasActiveWritePort(blockEntity, activePorts)) {
             AdvancedGraphDocument.Value rawDirectSignal = values.apply(GRAPH_RAW_DIRECT_SIGNAL_PORT);
-            double requestedSignal = blockEntity instanceof ThrusterBearingBlockEntity bearing
-                    && bearing.getAngleMode() == ThrusterBearingBlockEntity.AngleMode.SWIVEL
+            double requestedSignal = blockEntity instanceof IDirectControlReceiver receiver && receiver.minimumDirectControlSignal() < 0
                     && rawDirectSignal != null ? rawDirectSignal.asNumber()
                     : values.apply("direct_signal").asNumber();
             float clampedSignal = (float) net.minecraft.util.Mth.clamp(requestedSignal,
-                    blockEntity instanceof ThrusterBearingBlockEntity bearing
-                            && bearing.getAngleMode() == ThrusterBearingBlockEntity.AngleMode.SWIVEL
+                    blockEntity instanceof IDirectControlReceiver receiver && receiver.minimumDirectControlSignal() < 0
                             ? -1.0D : 0.0D, 1.0D);
             boolean directSignalHandled = false;
             if (blockEntity instanceof IDirectControlReceiver receiver) {
@@ -7912,20 +8274,20 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 ownerLevel, target.subLevelId(), target.blockPos());
         Level targetLevel = blockEntity != null && blockEntity.getLevel() != null
                 ? blockEntity.getLevel()
-                : SubLevelBlockEntityCollector.resolveTargetLevel(ownerLevel, target.subLevelId());
+                : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(ownerLevel, target.subLevelId());
         if (targetLevel == null) return null;
         BlockPos targetPos = blockEntity == null ? target.blockPos() : blockEntity.getBlockPos();
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(targetLevel, target.subLevelId(), targetPos)
-                || targetLevel.getBlockState(targetPos).isAir()) return null;
-        if (!(targetLevel.getBlockState(targetPos).getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)
-                && !"createthrusters:contraption_network_linker_plane".equalsIgnoreCase(target.blockId())) {
-            return new GraphDataTarget(targetLevel, targetPos, side);
+        if(!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(targetLevel, target.subLevelId(), targetPos)) return null;
+        boolean faceProxy = ContraptionNetworkLinkerData.isFaceProxyId(target.nodeId())
+                || targetLevel.getBlockState(targetPos).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface;
+        if(!faceProxy){
+            return targetLevel.getBlockState(targetPos).isAir() ? null : new GraphDataTarget(targetLevel, targetPos, side);
         }
-        if (side == null) return null;
-        BlockPos attachedPos = targetPos.relative(side.getOpposite());
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(targetLevel, target.subLevelId(), attachedPos)
-                || targetLevel.getBlockState(attachedPos).isAir()) return null;
-        return new GraphDataTarget(targetLevel, attachedPos, side);
+        if(side == null) return null;
+        var body = target.subLevelId();
+        BlockPos attachedPos = new FaceBoundSignalRoute(targetPos, side).resolveSupport(
+                pos -> com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(targetLevel, body, pos) ? targetLevel.getBlockState(pos) : null);
+        return attachedPos == null ? null : new GraphDataTarget(targetLevel, attachedPos, side);
     }
 
     // Get one data target's selected or deterministic linker face
@@ -7991,7 +8353,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // Get the graph readable data port labels
     public static CompoundTag graphReadableDataPortLabels(Level level, BlockPos pos) {
         CompoundTag labels = new CompoundTag();
-        if (level == null || pos == null || !SubLevelBlockEntityCollector.isTargetLoaded(level, null, pos)) return labels;
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return labels;
         LinkedTypewriterGraphCompat.readableLabels(level.getBlockEntity(pos)).forEach(labels::putString);
         return labels;
     }
@@ -8001,7 +8363,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                                              @Nullable String aeroworksSectionId) {
         // Resolve the target and its block state ports
         CompoundTag ports = new CompoundTag();
-        if (level == null || pos == null || !SubLevelBlockEntityCollector.isTargetLoaded(level, null, pos)) return ports;
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return ports;
         BlockState state = level.getBlockState(pos);
         BlockEntity blockEntity = level.getBlockEntity(pos);
         AeroworksControllerCompat.ConsoleSection aeroworksSection =
@@ -8026,14 +8388,17 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             Map<String, String> externalPorts = ExternalBlockEntityDirectControlCompat.writableData(blockEntity);
             externalPorts.forEach(ports::putString);
             hasSpecificControlSchema |= !externalPorts.isEmpty();
-            if (blockEntity instanceof ThrusterBearingBlockEntity) {
+// Consumer integration: addon_AdvancedContraptionControllerBlockEntity_29
+if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterBearingBlockEntity) {
                 ports.putString("direct_signal", "number");
             }
-            if (blockEntity instanceof DisplayLinkBlockEntity) {
+// End consumer integration: addon_AdvancedContraptionControllerBlockEntity_29
+
+            if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof DisplayLinkBlockEntity) {
                 ports.putString("display_text", "string");
                 ports.putString("target_line", "number");
             }
-            if (blockEntity instanceof ClipboardBlockEntity) {
+            if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof ClipboardBlockEntity) {
                 ports.putString("clipboard_text", "string");
                 ports.putString("clipboard_lines", "map");
             }
@@ -8081,20 +8446,21 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         ports.putString("redstone_power", "number");
         addDoubleButtonDataPorts(ports, blockEntity);
         ContainerData.readableData(blockEntity).forEach(ports::putString);
-        if (blockEntity instanceof NavTableBlockEntity) {
+        SeatData.readableData(level, pos, state, blockEntity).forEach(ports::putString);
+        if (net.neoforged.fml.ModList.get().isLoaded("simulated") && blockEntity instanceof NavTableBlockEntity) {
             ports.putString("distance_to_target", "number");
             ports.putString("target_coordinates", "map");
             ports.putString("angle_to_target", "number");
         }
-        if (blockEntity instanceof AltitudeSensorBlockEntity) {
+        if (net.neoforged.fml.ModList.get().isLoaded("simulated") && blockEntity instanceof AltitudeSensorBlockEntity) {
             ports.putString("altitude", "number");
         }
         ExternalBlockEntityDirectControlCompat.readableData(blockEntity).forEach(ports::putString);
-        if (blockEntity instanceof DisplayLinkBlockEntity) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof DisplayLinkBlockEntity) {
             ports.putString("display_text", "string");
             ports.putString("target_line", "number");
         }
-        if (blockEntity instanceof ClipboardBlockEntity) {
+        if (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof ClipboardBlockEntity) {
             ports.putString("clipboard_text", "string");
             ports.putString("clipboard_lines", "map");
         }
@@ -8334,7 +8700,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Check if this is a graph container target
     public static boolean isGraphContainerTarget(Level level, BlockPos pos) {
-        if (level == null || pos == null || !SubLevelBlockEntityCollector.isTargetLoaded(level, null, pos)) return false;
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return false;
         BlockState state = level.getBlockState(pos);
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (!BlockEntityDataAdapterRegistry.readableData(blockEntity).isEmpty()
@@ -8352,7 +8718,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // Get the graph data port options
     public static CompoundTag graphDataPortOptions(Level level, BlockPos pos, boolean writable) {
         CompoundTag opts = new CompoundTag();
-        if (level == null || pos == null || !SubLevelBlockEntityCollector.isTargetLoaded(level, null, pos)) return opts;
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return opts;
         BlockState state = level.getBlockState(pos);
         BlockEntity blockEntity = level.getBlockEntity(pos);
         BlockStateDataAccess.options(state, writable).forEach((port, entries) -> {
@@ -8610,7 +8976,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     }
 
     // Resolve the selected loaded camera through the existing target API
-    public @Nullable CameraBlockEntity graphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value val){
+    public @Nullable com.rieno.gadgetsandgizmos.lib.view.GraphViewSource graphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value val){
         AdvancedGraphDocument.Node selected = node;
         if(val != null && "target".equals(val.type()) && val.payload().contains("BlockPos")){
             CompoundTag data = node.data().copy();
@@ -8619,7 +8985,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         }
         TargetAccess target = resolveGraphTarget(selected);
         if(target == null) return null;
-        return target.level().getBlockEntity(target.pos()) instanceof CameraBlockEntity camera ? camera : null;
+        return target.level().getBlockEntity(target.pos()) instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera ? camera : null;
     }
 
     // Read backend interaction ownership through the same loaded target used for graph signals
@@ -8648,23 +9014,14 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Use the camera hit as the authenticated player carried by a display or other graph event
     public boolean interactGraphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value target, @Nullable UUID playerId){
-        CameraBlockEntity camera = graphCamera(node, target);
-        if(camera == null || playerId == null || level == null || level.getServer() == null) return false;
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
-        return player != null && com.rieno.gadgetsandgizmos.lib.view.ViewBlockInteractions.interact(player,
-                com.rieno.gadgetsandgizmos.lib.view.ViewReference.of(camera));
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
+        return new CameraControl().interactGraphCamera(node, target, playerId);
     }
 
     // Enter the selected camera only for the player responsible for this execution
     public void controlGraphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value target, @Nullable UUID playerId){
-        CameraBlockEntity camera = graphCamera(node, target);
-        if(camera == null || level == null || level.getServer() == null) return;
-        var ref = com.rieno.gadgetsandgizmos.lib.view.ViewReference.of(camera);
-        if(playerId != null){
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
-            if(player != null) com.rieno.gadgetsandgizmos.lib.view.RemoteViewSessions.open(player, ref);
-            return;
-        }
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return;
+        new CameraControl().controlGraphCamera(node, target, playerId);
     }
 
     // Resolve a graph target through moving assemblies and loaded linker supports
@@ -8703,8 +9060,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                 SimulatedHelper.findLoadedBlockEntityExact(level, discovery.subLevelId(), discovery.blockPos());
         Level targetLevel = blockEntity != null && blockEntity.getLevel() != null
                 ? blockEntity.getLevel()
-                : SubLevelBlockEntityCollector.resolveTargetLevel(level, discovery.subLevelId());
-        boolean targetLoaded = blockEntity != null || SubLevelBlockEntityCollector.isTargetLoaded(
+                : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, discovery.subLevelId());
+        boolean targetLoaded = blockEntity != null || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                 level, discovery.subLevelId(), discovery.blockPos());
         if (!targetLoaded || targetLevel == null) {
             return null;
@@ -8722,8 +9079,8 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                                 level, discovery.subLevelId(), discovery.blockPos());
                 targetLevel = blockEntity != null && blockEntity.getLevel() != null
                         ? blockEntity.getLevel()
-                        : SubLevelBlockEntityCollector.resolveTargetLevel(level, discovery.subLevelId());
-                targetLoaded = blockEntity != null || SubLevelBlockEntityCollector.isTargetLoaded(
+                        : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, discovery.subLevelId());
+                targetLoaded = blockEntity != null || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                         level, discovery.subLevelId(), discovery.blockPos());
             }
         }
@@ -8766,25 +9123,16 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             AdvancedGraphDocument.Node node, TargetAccess target) {
         if (node == null || target == null) return target;
         ControllerDiscoveryNode discovery = ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData"));
-        if(discovery == null || !ContraptionNetworkLinkerData.nodeUsesFaceOptions(discovery)
-                || discovery.kind() != ControllerDiscoveryKind.LINKER_FACE_INPUT
-                && discovery.kind() != ControllerDiscoveryKind.LINKER_FACE_OUTPUT){
-            return target;
-        }
+        if(discovery == null || !ContraptionNetworkLinkerData.isFaceProxyId(discovery.nodeId())) return target;
         if(!target.pos().equals(discovery.blockPos())) return target;
-        if (!(target.level().getBlockState(target.pos()).getBlock()
-                instanceof ContraptionNetworkLinkerPlaneBlock)
-                && !"createthrusters:contraption_network_linker_plane".equalsIgnoreCase(discovery.blockId())) return target;
         Direction side = selectedDataTargetFace(node, discovery);
         if (side == null) {
             return null;
         }
-        BlockPos attachedPos = target.pos().relative(side.getOpposite());
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(target.level(), null, attachedPos)
-                || target.level().getBlockState(attachedPos).isAir()) {
-            return null;
-        }
-        return new TargetAccess(target.level(), attachedPos, side);
+        BlockPos attachedPos = new FaceBoundSignalRoute(target.pos(), side).resolveSupport(
+                pos -> com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(target.level(), discovery.subLevelId(), pos)
+                        ? target.level().getBlockState(pos) : null);
+        return attachedPos == null ? null : new TargetAccess(target.level(), attachedPos, side);
     }
 
     // Resolve the attached linker target
@@ -8793,18 +9141,14 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             return target;
         }
         ControllerDiscoveryNode discovery = ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData"));
-        if(discovery == null || !ContraptionNetworkLinkerData.nodeUsesFaceOptions(discovery)
-                || discovery.kind() != ControllerDiscoveryKind.LINKER_FACE_INPUT
-                && discovery.kind() != ControllerDiscoveryKind.LINKER_FACE_OUTPUT){
-            return target;
-        }
+        if(discovery == null || !ContraptionNetworkLinkerData.isFaceProxyId(discovery.nodeId())) return target;
         if(!target.pos().equals(discovery.blockPos())) return target;
         Direction side = target.side() == null ? singleLinkerFace(node) : target.side();
         if (side == null) {
             return target;
         }
         BlockPos attachedPos = target.pos().relative(side.getOpposite());
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(target.level(), null, attachedPos)
+        if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(target.level(), null, attachedPos)
                 || target.level().getBlockState(attachedPos).isAir()) {
             return target;
         }
@@ -8891,11 +9235,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Check a block-only target in the level that actually owns it
     private boolean loadedGraphTargetBlockExists(ControllerDiscoveryNode candidate) {
-        if (!SubLevelBlockEntityCollector.isTargetLoaded(
+        if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                 level, candidate.subLevelId(), candidate.blockPos())) {
             return false;
         }
-        Level targetLevel = SubLevelBlockEntityCollector.resolveTargetLevel(level, candidate.subLevelId());
+        Level targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, candidate.subLevelId());
         return targetLevel != null && !targetLevel.getBlockState(candidate.blockPos()).isAir();
     }
 
@@ -8905,7 +9249,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         for(var linked : getLinkedTargets()){
             if(!linked.scope().usesFaces() || !ContraptionNetworkLinkerData.nodeIdForTarget(linked).equals(discovery.nodeId()))
                 continue;
-            Level targetLevel = SubLevelBlockEntityCollector.resolveTargetLevel(level, linked.subLevelId());
+            Level targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, linked.subLevelId());
             if(targetLevel == null) return false;
             for(var face : linked.faces()){
                 BlockPos support = linked.blockPos().relative(face.face().getOpposite());
@@ -9224,6 +9568,15 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     =======================================================================================================================
 
     ------------------------------------------------------------##-----------------------------------------------------*/
+
+    // Read the SCM profile a schematic's controller carries, remapped as if the controller sat at pos on the given body
+    public static @Nullable CompoundTag schematicScmProfile(CompoundTag blockEntityTag, BlockPos pos, UUID body){
+        CompoundTag payload = ControllerSchematicPayload.read(blockEntityTag);
+        if(payload == null) return null;
+        ControllerCreateSchematicData.remap(payload, pos, java.util.function.UnaryOperator.identity(), java.util.function.UnaryOperator.identity(), body);
+        CompoundTag data = payload.getCompound(ControllerSchematicPayload.CONTROLLER_DATA_TAG);
+        return data.contains(SCM_CONFIGURATION_PROFILE_TAG, Tag.TAG_COMPOUND) ? data.getCompound(SCM_CONFIGURATION_PROFILE_TAG) : null;
+    }
 
     // Keep controller-owned copies available when the removable linker is absent
     public CompoundTag getStoredTargetSnapshot(){
@@ -10052,15 +10405,14 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
         data.putDouble("y", worldPosition.y);
         data.putDouble("z", worldPosition.z);
         data.putInt("redstone_power", level.getBestNeighborSignal(pos));
-        if (blockEntity instanceof AltitudeSensorBlockEntity altitudeSensor) {
-            data.putDouble("altitude", altitudeSensor.getWorldHeight());
-        }
-        if (blockEntity instanceof NavTableBlockEntity navigationTable) {
-            data.putDouble("distance_to_target", NavigationTableGraphData.targetDistance(
-                    navigationTable, navigationTable.getTargetPosition(false)));
-            putGraphValue(data, "target_coordinates",
-                    NavigationTableGraphData.targetCoordinates(navigationTable));
-            data.putDouble("angle_to_target", navigationTable.getRelativeAngle());
+        if(net.neoforged.fml.ModList.get().isLoaded("simulated")){
+            for(String port : List.of("altitude", "distance_to_target", "angle_to_target")){
+                Double reading = com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.readNumber(blockEntity, port);
+                if(reading != null) data.putDouble(port, reading);
+            }
+            if(com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.isNavigationTable(blockEntity))
+                putGraphValue(data, "target_coordinates", NavigationTableGraphData.coordinateMap(
+                        com.rieno.gadgetsandgizmos.lib.probe.SimulatedBlockTelemetry.targetCoordinates(blockEntity)));
         }
         putDoubleButtonData(data, blockEntity);
         var storage = ContainerData.capture(blockEntity, targetSide);
@@ -10082,11 +10434,11 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             AdvancedGraphDocument.Value val = AeroworksControllerCompat.read(blockEntity, field);
             if (val != null) putGraphValue(data, field, val);
         }
-        for (String field : CreateRotationSpeedControllerGraphCompat.readableData(blockEntity).keySet()) {
+        for (String field : (net.neoforged.fml.ModList.get().isLoaded("create") ? CreateRotationSpeedControllerGraphCompat.readableData(blockEntity) : Map.<String, String>of()).keySet()) {
             AdvancedGraphDocument.Value val = CreateRotationSpeedControllerGraphCompat.read(blockEntity, field);
             if (val != null) putGraphValue(data, field, val);
         }
-        for (String field : CreateFantasizingGraphCompat.readableData(blockEntity).keySet()) {
+        for (String field : (net.neoforged.fml.ModList.get().isLoaded("create") ? CreateFantasizingGraphCompat.readableData(blockEntity) : Map.<String, String>of()).keySet()) {
             AdvancedGraphDocument.Value val = CreateFantasizingGraphCompat.read(blockEntity, field);
             if (val != null) putGraphValue(data, field, val);
         }
@@ -10094,7 +10446,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
             AdvancedGraphDocument.Value val = NavigationTableGraphCompat.read(blockEntity, field);
             if (val != null) putGraphValue(data, field, val);
         }
-        for (String field : RailwayNavigatorGraphCompat.readableData(blockEntity).keySet()) {
+        for (String field : (net.neoforged.fml.ModList.get().isLoaded("create") ? RailwayNavigatorGraphCompat.readableData(blockEntity) : Map.<String, String>of()).keySet()) {
             AdvancedGraphDocument.Value val = RailwayNavigatorGraphCompat.read(blockEntity, field);
             if (val != null) putGraphValue(data, field, val);
         }
@@ -10103,23 +10455,29 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     // Get the graph block data snapshot
     public static CompoundTag graphBlockDataSnapshot(Level level, BlockPos pos) {
-        if (level == null || pos == null || !SubLevelBlockEntityCollector.isTargetLoaded(level, null, pos)) return new CompoundTag();
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return new CompoundTag();
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) return new CompoundTag();
         return blockDataSnapshot(level, pos, state, level.getBlockEntity(pos), null);
     }
 
+
     // Add the double button data ports
     private static void addDoubleButtonDataPorts(CompoundTag ports, BlockEntity blockEntity) {
-        if (!(blockEntity instanceof DoubleButtonBlockEntity)) return;
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_30
+        if (CTBlockEntities.DOUBLE_BUTTON == null || !(blockEntity instanceof DoubleButtonBlockEntity)) return;
         ports.putString(DOUBLE_BUTTON_TOP_REDSTONE_POWER, "number");
         ports.putString(DOUBLE_BUTTON_BOTTOM_REDSTONE_POWER, "number");
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_30
     }
+
+
 
     // Get the double button redstone power
     @Nullable
     private static AdvancedGraphDocument.Value doubleButtonRedstonePower(BlockEntity blockEntity, String port) {
-        if (!(blockEntity instanceof DoubleButtonBlockEntity doubleButton)) return null;
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_31
+        if (CTBlockEntities.DOUBLE_BUTTON == null || !(blockEntity instanceof DoubleButtonBlockEntity doubleButton)) return null;
         return switch (port) {
             case DOUBLE_BUTTON_TOP_REDSTONE_POWER -> AdvancedGraphDocument.Value.number(
                     doubleButton.getSignal(DoubleButtonBlockEntity.ButtonHalf.TOP));
@@ -10127,14 +10485,20 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                     doubleButton.getSignal(DoubleButtonBlockEntity.ButtonHalf.BOTTOM));
             default -> null;
         };
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_31
     }
+
+
 
     // Put the double button data
     private static void putDoubleButtonData(CompoundTag data, BlockEntity blockEntity) {
-        if (!(blockEntity instanceof DoubleButtonBlockEntity doubleButton)) return;
+        // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_32
+        if (CTBlockEntities.DOUBLE_BUTTON == null || !(blockEntity instanceof DoubleButtonBlockEntity doubleButton)) return;
         data.putInt(DOUBLE_BUTTON_TOP_REDSTONE_POWER, doubleButton.getSignal(DoubleButtonBlockEntity.ButtonHalf.TOP));
         data.putInt(DOUBLE_BUTTON_BOTTOM_REDSTONE_POWER, doubleButton.getSignal(DoubleButtonBlockEntity.ButtonHalf.BOTTOM));
+        // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_32
     }
+
 
     // Put the graph value
     private static void putGraphValue(CompoundTag target, String field, AdvancedGraphDocument.Value val) {
@@ -10751,6 +11115,28 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
                     break;
                 }
             }
+        }
+    }
+
+    // Load camera implementations only when Create is installed
+    private final class CameraControl{
+        public void controlGraphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value target, @Nullable UUID playerId){
+            com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera = graphCamera(node, target);
+            if(camera == null || level == null || level.getServer() == null) return;
+            var ref = camera.viewReference();
+            if(playerId != null){
+                ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
+                if(player != null) com.rieno.gadgetsandgizmos.lib.view.RemoteViewSessions.open(player, ref);
+                return;
+            }
+        }
+
+        public boolean interactGraphCamera(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value target, @Nullable UUID playerId){
+            com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera = graphCamera(node, target);
+            if(camera == null || playerId == null || level == null || level.getServer() == null) return false;
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(playerId);
+            return player != null && com.rieno.gadgetsandgizmos.lib.view.ViewBlockInteractions.interact(player,
+                    camera.viewReference());
         }
     }
 }

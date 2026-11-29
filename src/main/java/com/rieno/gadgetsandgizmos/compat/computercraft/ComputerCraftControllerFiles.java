@@ -176,7 +176,7 @@ public final class ComputerCraftControllerFiles{
             if(linked.scope().usesFaces()) for(var face : linked.faces()) addLinked(targets, controller, linked, face.face());
             else addLinked(targets, controller, linked, null);
         }
-        Map<String, ScriptFileService.Root> roots = new LinkedHashMap<>();
+        Map<String, ScriptFileService.Root> roots = new LinkedHashMap<>(com.rieno.gadgetsandgizmos.content.advanced.AccComputeStorage.roots(controller, player));
         var ordered = new ArrayList<>(targets.entrySet());
         ordered.sort(Comparator.comparingInt(entry -> entry.getValue() instanceof AbstractComputerBlockEntity computer ? computer.getComputerID() : Integer.MAX_VALUE));
         for(var entry : ordered){
@@ -216,6 +216,7 @@ public final class ComputerCraftControllerFiles{
     // Follow the same selected linker face and plane support as ACC data access
     private static void addLinked(Map<String, BlockEntity> targets, AdvancedContraptionControllerBlockEntity controller,
                                   ContraptionNetworkLinkerData.LinkedTarget linked, Direction face){
+        if(linked.mode() == ContraptionNetworkLinkerData.LinkMode.SCM) return;
         var selected = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(linked), linked.mode().discoveryKind(), "",
                 linked.blockId(), linked.label(), linked.subLevelId(), linked.blockPos());
         var data = new CompoundTag();

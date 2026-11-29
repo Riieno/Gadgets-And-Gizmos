@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.simibubi.create.Create;
 import com.rieno.gadgetsandgizmos.lib.inventory.ItemStackNbtSanitizer;
 import com.rieno.gadgetsandgizmos.lib.nbt.ChunkedTagPayload;
 import net.minecraft.nbt.CompoundTag;
@@ -63,7 +62,7 @@ final class ControllerSchematicPayload {
             blockEntityTag.put(BLOCK_ENTITY_TAG, ChunkedTagPayload.encode(copy));
             return true;
         }catch(RuntimeException err){
-            Create.LOGGER.warn("Failed to encode controller schematic payload", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to encode controller schematic payload", err);
             return false;
         }
     }
@@ -77,7 +76,7 @@ final class ControllerSchematicPayload {
             discardLegacyPlotPoints(payload);
             return payload;
         }catch(RuntimeException err){
-            Create.LOGGER.warn("Failed to decode controller schematic payload", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to decode controller schematic payload", err);
             return null;
         }
     }

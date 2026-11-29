@@ -30,7 +30,6 @@ import com.rieno.gadgetsandgizmos.lib.physics.MountedAssemblyStatus;
 import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyInvalidation;
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SableTransformApi;
-import com.rieno.gadgetsandgizmos.lib.physics.SubLevelAttachmentApi;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.mojang.logging.LogUtils;
 import com.simibubi.create.AllTags;
@@ -196,6 +195,8 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     private double appliedZDegrees;
     // Active control mode
     private ControlMode activeControlMode = ControlMode.AUTO;
+    // Faster servo response the SCM requests while it steers the head, 0 when the normal easing applies
+    private double scmTiltResponse;
     // Retains redstone damping while a released redstone target returns to neutral
     private boolean redstoneTiltDamping;
     // Mounted sub-level id
@@ -494,6 +495,10 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
             double blend = redstoneTiltDamping
                     ? dampedRedstoneTiltBlend(errorDegrees, maxTiltDegrees)
                     : adaptiveTiltBlend(errorDegrees, maxTiltDegrees);
+            // The SCM's thrust vectoring needs the head to keep up with its commands
+            if (scmTiltResponse > 0.0D && activeControlMode == ControlMode.COMPUTER) {
+                blend = Math.max(blend, scmTiltResponse);
+            }
             appliedXDegrees += deltaX * blend;
             appliedZDegrees += deltaZ * blend;
         }
@@ -977,6 +982,11 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
         computerOverrideActive = active;
         setChanged();
         sendData();
+    }
+
+    // Let the SCM speed up the head servo while it steers this bearing; 0 restores the normal easing
+    public void setScmTiltResponse(double response) {
+        scmTiltResponse = Double.isFinite(response) ? Mth.clamp(response, 0.0D, 1.0D) : 0.0D;
     }
 
     // Clear the computer angles
@@ -1866,7 +1876,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     // Destroy the vector bearing
     @Override
     public void destroy() {
-        if (assemblyTransferInProgress || SubLevelAttachmentApi.isMoving(level, worldPosition)) {
+        if (assemblyTransferInProgress || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, worldPosition)) {
             mountedAssembly.releaseJoint();
             super.destroy();
             return;

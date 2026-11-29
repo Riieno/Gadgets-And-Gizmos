@@ -1,0 +1,182 @@
+{
+  "version": 2,
+  "title": "Lua: your first script",
+  "screen": "createthrusters:acc/lua",
+  "block": "createthrusters:advanced_contraption_controller",
+  "trigger": "first_open",
+  "priority": 10,
+  "revision": 1,
+  "sandbox": {
+    "tab": "lua",
+    "graph": "empty",
+    "lua_script": "first_script",
+    "lua_source": "-- Double the input value\n"
+  },
+  "overlay": {
+    "dim_color": "#05080A",
+    "dim_opacity": 0.68,
+    "highlight_color": "#C6873F",
+    "highlight_thickness": 2,
+    "highlight_padding": 3,
+    "highlight_pulse": true
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "title": "The Lua editor",
+      "body": "This is the real Lua editor opened on a practice script. The code is never run, saved or sent anywhere while you practise.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "scripts",
+      "title": "Scripts",
+      "body": "Every script in this controller is listed here. \n\n\"New Lua Function\" creates another script and \"Add to Graph\" adds the selected one to the graph as a node.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/browser",
+          "style": "both"
+        },
+        {
+          "target": "lua/create",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "ports",
+      "title": "Inputs and outputs",
+      "body": "Inputs arrive as inputs.<name> and setting outputs.<name> publishes a value back to the graph. This script has the input value and the output result.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/inputs",
+          "style": "both"
+        },
+        {
+          "target": "lua/outputs",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.25546875,
+        "y": 0.2307784999440158,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_6675be24",
+      "title": "Wrap Peripheral",
+      "body": "Lists all the targets stored in the Linker.\n\nUses CC:Tweaked APIs to \"wrap\" them to allow controlling them wirelessly through scripts.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.32734375,
+            "y": 0.11532846715328467,
+            "width": 0.09375,
+            "height": 0.040875912408759124
+          },
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.3744140625,
+        "y": 0.24938870612573513,
+        "width": 0.328515625,
+        "height": 0.16009128086460894
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "write",
+      "title": "Write your first script",
+      "body": "Click the code area and type:\noutputs.result = inputs.value * 2\nThe step completes as soon as the line is present.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "lua/code",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.86,
+        "y": 0.78,
+        "width": 0.26
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "lua_contains",
+          "target": "first_script",
+          "value": "outputs.result = inputs.value * 2"
+        }
+      ]
+    },
+    {
+      "id": "results",
+      "title": "Results and terminal",
+      "body": "During live use this pane shows sampled inputs, outputs and terminal output for the selected script.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "lua/results",
+          "style": "both"
+        },
+        {
+          "target": "lua/terminal",
+          "style": "outline"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    }
+  ],
+  "next": [
+    {
+      "id": "createthrusters:acc/acc_lua_peripherals",
+      "label": "Advanced: Peripherals"
+    }
+  ]
+}

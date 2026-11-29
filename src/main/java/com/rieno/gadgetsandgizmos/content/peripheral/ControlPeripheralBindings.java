@@ -8,20 +8,8 @@ package com.rieno.gadgetsandgizmos.content.peripheral;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.compat.computercraft.RopeWinchPeripheralBridge;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AileronBearingBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AnalogueJoystickBlockEntity;
-import com.rieno.gadgetsandgizmos.content.BiDirectionalGearboxBlockEntity;
-import com.rieno.gadgetsandgizmos.content.ClawBlockEntity;
-import com.rieno.gadgetsandgizmos.content.GyroscopeLinkBlockEntity;
-import com.rieno.gadgetsandgizmos.content.RcsThrusterBlockEntity;
-import com.rieno.gadgetsandgizmos.content.ThrusterBearingBlockEntity;
-import com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity;
-import com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity;
-import com.rieno.gadgetsandgizmos.content.VectorBearingBlockEntity;
 import com.rieno.gadgetsandgizmos.content.navigation.NavigationTableExtensionAccess;
 import com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheralBinding;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -31,20 +19,36 @@ public final class ControlPeripheralBindings{
     private ControlPeripheralBindings(){}
 
     public static ScriptPeripheralBinding resolve(BlockEntity target){
-        if(target instanceof AccDisplayBlockEntity || target instanceof UniversalDisplayAdapterBlockEntity)
-            return new ScriptPeripheralBinding(){ @Override public String getType(){ return "monitor"; } };
-        if(target instanceof ThrusterBlockEntity be) return new ThrusterPeripheralControl(be);
-        if(target instanceof RcsThrusterBlockEntity be) return new RcsThrusterPeripheralControl(be);
-        if(target instanceof ThrusterBearingBlockEntity be) return new ThrusterBearingPeripheralControl(be);
-        if(target instanceof VectorBearingBlockEntity be) return new VectorBearingPeripheralControl(be);
-        if(target instanceof AileronBearingBlockEntity be) return new AileronBearingPeripheralControl(be);
+// Consumer integration: addon_ControlPeripheralBindings_1
+if(target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity || target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity)
+            return new ScriptPeripheralBinding(){ @Override public String getType(){ return "monitor";
+ } };
+if(target instanceof com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity be) return new ThrusterPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.RcsThrusterBlockEntity be) return new RcsThrusterPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.ThrusterBearingBlockEntity be) return new ThrusterBearingPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.VectorBearingBlockEntity be) return new VectorBearingPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.AileronBearingBlockEntity be) return new AileronBearingPeripheralControl(be);
+// End consumer integration: addon_ControlPeripheralBindings_1
+
         if(target instanceof AdvancedContraptionControllerBlockEntity be) return new AdvancedContraptionControllerPeripheralControl(be);
         if(target instanceof AnalogueContraptionControllerBlockEntity be) return new AnalogueContraptionControllerPeripheralControl(be);
-        if(target instanceof AnalogueJoystickBlockEntity be) return new AnalogueJoystickPeripheralControl(be);
-        if(target instanceof GyroscopeLinkBlockEntity be) return new GyroscopeLinkPeripheralControl(be);
-        if(target instanceof BiDirectionalGearboxBlockEntity be) return new BiDirectionalGearboxPeripheralControl(be);
-        if(target instanceof ClawBlockEntity be) return new ClawPeripheralControl(be);
-        if(target instanceof RopeWinchPeripheralBridge be) return new RopeWinchCablePeripheralControl(be);
+// Consumer integration: addon_ControlPeripheralBindings_2
+if(target instanceof com.rieno.gadgetsandgizmos.content.AnalogueJoystickBlockEntity be) return new AnalogueJoystickPeripheralControl(be);
+// End consumer integration: addon_ControlPeripheralBindings_2
+
+// Consumer integration: addon_ControlPeripheralBindings_3
+if(target instanceof com.rieno.gadgetsandgizmos.content.GyroscopeLinkBlockEntity be) return new GyroscopeLinkPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.BiDirectionalGearboxBlockEntity be) return new BiDirectionalGearboxPeripheralControl(be);
+
+if(target instanceof com.rieno.gadgetsandgizmos.content.ClawBlockEntity be) return new ClawPeripheralControl(be);
+
+        if(target instanceof com.rieno.gadgetsandgizmos.compat.computercraft.RopeWinchPeripheralBridge be) return new RopeWinchCablePeripheralControl(be);
+// End consumer integration: addon_ControlPeripheralBindings_3
         if(target instanceof NavigationTableExtensionAccess ext) return new NavigationTablePeripheralControl(target, ext);
         if(net.neoforged.fml.ModList.get().isLoaded("simulated")){
             var navigation = BasicNavigationScriptBindings.resolve(target); if(navigation != null) return navigation;

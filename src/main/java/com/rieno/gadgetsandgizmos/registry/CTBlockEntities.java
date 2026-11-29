@@ -79,6 +79,9 @@ public final class CTBlockEntities {
 
     public static final DeferredRegister<BlockEntityType<?>> REGISTRAR = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, CreateThrusters.MOD_ID);
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity>> COMPUTE_MODULE =
+            register("compute_module", () -> BlockEntityType.Builder.of(com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity::new, CTBlocks.COMPUTE_MODULE.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<KineticBlockEntity>> BLACKSTONE_ENCASED_SHAFT =
             register("blackstone_encased_shaft", () -> BlockEntityType.Builder.of(
                     (pos, state) -> new KineticBlockEntity(CTBlockEntities.BLACKSTONE_ENCASED_SHAFT.get(), pos, state),
@@ -95,8 +98,7 @@ public final class CTBlockEntities {
                     CTBlocks.BLACKSTONE_ENCASED_LARGE_COGWHEEL.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ShipControlModuleBlockEntity>> SHIP_CONTROL_MODULE =
-            register("ship_control_module", () -> BlockEntityType.Builder.of(
-                    ShipControlModuleBlockEntity::new, CTBlocks.SHIP_CONTROL_MODULE.get()).build(null));
+            AccContentRegistry.SHIP_CONTROL_MODULE_ENTITY;
 
     @Nullable
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThrusterBlockEntity>> THRUSTER = register("thruster",
@@ -187,12 +189,10 @@ public final class CTBlockEntities {
             () -> BlockEntityType.Builder.of(AnalogueContraptionControllerBlockEntity::new, CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER.get()).build(null));
 
     @Nullable
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ContraptionNetworkLinkerPlaneBlockEntity>> CONTRAPTION_NETWORK_LINKER_PLANE = register("contraption_network_linker_plane",
-            () -> BlockEntityType.Builder.of(ContraptionNetworkLinkerPlaneBlockEntity::new, CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ContraptionNetworkLinkerPlaneBlockEntity>> CONTRAPTION_NETWORK_LINKER_PLANE = AccContentRegistry.LINKER_PLANE_ENTITY;
 
     @Nullable
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AdvancedContraptionControllerBlockEntity>> ADVANCED_CONTRAPTION_CONTROLLER = register("advanced_contraption_controller",
-            () -> BlockEntityType.Builder.of(AdvancedContraptionControllerBlockEntity::new, CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AdvancedContraptionControllerBlockEntity>> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER_ENTITY;
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WorldHologramProjectorBlockEntity>> WORLD_HOLOGRAM_PROJECTOR =
             register("world_hologram_projector", () -> BlockEntityType.Builder.of(
@@ -278,6 +278,10 @@ public final class CTBlockEntities {
     @Nullable
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AndesiteCableBlockEntity>> ANDESITE_CABLE = register("andesite_cable",
             () -> BlockEntityType.Builder.of(AndesiteCableBlockEntity::new, CTBlocks.ANDESITE_CABLE.get()).build(null));
+
+    @Nullable
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.rieno.gadgetsandgizmos.content.BlackstonePipeBlockEntity>> BLACKSTONE_PIPE = register("blackstone_pipe",
+            () -> BlockEntityType.Builder.of(com.rieno.gadgetsandgizmos.content.BlackstonePipeBlockEntity::new, CTBlocks.BLACKSTONE_PIPE.get()).build(null));
 
     @Nullable
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<IndustrialMotorBlockEntity>> INDUSTRIAL_MOTOR = register("industrial_motor",

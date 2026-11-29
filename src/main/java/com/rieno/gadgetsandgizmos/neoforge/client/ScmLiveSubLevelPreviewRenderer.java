@@ -1,15 +1,12 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerData;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerPlaneBlock;
-import com.rieno.gadgetsandgizmos.content.ThrusterBearingLinkBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.client.render.SubLevelPreviewRenderer;
 import com.rieno.gadgetsandgizmos.lib.scm.ShipDoorApi;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import dev.ryanhcode.sable.api.sublevel.ClientSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -220,6 +217,16 @@ final class ScmLiveSubLevelPreviewRenderer {
         }).orElse(false);
     }
 
+    // The auto-detect category a block falls in, using the same rules as the buttons; blank when none applies
+    static String autoDetectKind(BlockState state) {
+        String path = blockPath(state);
+        if (containsAny(path, "thruster", "engine", "rocket", "jet", "fan")) return "thruster";
+        if (containsAny(path, "bearing", "rotor", "hinge")) return "bearing";
+        if (isJointOrActuator(state)) return "actuator";
+        if (isPropulsion(state)) return "propulsion";
+        return "";
+    }
+
     void setVisibleFilters(Collection<Filter> filters) {
         Set<Filter> normalized = filters == null || filters.isEmpty()
                 ? EnumSet.noneOf(Filter.class) : EnumSet.copyOf(filters);
@@ -264,7 +271,7 @@ final class ScmLiveSubLevelPreviewRenderer {
     }
 
     private boolean matchesVisibleFilter(SubLevelPreviewRenderer.PreviewBlock block) {
-        if(block.state().getBlock() instanceof ContraptionNetworkLinkerPlaneBlock) return false;
+        if(block.state().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface) return false;
         if (visibleFilters.contains(Filter.ALL)) return true;
         return matchesAny(block, visibleFilters);
     }
@@ -339,12 +346,16 @@ final class ScmLiveSubLevelPreviewRenderer {
 
     private static boolean renderOptionalBlockEntityDetails(BlockEntity blockEntity, BlockState state, PoseStack pose,
                                                             MultiBufferSource buffers, int light, int overlay) {
-        if (blockEntity instanceof ThrusterBearingLinkBlockEntity) {
+// Consumer integration: addon_ScmLiveSubLevelPreviewRenderer_1
+if (blockEntity instanceof com.rieno.gadgetsandgizmos.content.ThrusterBearingLinkBlockEntity) {
             // Retain the link's ordinary block model exactly once. Its shared
             // kinetic fallback would rotate that complete model over itself.
             ThrusterBearingRenderer.renderPreview(blockEntity, state, pose, buffers, light);
             return true;
         }
+// End consumer integration: addon_ScmLiveSubLevelPreviewRenderer_1
+
+        // Consumer integration: addon_ScmLiveSubLevelPreviewRenderer_2
         if (RcsThrusterRenderer.renderPreview(blockEntity, state, pose, buffers, light)) {
             return true;
         }
@@ -354,6 +365,7 @@ final class ScmLiveSubLevelPreviewRenderer {
         if (VectorBearingRenderer.renderPreview(blockEntity, state, pose, buffers, light)) {
             return true;
         }
+        // End consumer integration: addon_ScmLiveSubLevelPreviewRenderer_2
         if (ThrusterBearingRenderer.renderPreview(blockEntity, state, pose, buffers, light)) {
             return true;
         }

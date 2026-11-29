@@ -231,7 +231,7 @@ public final class ContraptionNetworkLinkerFaceRenderer {
                 continue;
             }
             for (ContraptionNetworkLinkerData.LinkedFace face : target.faces()) {
-                var targetLevel = SubLevelBlockEntityCollector.resolveTargetLevel(minecraft.level, target.subLevelId());
+                var targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(minecraft.level, target.subLevelId());
                 BlockPos support = target.blockPos().relative(face.face().getOpposite());
                 List<BlockPos> blocks = MultiblockOutlineTargets.positions(targetLevel, support);
                 if (blocks.size() > 1) {
@@ -256,25 +256,15 @@ public final class ContraptionNetworkLinkerFaceRenderer {
         };
     }
 
-    // Draw an occupied face cell on the exposed surface while retaining its original support
+    // Keep the highlight on the original support face even while its proxy cell is occupied
     private static Direction visiblePlateSide(Minecraft minecraft, ContraptionNetworkLinkerData.LinkedTarget target,
                                               ContraptionNetworkLinkerData.LinkedFace face){
-        var targetLevel = SubLevelBlockEntityCollector.resolveTargetLevel(minecraft.level, target.subLevelId());
-        if(targetLevel != null && targetLevel.isLoaded(target.blockPos())){
-            var state = targetLevel.getBlockState(target.blockPos());
-            if(!state.isAir() && !(state.getBlock() instanceof
-                    com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerPlaneBlock)) return face.face();
-        }
         return face.face().getOpposite();
     }
 
-    // Offset an occupied cell's plate beyond the new block face so depth testing keeps it visible
+    // Draw the shared boundary without moving onto a covering block's outer face
     private static Vec3[] visiblePlateCorners(BlockPos pos, Direction plateSide, Direction linkedFace){
-        Vec3[] corners = plateCorners(pos, plateSide);
-        if(plateSide != linkedFace) return corners;
-        Vec3 offset = directionVector(plateSide).scale(0.004D);
-        for(int idx = 0; idx < corners.length; idx++) corners[idx] = corners[idx].add(offset);
-        return corners;
+        return plateCorners(pos, plateSide);
     }
 
     // Set the command highlights

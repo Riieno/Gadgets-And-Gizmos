@@ -11,27 +11,20 @@ package com.rieno.gadgetsandgizmos.content;
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.lib.compat.PhysicsStaffInteractionGuard;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
-import com.rieno.gadgetsandgizmos.neoforge.network.ContraptionNetworkLinkerSnapshotPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
-import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.util.UUID;
-
 // Request linker reconciliation after block and chunk changes instead of rescanning every tick
-@EventBusSubscriber(modid = CreateThrusters.MOD_ID)
+@OptionalSubscriber(modid = CreateThrusters.MOD_ID)
 public final class ContraptionNetworkLinkerTrackerEvents {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -56,45 +49,19 @@ public final class ContraptionNetworkLinkerTrackerEvents {
     // Handle the post-server tick
     @SubscribeEvent
     public static void postServerTick(ServerTickEvent.Post event) {
+        // Consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_1
         ShipCouplerService.pruneTopologyCaches(event.getServer());
-        ContraptionNetworkLinkerTracker.get(event.getServer()).tick(event.getServer());
-    }
-
-    // Handle chunk loading
-    @SubscribeEvent
-    public static void chunkLoaded(ChunkEvent.Load event) {
-        requestReconciliation(event);
-    }
-
-    // Handle chunk unloading
-    @SubscribeEvent
-    public static void chunkUnloaded(ChunkEvent.Unload event) {
-        requestReconciliation(event);
+        // End consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_1
     }
 
     // Handle level unloading
     @SubscribeEvent
     public static void levelUnloaded(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel level) {
+            // Consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_2
             ShipCouplerService.clearLoadedCouplers(level);
+            // End consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_2
         }
-    }
-
-    // Handle block removal
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void blockBroken(BlockEvent.BreakEvent event) {
-        if (event.isCanceled() || !(event.getPlayer().level() instanceof ServerLevel level)) {
-            return;
-        }
-        BlockPos blockPos = event.getPos().immutable();
-        SubLevel containing = Sable.HELPER.getContaining(level, blockPos);
-        UUID subLevelId = containing == null ? null : containing.getUniqueId();
-        String brokenBlockId = BuiltInRegistries.BLOCK.getKey(event.getState().getBlock()).toString();
-
-        ControllerSqliteStore.removeLinkedBlockAssignments(level, blockPos, subLevelId, brokenBlockId);
-        ContraptionNetworkLinkerTracker.get(level.getServer()).clearLinks(level,
-                (target, worldCenter) -> ContraptionNetworkLinkerTracker.matchesBrokenTarget(
-                        target, blockPos, subLevelId, brokenBlockId));
     }
 
     // Handle block placement
@@ -105,15 +72,14 @@ public final class ContraptionNetworkLinkerTrackerEvents {
             return;
         }
         BlockPos modulePosition = event.getPos().below();
-        boolean shipControlModule = event.getLevel().getBlockState(modulePosition)
-                .is(CTBlocks.SHIP_CONTROL_MODULE.get());
+        boolean shipControlModule = event.getLevel().getBlockState(modulePosition).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount;
         boolean slabModule = CTBlocks.ACC_DISPLAY_SLAB != null
                 && event.getLevel().getBlockState(modulePosition)
                 .is(CTBlocks.ACC_DISPLAY_SLAB.get());
         if (!shipControlModule && !slabModule) {
             return;
         }
-        if (!event.getPlacedBlock().is(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get())) {
+        if (!(event.getPlacedBlock().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputerMount)) {
             event.setCanceled(true);
         }
     }
@@ -121,16 +87,14 @@ public final class ContraptionNetworkLinkerTrackerEvents {
     // Handle server shutdown
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void serverStopping(ServerStoppingEvent event) {
+        // Consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_3
         ShipCouplerService.clearLoadedCouplers(event.getServer());
-        ControllerRuntimeObserver.clear(event.getServer());
+        // End consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_3
         ShipDockScheduler.shutdown(event.getServer());
-        ContraptionNetworkLinkerTracker.beginShutdownIfLoaded(event.getServer());
         AccDisplayControllerRegistry.beginShutdown(event.getServer());
         ShippingScheduleRuntime.closeAllForServer(event.getServer());
         ShipControlModuleRuntime.closeAllForServer(event.getServer());
         PhysicsStaffInteractionGuard.clearInitializationTargets();
-        ContraptionNetworkLinkerSignalBus.clearAll();
-        ContraptionNetworkLinkerSnapshotPayload.clearServerState();
         ShipDockRegistry.finishShutdown(event.getServer());
     }
 
@@ -139,15 +103,7 @@ public final class ContraptionNetworkLinkerTrackerEvents {
     public static void serverStopped(ServerStoppedEvent event) {
         ShipDockScheduler.finishShutdown(event.getServer());
         ShipDockRegistry.finishShutdown(event.getServer());
-        ContraptionNetworkLinkerTracker.finishShutdown(event.getServer());
-        ControllerSqliteStore.closeAll();
         AccDisplayControllerRegistry.finishShutdown(event.getServer());
     }
 
-    // Request the reconciliation
-    private static void requestReconciliation(ChunkEvent evt) {
-        if (evt.getLevel() instanceof ServerLevel level && level.getServer() != null) {
-            ContraptionNetworkLinkerTracker.get(level.getServer()).requestReconciliation();
-        }
-    }
 }

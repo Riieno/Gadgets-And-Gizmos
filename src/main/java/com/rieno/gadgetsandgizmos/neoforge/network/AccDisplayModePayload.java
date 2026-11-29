@@ -77,7 +77,7 @@ public record AccDisplayModePayload(
     // Encode the ACC display mode
     private static void encode(RegistryFriendlyByteBuf buffer, AccDisplayModePayload payload) {
         MenuConfigTarget.STREAM_CODEC.encode(buffer, payload.target());
-        buffer.writeUtf(AccDisplayBlockEntity.normalizeDisplayMode(payload.mode()), 64);
+        buffer.writeUtf(com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.normalize(payload.mode()), 64);
     }
 
     // Decode the ACC display mode

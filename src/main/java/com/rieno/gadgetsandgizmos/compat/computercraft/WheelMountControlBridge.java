@@ -36,7 +36,10 @@ public interface WheelMountControlBridge {
     void ct$setDirectInputs(float left, float right, float brake);
 
     // Get the physical sample
-    PhysicalSample ct$getPhysicalSample();
+    default PhysicalSample ct$getPhysicalSample(){
+        var sample = ((com.rieno.gadgetsandgizmos.lib.control.WheelMountControl)this).ct$getPhysicalSample();
+        return new PhysicalSample(sample.samples(), sample.localPosition(), sample.cumulativeImpulse());
+    }
 
     // Store the physical sample
     record PhysicalSample(long samples, Vec3 localPosition, Vec3 cumulativeImpulse) {

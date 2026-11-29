@@ -1,0 +1,770 @@
+{
+  "version": 2,
+  "title": "SCM: ship workspace",
+  "screen": "createthrusters:acc/scm",
+  "block": "createthrusters:advanced_contraption_controller",
+  "trigger": "first_open",
+  "priority": 10,
+  "revision": 1,
+  "sandbox": {
+    "tab": "scm",
+    "graph": "empty"
+  },
+  "overlay": {
+    "dim_color": "#05080A",
+    "dim_opacity": 0.68,
+    "highlight_color": "#C6873F",
+    "highlight_thickness": 2,
+    "highlight_padding": 3,
+    "highlight_pulse": true
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "title": "Ship control workspace",
+      "body": "The SCM tab controls the assembled ship this controller is part of. This is a practice copy, so selections and groups here are not saved.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [
+        {
+          "type": "schematic",
+          "target": "createthrusters:cube",
+          "value": "scm_keep_tab"
+        }
+      ],
+      "require": []
+    },
+    {
+      "id": "sidebar",
+      "title": "Actuators and balance",
+      "body": "The sidebar lists the ship's actuators. Toggle Centre of Mass and Centre of Lift to check that thrust and lift are balanced around the hull.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "scm_sidebar",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "groups",
+      "title": "Control and logistics groups",
+      "body": "Select blocks in the live view and assign them to control groups that your SCM graph drives. Configure Logistics switches to storage groups for cargo, fuel and consumers.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.50234375,
+        "y": 0.3118510501031708,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_9a5e69a5",
+      "title": "View Filtering",
+      "body": "You can filter the 3D view to only show specific block types to make picking easier.\n\nYou can also turn on wireframe mode with solid filters to show the shape of the vehicle but only render and allow selecting specific block types.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.01006036217303823,
+            "y": 0.007886435331230283,
+            "width": 0.23340040241448692,
+            "height": 0.03943217665615142
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.320703125,
+        "y": 0.22420169232163706,
+        "width": 0.32578125,
+        "height": 0.18562966201553693
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_bb12b9e0",
+      "title": "Control Vectors",
+      "body": "Set your ships \"Forward\" and \"UP\" vectors if they don't match your orientation already.\n\nArrows are rendered on the 3D preview to show the Vectors.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.009054325955734407,
+            "y": 0.04416403785488959,
+            "width": 0.4688128772635815,
+            "height": 0.0473186119873817
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.49296875,
+        "y": 0.3644201905594685,
+        "width": 0.30546875,
+        "height": 0.19168981567876817
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_d62892d0",
+      "title": "Vehicle Setup",
+      "body": "Set the Vehicle type and steering mode.\n\nFor most ships, CUSTOM steering is preferred.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.011066398390342052,
+            "y": 0.08201892744479496,
+            "width": 0.7012072434607646,
+            "height": 0.0473186119873817
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.503515625,
+        "y": 0.310379466070924,
+        "width": 0.2375,
+        "height": 0.1637947673457636
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_a0f088f0",
+      "title": "Restrictions",
+      "body": "Currently only Thrusters are fully supported and you will be told if you are mimssing them.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.24044265593561368,
+            "y": 0.00473186119873817,
+            "width": 0.1851106639839034,
+            "height": 0.0473186119873817
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.473828125,
+        "y": 0.20666904821570437,
+        "width": 0.308984375,
+        "height": 0.13084834686728553
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_a5519403",
+      "title": "Ship Configuration",
+      "body": "This is where you configure your ships logistics, and actuation groups",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.7142857142857143,
+            "y": 0.0,
+            "width": 0.2857142857142857,
+            "height": 0.9589905362776026
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_ab1b4a92",
+      "title": "Vehicle Name",
+      "body": "Set a name for your ship so you can identify it.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "widget/vehicle_name",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_850bc8f1",
+      "title": "Assigning Actuators",
+      "body": "Select one or more Thrusters or Propulsion blocks in the viewport.\n\nYou can select multiple by holding CTRL while clicking.\n\nSelected blocks will get a YELLOW outline around them.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.011066398390342052,
+            "y": 0.12302839116719243,
+            "width": 0.6800804828973843,
+            "height": 0.7618296529968455
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.521484375,
+        "y": 0.15337158029996856,
+        "width": 0.29921875,
+        "height": 0.18411542337365974
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "count",
+          "target": "scm/selected",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "step_0b2d1d68",
+      "title": "Group Assignment",
+      "body": "This is where you assign the selected blocks to specific control groups.\n\nAuto will work for most Ships and Vehicles.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.7233400402414487,
+            "y": 0.444794952681388,
+            "width": 0.272635814889336,
+            "height": 0.07255520504731862
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.63515625,
+        "y": 0.5360911315734752,
+        "width": 0.28203125,
+        "height": 0.17352854926340824
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_5a9b2526",
+      "title": "Control Type",
+      "body": "You can swap between \"Block Control\" and \"Redstone Control\" here.\n\nBlock Control is used for most actuators like thrusters.\n\nRedstone Control is useful for things like Directional Gearshifts.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.7233400402414487,
+            "y": 0.5205047318611987,
+            "width": 0.2716297786720322,
+            "height": 0.04889589905362776
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.61328125,
+        "y": 0.6069249758734865,
+        "width": 0.301953125,
+        "height": 0.21870831178386907
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_79469e83",
+      "title": "Blacklist",
+      "body": "Blacklisting the selected blocks will mark them in RED and prevent the SCM from identifying them as controllable, useful for large mobile bases where you don't want specific machines to be identfied as controlable actuators.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.7223340040241448,
+            "y": 0.5993690851735016,
+            "width": 0.2746478873239437,
+            "height": 0.04574132492113565
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.615625,
+        "y": 0.624482679562577,
+        "width": 0.323828125,
+        "height": 0.14001482247684655
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_d894e43c",
+      "title": "Assign Blocks",
+      "body": "Click \"Assign\" to assign the selected blocks to the \"Auto\" group.\n\nThis tells the SCM to \"Figure it out\" which will let it attempt to control them automatically.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.721327967806841,
+            "y": 0.5615141955835962,
+            "width": 0.2766599597585513,
+            "height": 0.04416403785488959
+          },
+          "style": "both",
+          "anchor": "canvas"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.018108651911468814,
+            "y": 0.1309148264984227,
+            "width": 0.6720321931589537,
+            "height": 0.7602523659305994
+          },
+          "style": "both",
+          "anchor": "canvas"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.623046875,
+        "y": 0.6076634338027118,
+        "width": 0.311328125,
+        "height": 0.19972167867216198
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "count",
+          "target": "scm/groups",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "tabs",
+      "title": "Back to your graphs",
+      "body": "Use the tabs to switch between the SCM workspace, the Main Graph and your functions.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "graph_tabs",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_0b6adc80",
+      "title": "Main Graph",
+      "body": "Go back to the Main Graph",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.28359375,
+            "y": 0.040875912408759124,
+            "width": 0.06171875,
+            "height": 0.035036496350364967
+          },
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4513671875,
+        "y": 0.5118851737908751,
+        "width": 0.230859375,
+        "height": 0.12158056655985242
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "tab",
+          "target": "main_graph",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "step_35d83391",
+      "title": "SCM Manual Control",
+      "body": "Scroll to the \"Ship Blueprints\" category and add a \"Forward\" node to the graph",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "browser/ship_forward",
+          "style": "both"
+        },
+        {
+          "target": "node_browser",
+          "style": "both"
+        },
+        {
+          "target": "browser/category/ship_control",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "right",
+        "x": 0.400390625,
+        "y": 0.39944175779646285,
+        "width": 0.23203125,
+        "height": 0.15654774916956807
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:150.0f,ViewportY:80.0f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "events",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 374,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "node",
+          "target": "ship_forward",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "step_171abe0c",
+      "title": "Input",
+      "body": "Scroll to the \"Sensors & I/O\" category and add a \"Configured Key Input\" node.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "browser/controller_channel_input",
+          "style": "both"
+        },
+        {
+          "target": "node_browser",
+          "style": "both"
+        },
+        {
+          "target": "browser/category/controller",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "right",
+        "x": 0.441796875,
+        "y": 0.5436601920523799,
+        "width": 0.21171875,
+        "height": 0.18513060308286192
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[],Functions:[],Groups:[],LuaFunctions:[],Nodes:[{Data:{Defaults:{}},Id:\"de5e2fef-f43c-4719-82b8-653dfaf1625d\",Label:\"\",Type:\"ship_forward\",X:378.0d,Y:237.0d}],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{},Version:12,ViewportX:150.0f,ViewportY:80.0f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [
+            "de5e2fef-f43c-4719-82b8-653dfaf1625d"
+          ],
+          "collapsed": [
+            "functions",
+            "logic",
+            "math",
+            "data",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "events",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 510,
+          "library_collapsed": false
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "node",
+          "target": "controller_channel_input",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "step_a2a0240f",
+      "title": "Input Nodes",
+      "body": "The Configured Key Input node is a pulse generator. By default it pulses twice, once on Key Down (Rising Edge) and again on Key Up (Falling Edge).",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "node/controller_channel_input",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4052734375,
+        "y": 0.8948782477486363,
+        "width": 0.327734375,
+        "height": 0.15180029111771068
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_6aa049e5",
+      "title": "Key Binding",
+      "body": "Click \"Key\" or \"unset\" to enter binding mode then press any key on your keyboard to bind it.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.014925373134328358,
+            "y": 0.16153846153846155,
+            "width": 0.9850746268656716,
+            "height": 0.16153846153846155
+          },
+          "style": "both",
+          "anchor": "node/controller_channel_input"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4029296875,
+        "y": 0.7649021876482914,
+        "width": 0.323046875,
+        "height": 0.14878247748636378
+      },
+      "setup": [],
+      "require": []
+    },
+    {
+      "id": "step_abaf4d28",
+      "title": "Wiring",
+      "body": "Wire the Execution Wire from the Key Input to the Forward node.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "port/controller_channel_input/out/exec",
+          "style": "both"
+        },
+        {
+          "target": "port/ship_forward/in/exec",
+          "style": "both"
+        },
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.490234375,
+        "y": 0.3118627801208192,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "wire",
+          "target": "controller_channel_input.exec",
+          "value": "ship_forward.exec"
+        }
+      ]
+    },
+    {
+      "id": "step_35be79b7",
+      "title": "Wiring",
+      "body": "Wire the Key Inputs \"Value\" output into the Forward nodes \"Amount\" input.\n\nThis will send a value of 1 when the key is pressed, and a value of 0 when released.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "port/controller_channel_input/out/value",
+          "style": "both"
+        },
+        {
+          "target": "port/ship_forward/in/amount",
+          "style": "both"
+        },
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.50234375,
+        "y": 0.3457742611421838,
+        "width": 0.3265625,
+        "height": 0.160161660970499
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "wire",
+          "target": "controller_channel_input.value",
+          "value": "ship_forward.amount"
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "title": "Save the configuration",
+      "body": "On your own ship, review the selected blocks and group assignments, then Save. Finishing returns you to your real workspace.",
+      "interaction": "none",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "widget/save",
+          "style": "both"
+        },
+        {
+          "target": "widget/apply",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": []
+    }
+  ]
+}

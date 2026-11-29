@@ -46,8 +46,9 @@ public final class AdvancedGraphDocument
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Get the maximum nodes
+    // Get the maximum nodes; the RAM budget replaces the configured limit while RAM is required
     public static int maxNodes() {
+        if (com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().ram()) return Integer.MAX_VALUE;
         try {
             return CTConfigs.COMMON.advancedControllerMaxNodes.get();
         } catch (IllegalStateException ignored) {
@@ -1076,6 +1077,7 @@ public final class AdvancedGraphDocument
             implements GraphModel.Node {
         // Initialize the node
         public Node {
+            type = AdvancedGraphCatalog.localNodeType(type);
             id = normalize(id);
             type = normalize(type);
             label = label == null ? "" : label;

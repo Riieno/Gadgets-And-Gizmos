@@ -9,10 +9,6 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
-import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
-import com.rieno.gadgetsandgizmos.lib.physics.SubLevelAttachmentApi;
-import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -36,7 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 // Expand one linker face into a configurable plane of stable ship-local targets
-public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
+public class ContraptionNetworkLinkerPlaneBlockEntity extends com.rieno.gadgetsandgizmos.lib.blockentity.SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -88,7 +84,6 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Add the behaviours
-    @Override
     public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
     }
 
@@ -103,6 +98,7 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
     // Handle the load event
     @Override
     public void onLoad() {
+        com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlanes.register(this);
         super.onLoad();
         LOADED_PLANES.add(this);
     }
@@ -112,17 +108,17 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
     public void tick(){
         super.tick();
         if(level == null || level.isClientSide || level.getGameTime() % 20 != 0
-                || SubLevelAttachmentApi.isMoving(level, worldPosition)) return;
+                || com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, worldPosition)) return;
         if(!ContraptionNetworkLinkerPlaneBlock.hasAnyPlane(getBlockState())){
             level.removeBlock(worldPosition, false);
             return;
         }
-        var bodyId = SableLevelApi.containingId(this);
+        var bodyId = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(this);
         for(Direction face : Direction.values()){
             if(!ContraptionNetworkLinkerPlaneBlock.hasPlane(getBlockState(), face)) continue;
             BlockPos support = worldPosition.relative(face.getOpposite());
-            if(SubLevelBlockEntityCollector.isTargetLoaded(level, bodyId, support)
-                    && !SubLevelAttachmentApi.isMoving(level, support) && level.getBlockState(support).isAir()){
+            if(com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, bodyId, support)
+                    && !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isMoving(level, support) && level.getBlockState(support).isAir()){
                 removePlane(face);
             }
         }
@@ -131,18 +127,27 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
     // Remove the contraption network linker plane
     @Override
     public void remove() {
+        com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlanes.unregister(this);
         LOADED_PLANES.remove(this);
         super.remove();
     }
 
     // Set the plane
+    // Translate saved face modes without exposing the consumer's enum
+    @Override public String planeMode(Direction face){
+        var mode = getMode(face); return mode == null ? "" : mode.name();
+    }
+    @Override public void setPlaneMode(Direction face, String mode){
+        setPlane(face, ContraptionNetworkLinkerData.LinkMode.valueOf(mode));
+    }
+
     public void setPlane(Direction face, ContraptionNetworkLinkerData.LinkMode mode) {
         if (face == null || mode == null || level == null) {
             return;
         }
         modes.put(face, mode);
         BlockState state = getBlockState();
-        if (state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock) {
+        if (state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface) {
             BlockState next = ContraptionNetworkLinkerPlaneBlock.withPlane(state, face, true);
             if (next != state) {
                 level.setBlock(worldPosition, next, 3);
@@ -162,7 +167,7 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
         outputSources.remove(face);
 
         BlockState state = getBlockState();
-        if (state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock) {
+        if (state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface) {
             BlockState next = ContraptionNetworkLinkerPlaneBlock.withPlane(state, face, false);
             if (ContraptionNetworkLinkerPlaneBlock.hasAnyPlane(next)) {
                 level.setBlock(worldPosition, next, 3);
@@ -233,21 +238,11 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
 
     // Clear the source
     public static boolean clearSource(@Nullable Level level, String sourceId) {
-        if (level == null || sourceId == null || sourceId.isBlank()) {
-            return false;
-        }
-        boolean changed = false;
-        for (ContraptionNetworkLinkerPlaneBlockEntity plane : List.copyOf(LOADED_PLANES)) {
-            if (plane == null || plane.isRemoved() || !sameServer(plane.level, level)) {
-                continue;
-            }
-            changed |= plane.clearSource(sourceId);
-        }
-        return changed;
+        return com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlanes.clearSource(level, sourceId);
     }
 
     // Clear the source
-    private boolean clearSource(String sourceId) {
+    public boolean clearSource(String sourceId) {
         boolean changed = false;
         for (Direction face : Direction.values()) {
             Map<String, Integer> sources = outputSources.get(face);
@@ -389,7 +384,7 @@ public class ContraptionNetworkLinkerPlaneBlockEntity extends SmartBlockEntity {
             return;
         }
         BlockState state = getBlockState();
-        if (!(state.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)) {
+        if (!(state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)) {
             return;
         }
         BlockState next = state;

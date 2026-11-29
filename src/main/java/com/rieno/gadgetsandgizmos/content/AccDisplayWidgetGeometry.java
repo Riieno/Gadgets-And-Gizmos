@@ -24,7 +24,7 @@ public final class AccDisplayWidgetGeometry{
                 width, height, number(display, node, "size_x"), number(display, node, "size_y"),
                 number(display, node, "offset_x"), number(display, node, "offset_y"),
                 number(display, node, "offset_z"), number(display, node, "projection_rotation"),
-                AccDisplayBlockEntity.PIXELS_PER_BLOCK);
+                com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
     }
 
     private static double number(AccDisplayBlockEntity display, AdvancedGraphDocument.Node node, String port){
@@ -54,7 +54,7 @@ public final class AccDisplayWidgetGeometry{
         Vec3 right = Vec3.atLowerCornerOf(display.screenRight().getNormal());
         Vec3 down = new Vec3(0, -1, 0);
         var type = ((AccDisplayBlock)state.getBlock()).displayType();
-        double ppb = AccDisplayBlockEntity.PIXELS_PER_BLOCK;
+        double ppb = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK;
         Vec3 center = Vec3.atLowerCornerOf(display.getBlockPos()).add(0.5,
                 verticalCenter(type, state.getValue(AccDisplayBlock.Y_ALIGNMENT)) - (display.networkHeight() - 1) * 0.5, 0.5)
                 .add(right.scale((display.networkWidth() - 1) * 0.5))
@@ -72,7 +72,7 @@ public final class AccDisplayWidgetGeometry{
                     || !display.value(node.id(), "visible").asBoolean()) continue;
             var layout = layout(display, node, display.surfacePixelWidth(), display.surfacePixelHeight());
             var point = WidgetCanvasProjection.intersect(eye, direction, reach, worldTopLeft, worldRight, worldDown, layout,
-                    AccDisplayBlockEntity.PIXELS_PER_BLOCK);
+                    com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
             if(point == null || best != null && point.distance() >= best.distance()) continue;
             ListTag elements = node.data().getList("WidgetElements", Tag.TAG_COMPOUND);
             for(int i = elements.size() - 1; i >= 0; i--){

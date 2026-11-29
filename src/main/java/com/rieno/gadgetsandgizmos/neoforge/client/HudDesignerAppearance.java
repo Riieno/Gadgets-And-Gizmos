@@ -5,8 +5,6 @@ import com.rieno.gadgetsandgizmos.lib.client.render.GuiTextureRegion;
 import com.rieno.gadgetsandgizmos.lib.client.ui.PaintedGuiStyle;
 import com.rieno.gadgetsandgizmos.lib.client.ui.PaintedSliderStyle;
 import com.rieno.gadgetsandgizmos.lib.display.ConnectedSurfaceLayout;
-import com.simibubi.create.foundation.block.connected.AllCTTypes;
-import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour.CTContext;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
@@ -47,22 +45,13 @@ final class HudDesignerAppearance{
     }
 
     private static GuiTextureRegion[] connected(String name, boolean halfHeight){
-        AllCTTypes type = halfHeight ? AllCTTypes.HORIZONTAL_KRYPPERS : AllCTTypes.OMNIDIRECTIONAL;
-        int sheet = type.getSheetSize();
+        int sheet = halfHeight ? 2 : 8;
         int size = halfHeight ? 32 : 128;
         int tile = size / sheet;
         GuiTextureRegion[] res = new GuiTextureRegion[16];
         for(int mask = 0; mask < res.length; mask++){
-            CTContext ctx = new CTContext();
-            ctx.left = (mask & ConnectedSurfaceLayout.LEFT) != 0;
-            ctx.right = (mask & ConnectedSurfaceLayout.RIGHT) != 0;
-            ctx.up = (mask & ConnectedSurfaceLayout.UP) != 0;
-            ctx.down = (mask & ConnectedSurfaceLayout.DOWN) != 0;
-            ctx.topLeft = ctx.up && ctx.left;
-            ctx.topRight = ctx.up && ctx.right;
-            ctx.bottomLeft = ctx.down && ctx.left;
-            ctx.bottomRight = ctx.down && ctx.right;
-            int idx = type.getTextureIndex(ctx);
+            int idx = halfHeight ? ConnectedSurfaceLayout.horizontalAtlasIndex(mask)
+                    : ConnectedSurfaceLayout.rectangularAtlasIndex(mask);
             res[mask] = new GuiTextureRegion(ResourceLocation.fromNamespaceAndPath("createthrusters",
                     "textures/block/" + name + ".png"), size, size, idx % sheet * tile,
                     idx / sheet * tile, tile, halfHeight ? tile / 2 : tile);

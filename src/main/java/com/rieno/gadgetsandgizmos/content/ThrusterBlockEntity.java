@@ -23,6 +23,7 @@ import com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime;
 import com.rieno.gadgetsandgizmos.lib.color.ColorGradient;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
+import com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionVectorCores;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePointImpulseApi;
 import com.rieno.gadgetsandgizmos.lib.physics.PropulsionLight;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmPropulsionAvailability;
@@ -121,7 +122,7 @@ import com.rieno.gadgetsandgizmos.lib.color.ColorEffectPreset;
 import com.rieno.gadgetsandgizmos.lib.color.ColorEffectTarget;
 
 // Handle thrust, fuel, fan processing and throttle control
-public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffectTarget, BlockEntitySubLevelPropellerActor,
+public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.gadgetsandgizmos.lib.physics.LocalPropulsionDirection, ColorEffectTarget, BlockEntitySubLevelPropellerActor,
         BlockEntityPropeller, IHaveGoggleInformation, IAirCurrentSource, MenuProvider,
         WorkerAirProcessingSource,
         com.rieno.gadgetsandgizmos.lib.discovery.INamedBlockEntity,
@@ -311,7 +312,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
             if (slot == SLOT_UPGRADE) {
-                return stack.getItem() instanceof ProcessingUpgradeItem || stack.getItem() instanceof PropulsionUpgradeItem;
+                return stack.getItem() instanceof ProcessingUpgradeItem || stack.getItem() instanceof PropulsionUpgradeItem
+                        || PropulsionVectorCores.isVectorCore(stack);
             }
             if (slot == SLOT_LIST) {
                 return ThrusterBlock.isCreateFilter(stack);
@@ -471,6 +473,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
     private Vec3 ovrDirLocal = null;
     // Force point
     private final Vector3d forcePoint;
+    // Fractional Vector Core wear carried between ticks
+    private double vectorCoreWear;
+    // A working Vector Core is installed, read by the physics thread
+    private volatile boolean vectorCoreActive;
     // Cached override force direction
     private Vector3d cachedOverrideForceDirection;
 
@@ -546,6 +552,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
                 || Double.compare(previousSolidFuelDrain, fractionalSolidFuelDrain) != 0) {
             markTickStateChanged(clientStateChanged);
         }
+        tickVectorCore((ServerLevel) level);
         tickServer();
         if (clientSyncPending
                 && Math.floorMod(level.getGameTime(), CLIENT_SYNC_INTERVAL_TICKS) == clientSyncPhase) {
@@ -2415,10 +2422,43 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
                 subLevel,
                 handle,
                 ForceGroups.PROPULSION.get(),
-                forcePoint,
+                vectorCoreForcePoint(subLevel),
                 forceDirection,
                 getScaledThrust(),
                 timeStep);
+    }
+
+    // Run an installed Vector Core: keep its state in step and wear it while it carries thrust
+    private void tickVectorCore(ServerLevel level) {
+        ItemStack core = thrusterInventory.getStackInSlot(SLOT_UPGRADE);
+        if (!PropulsionVectorCores.isVectorCore(core)) {
+            vectorCoreActive = false;
+            return;
+        }
+        if (PropulsionVectorCores.syncDepleted(core, level.getGameTime())) {
+            markTickStateChanged(true);
+        }
+        vectorCoreActive = PropulsionVectorCores.isWorking(core);
+        if (!vectorCoreActive || !isActive()) {
+            return;
+        }
+        int damage = core.getDamageValue();
+        vectorCoreWear = PropulsionVectorCores.wear(core, level, vectorCoreWear, getScaledThrust());
+        markTickStateChanged(damage != core.getDamageValue());
+    }
+
+    // A working Vector Core moves the thrust onto the ship's centre of mass, like Propulsion's own thrusters
+    private Vector3d vectorCoreForcePoint(ServerSubLevel subLevel) {
+        if (!vectorCoreActive) {
+            return forcePoint;
+        }
+        var center = subLevel.getMassTracker().getCenterOfMass();
+        return center == null ? forcePoint : new Vector3d(center);
+    }
+
+    // Get the Vector Core force position, or null when no working core is installed
+    public @Nullable Vec3 getVectorCoreForcePosition() {
+        return vectorCoreActive ? PropulsionVectorCores.centerOfMass(this) : null;
     }
 
     // Create the facing force directions
@@ -3368,6 +3408,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
     @Override
     protected void write(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket) {
         super.write(tag, provider, clientPacket);
+        if (!clientPacket && vectorCoreWear > 0.0D) {
+            tag.putDouble("VectorCoreWear", vectorCoreWear);
+        }
         if (!legacyShipControlPersistence) {
             tag.putInt(SHIP_CONTROL_PERSISTENCE_VERSION_TAG, SHIP_CONTROL_PERSISTENCE_VERSION);
         }
@@ -3442,6 +3485,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements ColorEffect
     @Override
     protected void read(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket) {
         super.read(tag, provider, clientPacket);
+        if (!clientPacket) {
+            vectorCoreWear = tag.getDouble("VectorCoreWear");
+        }
         throttle = tag.getFloat("Throttle");
         redstoneThrottle = tag.getFloat("RedstoneThrottle");
         computerThrottle = tag.contains("ComputerThrottle") ? tag.getFloat("ComputerThrottle") : 0.0f;

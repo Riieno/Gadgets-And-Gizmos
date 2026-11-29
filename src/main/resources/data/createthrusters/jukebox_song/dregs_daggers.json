@@ -1,0 +1,10 @@
+{
+  "comparator_output": 15,
+  "description": {
+    "translate": "jukebox_song.createthrusters.dregs_daggers"
+  },
+  "length_in_seconds": 240.35641723356008,
+  "sound_event": {
+    "sound_id": "createthrusters:music_disc.dregs_daggers"
+  }
+}

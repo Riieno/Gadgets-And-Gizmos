@@ -13,7 +13,6 @@ import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityLookupApi;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
-import com.simibubi.create.content.contraptions.actors.seat.SeatBlock;
 import com.simibubi.create.content.contraptions.actors.seat.SeatEntity;
 import com.simibubi.create.content.trains.schedule.Schedule;
 import com.simibubi.create.content.trains.schedule.ScheduleItem;
@@ -25,7 +24,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
@@ -76,17 +74,22 @@ public final class ShippingSchedulePilot {
 
     // Try to interact
     public static boolean tryInteract(PlayerInteractEvent.EntityInteractSpecific evt) {
+        // Consumer integration: addon_ShippingSchedulePilot_1
         return tryInteract(evt, evt.getTarget());
+        // End consumer integration: addon_ShippingSchedulePilot_1
     }
 
     // Try to interact
     public static boolean tryInteract(PlayerInteractEvent.EntityInteract evt) {
+        // Consumer integration: addon_ShippingSchedulePilot_2
         return tryInteract(evt, evt.getTarget());
+        // End consumer integration: addon_ShippingSchedulePilot_2
     }
 
     // Try to interact
     public static boolean tryInteract(PlayerInteractEvent.RightClickBlock evt) {
-        if (evt.getHand() != InteractionHand.MAIN_HAND) {
+        // Consumer integration: addon_ShippingSchedulePilot_3
+        if (evt.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) {
             return false;
         }
         ItemStack held = evt.getItemStack();
@@ -96,7 +99,7 @@ public final class ShippingSchedulePilot {
         if (evt.getLevel().getBlockState(evt.getPos()).getBlock() instanceof BlazeBurnerBlock) {
             return tryBlazeBurnerInteraction(evt);
         }
-        if (!(evt.getLevel().getBlockState(evt.getPos()).getBlock() instanceof SeatBlock)) {
+        if (!(evt.getLevel().getBlockState(evt.getPos()).getBlock() instanceof com.simibubi.create.content.contraptions.actors.seat.SeatBlock)) {
             return false;
         }
         for (SeatEntity seat : evt.getLevel().getEntitiesOfClass(
@@ -108,13 +111,15 @@ public final class ShippingSchedulePilot {
                 }
             }
         }
+        // End consumer integration: addon_ShippingSchedulePilot_3
         return false;
     }
 
     // Try to interact
     private static boolean tryInteract(PlayerInteractEvent evt, Entity target) {
+        // Consumer integration: addon_ShippingSchedulePilot_4
         LivingEntity pilot = resolvePilot(target);
-        if (evt.getHand() != InteractionHand.MAIN_HAND || pilot == null
+        if (evt.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND || pilot == null
                 || !(pilot.getVehicle() instanceof SeatEntity seat)) {
             return false;
         }
@@ -157,6 +162,7 @@ public final class ShippingSchedulePilot {
             remove(evt, player, pilot, controller);
         }
         return true;
+        // End consumer integration: addon_ShippingSchedulePilot_4
     }
 
     // Resolve the pilot
@@ -194,12 +200,14 @@ public final class ShippingSchedulePilot {
             return;
         }
         ItemStack pilotHand = pilot.getMainHandItem();
+        // Consumer integration: addon_ShippingSchedulePilot_5
         if (!pilotHand.isEmpty() && !(pilotHand.getItem() instanceof ShippingScheduleItem)) {
             player.displayClientMessage(Component.translatable(
                     "createthrusters.shipping_schedule.pilot.hands_full").withStyle(ChatFormatting.RED), true);
             finish(evt, InteractionResult.FAIL);
             return;
         }
+        // End consumer integration: addon_ShippingSchedulePilot_5
         if (!controller.installShippingSchedule(schedule, pilot.getUUID(),
                 ShippingAutoRefuelSettings.fromSchedule(schedule))) {
             finish(evt, InteractionResult.FAIL);
@@ -436,12 +444,14 @@ public final class ShippingSchedulePilot {
     public static @org.jetbrains.annotations.Nullable Schedule adjacentPilotSchedule(
             AdvancedContraptionControllerBlockEntity controller
     ) {
+        // Consumer integration: addon_ShippingSchedulePilot_6
         if (controller == null || controller.getLevel() == null) return null;
         LivingEntity pilot = findAdjacentSeatedPilot(controller);
         if (pilot == null) return null;
         ItemStack stack = pilot.getMainHandItem();
         return stack.getItem() instanceof ShippingScheduleItem
                 ? ScheduleItem.getSchedule(controller.getLevel().registryAccess(), stack) : null;
+        // End consumer integration: addon_ShippingSchedulePilot_6
     }
 
     // Write an SCM-owned schedule to the adjacent pilot's already-held item.
@@ -453,7 +463,9 @@ public final class ShippingSchedulePilot {
         LivingEntity pilot = findAdjacentSeatedPilot(controller);
         if (pilot == null) return false;
         ItemStack held = pilot.getMainHandItem();
+        // Consumer integration: addon_ShippingSchedulePilot_7
         if (!(held.getItem() instanceof ShippingScheduleItem)) return false;
+        // End consumer integration: addon_ShippingSchedulePilot_7
         held.set(AllDataComponents.TRAIN_SCHEDULE, schedule.write(controller.getLevel().registryAccess()));
         ShippingAutoRefuelSettings.write(held, ShippingAutoRefuelSettings.fromSchedule(schedule));
         pilot.setItemSlot(EquipmentSlot.MAINHAND, held);
@@ -475,9 +487,11 @@ public final class ShippingSchedulePilot {
             Entity entity = level.getEntity(pilotId);
             if (!(entity instanceof LivingEntity pilot)) continue;
             ItemStack paired = pilot.getMainHandItem();
+            // Consumer integration: addon_ShippingSchedulePilot_8
             if (!(paired.getItem() instanceof ShippingScheduleItem)) {
                 return;
             }
+            // End consumer integration: addon_ShippingSchedulePilot_8
             paired.set(AllDataComponents.TRAIN_SCHEDULE, schedule.write(level.registryAccess()));
             ShippingAutoRefuelSettings.write(paired, ShippingAutoRefuelSettings.fromSchedule(schedule));
             pilot.setItemSlot(EquipmentSlot.MAINHAND, paired);

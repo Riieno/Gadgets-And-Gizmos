@@ -140,7 +140,9 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             return;
         }
         RetainedDisplay display = retained.computeIfAbsent(blockEntity, ignored -> new RetainedDisplay());
+// Consumer integration: display_AccDisplayRenderer_1
         AccHologramWidgetClient.record(blockEntity);
+// End consumer integration: display_AccDisplayRenderer_1
         CompoundTag frame = blockEntity.displayFrame();
         var state = blockEntity.getBlockState();
         long now = net.minecraft.Util.getMillis();
@@ -155,7 +157,9 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         display.feeds.retain();
         if(!refresh){
             AccDisplayGuiProjection.retain(blockEntity);
+// Consumer integration: display_AccDisplayRenderer_2
             DiagnosticTabletGuiProjection.retainAccDisplay(blockEntity.diagnosticTabletSource());
+// End consumer integration: display_AccDisplayRenderer_2
         }
     }
 
@@ -170,10 +174,14 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         display.geometry(frame, true).render(poses, buffers, refresh,
                 target -> renderContent(blockEntity, partialTick, new PoseStack(), target));
         if(refresh){ display.secondaryFrame = frame; display.secondaryState = state; display.lastSecondaryFrame = now; }
+// Consumer integration: display_AccDisplayRenderer_3
         AccHologramWidgetClient.record(blockEntity);
+// End consumer integration: display_AccDisplayRenderer_3
         if(!refresh){
             AccDisplayGuiProjection.retain(blockEntity);
+// Consumer integration: display_AccDisplayRenderer_4
             DiagnosticTabletGuiProjection.retainAccDisplay(blockEntity.diagnosticTabletSource());
+// End consumer integration: display_AccDisplayRenderer_4
         }
     }
 
@@ -218,7 +226,9 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
     // Keep the original layers and layout in the display's local coordinates
     private void renderContent(AccDisplayBlockEntity blockEntity, float partialTick,
                                PoseStack poseStack, MultiBufferSource buffer){
+// Consumer integration: display_AccDisplayRenderer_5
         AccHologramWidgetClient.record(blockEntity);
+// End consumer integration: display_AccDisplayRenderer_5
         CompoundTag frame = blockEntity.displayFrame();
         String state = frame.getString("State");
         if (state.isBlank() || "unbound".equals(state)) {
@@ -239,7 +249,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                 0.5D + right.getStepX() * (blocksWide - 1) * 0.5D, verticalCenter - (blocksHigh - 1) * 0.5D, 0.5D + right.getStepZ() * (blocksWide - 1) * 0.5D);
         poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - facing.toYRot()));
         poseStack.translate(0.0D, 0.0D, renderPlane(displayBlock.displayType(), blockEntity.getBlockState().getValue(AccDisplayBlock.Z_ALIGNMENT)));
-        poseStack.scale(-1.0F / AccDisplayBlockEntity.PIXELS_PER_BLOCK, -1.0F / AccDisplayBlockEntity.PIXELS_PER_BLOCK, 1.0F / AccDisplayBlockEntity.PIXELS_PER_BLOCK);
+        poseStack.scale(-1.0F / com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK, -1.0F / com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK, 1.0F / com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
         poseStack.translate(-pixelWidth * 0.5F, -pixelHeight * 0.5F, 0.0F);
 
         renderSurface(blockEntity, partialTick, poseStack, buffer);
@@ -251,6 +261,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         CompoundTag frame = blockEntity.displayFrame();
         String state = frame.getString("State");
         int pixelWidth = blockEntity.surfacePixelWidth();
+        fillAtZ(0, 0, pixelWidth, blockEntity.surfacePixelHeight(), 0.0F, 0xFF101419, poseStack, buffer);
 
         // ------------------------------------CONTENT LAYOUT------------------------------------
         ListTag sources = frame.getList("Sources", Tag.TAG_COMPOUND);
@@ -285,10 +296,12 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             renderDisplayLink(frame, renderWidth, renderHeight, poseStack, buffer, textScale);
         } else if ("external".equals(state)) {
             CompoundTag external = frame.getCompound("External");
+// Consumer integration: display_AccDisplayRenderer_6
             if (!"diagnostic_tablet".equals(external.getString("Format"))
                     || !DiagnosticTabletGuiProjection.renderAccDisplay(
                     blockEntity.diagnosticTabletSource(), renderWidth, renderHeight,
                     partialTick, poseStack, buffer)) {
+// End consumer integration: display_AccDisplayRenderer_6
                 renderExternal(blockEntity, external, renderWidth, renderHeight, poseStack, buffer, textScale);
             }
         } else if ("crn".equals(state)) {
@@ -321,7 +334,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
     // Draw the taskbar
     private void renderTaskbar(CompoundTag frame, ListTag sources, int width, int top,
                                PoseStack poseStack, MultiBufferSource buffer) {
-        int bottom = top + AccDisplayBlockEntity.TASKBAR_PIXELS;
+        int bottom = top + com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.TASKBAR_PIXELS;
         fillAtZ(0, top, width, bottom, TASKBAR_BASE_Z,
                 0xF20C1319, poseStack, buffer);
         fillAtZ(0, top, width, top + 1, TASKBAR_SELECTION_Z,
@@ -1364,7 +1377,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                     blockEntity.surfacePixelWidth(), blockEntity.surfacePixelHeight());
             extent = Math.max(extent, Math.min(256, (Math.abs(canvas.x()) + Math.abs(canvas.y())
                     + Math.abs(canvas.z()) + Math.hypot(canvas.width(), canvas.height()))
-                    / AccDisplayBlockEntity.PIXELS_PER_BLOCK + 1));
+                    / com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK + 1));
             ListTag elements = node.data().getList("WidgetElements", Tag.TAG_COMPOUND);
             for (int idx = 0; idx < elements.size(); idx++) {
                 CompoundTag elm = AdvancedHudElementBinding.resolvedCopy(
@@ -1377,7 +1390,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                     var authored = element.project(x, y);
                     var projected = canvas.project(authored.x(), authored.y());
                     extent = Math.max(extent, Math.min(256, (Math.hypot(projected.x(), projected.y())
-                            + Math.abs(canvas.z())) / AccDisplayBlockEntity.PIXELS_PER_BLOCK + 1));
+                            + Math.abs(canvas.z())) / com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK + 1));
                 }
             }
         }

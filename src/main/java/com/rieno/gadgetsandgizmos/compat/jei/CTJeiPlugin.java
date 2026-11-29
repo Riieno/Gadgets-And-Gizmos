@@ -580,13 +580,26 @@ public class CTJeiPlugin implements IModPlugin {
     }
 
     // Get the ghost handler
-    private static <M extends GhostItemMenu<?>, S extends AbstractSimiContainerScreen<M>> IGhostIngredientHandler<S> ghostHandler() {
-        GhostIngredientHandler<M> delegate = new GhostIngredientHandler<>();
+    private static <M extends net.minecraft.world.inventory.AbstractContainerMenu, S extends AbstractSimiContainerScreen<M>> IGhostIngredientHandler<S> ghostHandler() {
+        GhostIngredientHandler delegate = new GhostIngredientHandler<>();
         return new IGhostIngredientHandler<>() {
             // Get the targets typed
             @Override
             public <I> List<Target<I>> getTargetsTyped(S screen, ITypedIngredient<I> ingredient, boolean doStart) {
                 try {
+                    if(screen.getMenu() instanceof com.rieno.gadgetsandgizmos.lib.inventory.GhostInventoryMenu<?>){
+                        ItemStack stack = ingredient.getItemStack().orElse(ItemStack.EMPTY);
+                        if(stack.isEmpty()) return List.of();
+                        List<Target<I>> targets = new ArrayList<>();
+                        for(Slot slot : screen.getMenu().slots){
+                            if(!com.rieno.gadgetsandgizmos.lib.inventory.GhostSlotSelection.contains(screen.getMenu(), slot)) continue;
+                            targets.add(new Target<>(){
+                                @Override public Rect2i getArea(){ return new Rect2i(screen.getGuiLeft() + slot.x, screen.getGuiTop() + slot.y, 16, 16); }
+                                @Override public void accept(I ignored){ com.rieno.gadgetsandgizmos.lib.inventory.GhostSlotSelection.accept(screen.getMenu(), slot, stack); }
+                            });
+                        }
+                        return targets;
+                    }
                     return delegate.getTargetsTyped(screen, ingredient, doStart);
                 } catch (Throwable throwable) {
 

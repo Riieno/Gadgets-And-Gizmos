@@ -1,0 +1,8 @@
+{
+  "values": [
+    {
+      "id": "createthrusters:ship_control_module",
+      "required": false
+    }
+  ]
+}

@@ -51,16 +51,19 @@ public final class PaidTabletApps{
         TabletAppRegistry.register(MANIFEST, (ctx, action) -> execute(ctx, action, ManifestApp::execute));
         TabletAppRegistry.register(BLOCKMATES, (ctx, action) -> execute(ctx, action, BlockmatesApp::execute));
         TabletAppRegistry.register(CCTV, (ctx, action) -> execute(ctx, action, CctvApp::execute));
+        TabletAppRegistry.register(SmartConversionApp.APP, (ctx, action) -> execute(ctx, action, SmartConversionApp::execute));
+        SmartConversionApp.register();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerAutomationRuntime.setTransferLimit(
                 () -> com.rieno.gadgetsandgizmos.config.TabletAppsServerConfig.TRANSFER.get());
     }
 
     public static boolean canonical(TabletAppDefinition app){
-        return app == DIGISABLE || app == MANIFEST || app == BLOCKMATES || app == CCTV;
+        return app == DIGISABLE || app == MANIFEST || app == BLOCKMATES || app == CCTV || app == SmartConversionApp.APP;
     }
 
     public static boolean ownsId(net.minecraft.resources.ResourceLocation id){
-        return DIGISABLE.id().equals(id) || MANIFEST.id().equals(id) || BLOCKMATES.id().equals(id) || CCTV.id().equals(id);
+        return DIGISABLE.id().equals(id) || MANIFEST.id().equals(id) || BLOCKMATES.id().equals(id) || CCTV.id().equals(id)
+                || SmartConversionApp.APP.id().equals(id);
     }
 
     public static boolean standalone(net.minecraft.resources.ResourceLocation id){
@@ -69,6 +72,22 @@ public final class PaidTabletApps{
 
     public static boolean readerEnabled(net.minecraft.resources.ResourceLocation id){
         return DIGISABLE.id().equals(id) || BLOCKMATES.id().equals(id) || CCTV.id().equals(id);
+    }
+
+    // List contextual apps offered by the block a placed tablet is mounted on
+    public static List<net.minecraft.resources.ResourceLocation> contextualApps(TabletActionContext ctx){
+        if(ctx == null || !ctx.placedSource()) return List.of();
+        return com.rieno.gadgetsandgizmos.lib.tablet.TabletContextualApps.available(TabletAppTargets.support(ctx));
+    }
+
+    // Contextual apps are never installed, so accept them while the placed tablet's mounted block offers them
+    public static boolean contextualOffered(com.rieno.gadgetsandgizmos.content.DiagnosticTabletBlockEntity tablet,
+                                            net.minecraft.resources.ResourceLocation app){
+        if(tablet == null || tablet.getLevel() == null
+                || !com.rieno.gadgetsandgizmos.lib.tablet.TabletContextualApps.contextual(app)) return false;
+        var support = tablet.getLevel().getBlockEntity(tablet.getBlockPos().relative(
+                tablet.getBlockState().getValue(com.rieno.gadgetsandgizmos.content.DiagnosticTabletBlock.FACING).getOpposite()));
+        return com.rieno.gadgetsandgizmos.lib.tablet.TabletContextualApps.supports(app, support);
     }
 
     public static boolean inspectManifest(net.minecraft.server.level.ServerPlayer player, java.util.UUID tabletId,

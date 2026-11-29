@@ -47,7 +47,6 @@ import com.simibubi.create.content.trains.schedule.destination.DestinationInstru
 import com.simibubi.create.content.trains.schedule.destination.FetchPackagesInstruction;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -79,7 +78,7 @@ import java.util.Collections;
 import java.util.WeakHashMap;
 
 // Drive an SCM through shipping stops while keeping pilot, docking and cargo state resumable
-public final class ShippingScheduleRuntime {
+public final class ShippingScheduleRuntime implements ShippingScheduleService {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -191,7 +190,7 @@ public final class ShippingScheduleRuntime {
     // Current entry
     private int currentEntry;
     // Tracked coupling endpoints
-    private List<ShipCouplerBlockEntity.EndpointKey> couplingEndpoints = List.of();
+    private List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> couplingEndpoints = List.of();
     // Current route throttle
     private double routeThrottle = 0.6D;
     // Route speed
@@ -402,7 +401,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Resume the schedule after loading
-    void resumeAfterLoad() {
+    public void resumeAfterLoad() {
         LIVE_RUNTIMES.add(this);
         shutdownSnapshotPending = false;
         runtimeValidated = false;
@@ -425,7 +424,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Force the resume after load
-    void forceResumeAfterLoad() {
+    public void forceResumeAfterLoad() {
         if (schedule == null || schedule.entries.isEmpty()) {
             return;
         }
@@ -449,7 +448,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Suspend the chunk unload
-    void suspendForChunkUnload() {
+    public void suspendForChunkUnload() {
         runtimeValidated = false;
         cachedPilot = null;
         invalidPilotSinceTick = Long.MIN_VALUE;
@@ -846,7 +845,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Check if this requires control after load
-    boolean requiresControlAfterLoad() {
+    public boolean requiresControlAfterLoad() {
         return schedule != null && !schedule.entries.isEmpty() && pilotId != null
                 && phase != Phase.IDLE && phase != Phase.PAUSED
                 && (phase != Phase.DONE || connectorlessHoverTarget != null
@@ -866,7 +865,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Detach the pilot for schematic import
-    void detachPilotForSchematicImport() {
+    public void detachPilotForSchematicImport() {
         pilotId = null;
         blazeBurnerPilot = false;
         cachedPilot = null;
@@ -1369,7 +1368,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Check if this has present pilot
-    boolean hasPresentPilot() {
+    public boolean hasPresentPilot() {
         return hasValidPilot();
     }
 
@@ -4743,7 +4742,7 @@ public final class ShippingScheduleRuntime {
     }
 
     // Refresh schedule estimates without rewriting its authored percentage or active destination
-    void refreshSpeedLimit(){
+    public void refreshSpeedLimit(){
         routeSpeed = controller.getShipSpeedLimit().percentage(routeThrottle, MAX_CRUISE_SPEED);
     }
 

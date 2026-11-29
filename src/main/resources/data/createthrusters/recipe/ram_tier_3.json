@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BGB",
+    "GCG",
+    "BGB"
+  ],
+  "key": {
+    "B": {
+      "item": "createthrusters:blackstone_alloy"
+    },
+    "G": {
+      "item": "minecraft:gold_nugget"
+    },
+    "C": {
+      "item": "createthrusters:ram_tier_2"
+    }
+  },
+  "result": {
+    "id": "createthrusters:ram_tier_3",
+    "count": 1
+  }
+}

@@ -9,6 +9,7 @@ package com.rieno.gadgetsandgizmos.compat.simulated;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
 import com.rieno.gadgetsandgizmos.lib.physics.SableTransformApi;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityLookupApi;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -303,60 +304,62 @@ public final class SimulatedHelper {
 
     // Find the block entity including sub levels
     public static @Nullable BlockEntity findBlockEntityIncludingSubLevels(Level level, BlockPos pos) {
-        return BlockEntityLookupApi.findIncludingSubLevels(level, pos);
+        return WorldSpaces.find(level, null, pos, WorldSpaces.SearchMode.INCLUDING_SUBLEVELS);
     }
 
     // Resolve the block position including sub levels
     public static BlockEntityLookupApi.ResolvedBlockPosition resolveBlockPositionIncludingSubLevels(
             Level level, BlockPos pos) {
+        if(!WorldSpaces.isPhysicsAvailable()) return new BlockEntityLookupApi.ResolvedBlockPosition(pos, null);
         return BlockEntityLookupApi.resolveIncludingSubLevels(level, pos);
     }
 
     // Find the block entity including sub levels
     public static <T extends BlockEntity> @Nullable T findBlockEntityIncludingSubLevels(Level level, BlockPos pos, Class<T> type) {
-        return BlockEntityLookupApi.findIncludingSubLevels(level, pos, type);
+        return WorldSpaces.find(level, null, pos, WorldSpaces.SearchMode.INCLUDING_SUBLEVELS, type);
     }
 
     // Find the block entity
     public static @Nullable BlockEntity findBlockEntity(Level level, @Nullable UUID subLevelId, BlockPos pos) {
-        return BlockEntityLookupApi.find(level, subLevelId, pos);
+        return WorldSpaces.find(level, subLevelId, pos, WorldSpaces.SearchMode.ANY);
     }
 
     // Find the block entity exact
     public static @Nullable BlockEntity findBlockEntityExact(Level level, @Nullable UUID subLevelId, BlockPos pos) {
-        return BlockEntityLookupApi.findExact(level, subLevelId, pos);
+        return WorldSpaces.find(level, subLevelId, pos, WorldSpaces.SearchMode.EXACT);
     }
 
     // Find the loaded block entity exact
     public static @Nullable BlockEntity findLoadedBlockEntityExact(Level level, @Nullable UUID subLevelId,
                                                                     BlockPos pos) {
-        return BlockEntityLookupApi.findLoadedExact(level, subLevelId, pos);
+        return WorldSpaces.find(level, subLevelId, pos, WorldSpaces.SearchMode.LOADED_EXACT);
     }
 
     // Find the block entity
     public static <T extends BlockEntity> @Nullable T findBlockEntity(Level level, @Nullable UUID subLevelId, BlockPos pos, Class<T> type) {
-        return BlockEntityLookupApi.find(level, subLevelId, pos, type);
+        return WorldSpaces.find(level, subLevelId, pos, WorldSpaces.SearchMode.ANY, type);
     }
 
     // Find the block entity in sublevel
     public static <T extends BlockEntity> @Nullable T findBlockEntityInSubLevel(Object subLevel, BlockPos pos, Class<T> type) {
+        if(!WorldSpaces.isPhysicsAvailable()) return null;
         return BlockEntityLookupApi.findInSubLevel(
                 subLevel instanceof SubLevel sableSubLevel ? sableSubLevel : null, pos, type);
     }
 
     // Get the distance squared with sub levels
     public static double distanceSquaredWithSubLevels(Level level, Vec3 from, Vec3 to) {
-        return SableTransformApi.distanceSquared(level, from, to);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.distanceSquared(level, from, to);
     }
 
     // Convert the simulated to containing local direction
     public static Vec3 toContainingLocalDirection(BlockEntity blockEntity, Vec3 worldDirection) {
-        return SableTransformApi.toLocalDirection(blockEntity, worldDirection);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toLocalDirection(blockEntity, worldDirection);
     }
 
     // Convert the simulated to containing world direction
     public static Vec3 toContainingWorldDirection(BlockEntity blockEntity, Vec3 localDirection) {
-        return SableTransformApi.toWorldDirection(blockEntity, localDirection);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldDirection(blockEntity, localDirection);
     }
 
     // Convert the simulated to containing local direction
@@ -391,7 +394,7 @@ public final class SimulatedHelper {
 
     // Convert the simulated to containing world position
     public static Vec3 toContainingWorldPosition(BlockEntity blockEntity, Vec3 localPosition) {
-        return SableTransformApi.toWorldPosition(blockEntity, localPosition);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(blockEntity, localPosition);
     }
 
     // Convert the simulated to global world position
@@ -422,7 +425,7 @@ public final class SimulatedHelper {
 
     // Convert the simulated to containing local position
     public static Vec3 toContainingLocalPosition(BlockEntity blockEntity, Vec3 worldPosition) {
-        return SableTransformApi.toLocalPosition(blockEntity, worldPosition);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toLocalPosition(blockEntity, worldPosition);
     }
 
     // Convert the simulated to block local hit position
@@ -517,16 +520,16 @@ public final class SimulatedHelper {
 
     // Get the project out of sublevel
     public static Vec3 projectOutOfSubLevel(Level level, Vec3 pos) {
-        return SableTransformApi.projectOutOne(level, pos);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.projectOutOne(level, pos);
     }
 
     // Get the project out of sub levels
     public static Vec3 projectOutOfSubLevels(Level level, Vec3 pos) {
-        return SableTransformApi.projectOut(level, pos);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.projectOut(level, pos);
     }
 
     // Get the containing sublevel id
     public static @Nullable UUID getContainingSubLevelId(BlockEntity blockEntity) {
-        return SableLevelApi.containingId(blockEntity);
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(blockEntity);
     }
 }

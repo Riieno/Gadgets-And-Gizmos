@@ -8,8 +8,6 @@ package com.rieno.gadgetsandgizmos.content.advanced;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import net.minecraft.nbt.CompoundTag;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 

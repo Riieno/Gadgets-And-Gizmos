@@ -17,6 +17,7 @@ import com.rieno.gadgetsandgizmos.lib.client.tablet.TabletResourceGauge;
 import com.rieno.gadgetsandgizmos.lib.client.tablet.FluidGaugeLayout;
 import com.rieno.gadgetsandgizmos.lib.client.ui.ItemCountRenderer;
 import com.rieno.gadgetsandgizmos.lib.inventory.TransferRateUnit;
+import com.rieno.gadgetsandgizmos.lib.text.LocalizedText;
 import com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridPortableBattery;
 import com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.Manifest;
 import com.rieno.gadgetsandgizmos.registry.CTItems;
@@ -54,14 +55,35 @@ public final class SmartContainerManifestRenderer extends PaintedContainerRender
     protected void renderBody(TabletAppClientContext ctx, State state){
         switch(ctx.tab().id()){
             case "storage" -> storage(ctx, (ContainerState)state);
+            case "revert" -> revert(ctx, state);
             case "transfers" -> transfers(ctx, (ContainerState)state);
             case "resources" -> {
-                if("tank".equals(ctx.data().getString("ContainerKind"))) tankResources(ctx, state);
+                if("tank".equals(ctx.data().getString("ContainerKind")) && !ctx.data().getBoolean("Converted")) tankResources(ctx, state);
                 else if(ctx.data().getBoolean("PowerGrid")) batteryResources(ctx, state);
                 else renderResources(ctx, state);
             }
             default -> super.renderBody(ctx, state);
         }
+    }
+
+    // Only converted storage offers the Convert Back tab, placed after Transfers
+    @Override protected boolean tabVisible(TabletAppClientContext ctx, com.rieno.gadgetsandgizmos.lib.tablet.TabletTabDefinition tab){
+        return !"revert".equals(tab.id()) || ctx.data().getBoolean("Converted");
+    }
+
+    // Match the conversion app: container name, status, the fluid warning and the convert back button
+    private void revert(TabletAppClientContext ctx, State state){
+        var data = ctx.data();
+        if(!data.getBoolean("Converted")){
+            text(ctx, LocalizedText.get("createthrusters.smart_conversion.unsupported"), 16, 42, 288, 35, .8F, TEXT, true);
+            return;
+        }
+        boolean blocked = data.getBoolean("MultipleFluids");
+        text(ctx, LocalizedText.read(data, "Name").getString(), 16, 30, 288, 14, 1F, GOLD, true);
+        text(ctx, LocalizedText.get("createthrusters.smart_conversion.status_smart"), 16, 50, 288, 30, .75F, TEXT, true);
+        if(blocked) text(ctx, LocalizedText.get("createthrusters.smart_conversion.multiple_fluids"), 16, 108, 288, 24, .7F, RED, true);
+        button(ctx, state, 83, 92, 154, LocalizedText.get("createthrusters.smart_conversion.revert"), !blocked,
+                () -> ctx.actions().send("revert", ""));
     }
 
     private void batteryResources(TabletAppClientContext ctx, State state){

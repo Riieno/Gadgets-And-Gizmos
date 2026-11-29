@@ -10,7 +10,6 @@ package com.rieno.gadgetsandgizmos.content;
 
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphImageAssets;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
-import com.simibubi.create.Create;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -185,14 +184,14 @@ final class ControllerSqliteStore {
         Connection connection = connection(level);
         if(connection == null) return List.of();
         try{ return LUA_SOURCES.functions(connection, "lua_controller", owner.toString()); }
-        catch(SQLException ex){ Create.LOGGER.warn("Cannot load Lua functions", ex); return List.of(); }
+        catch(SQLException ex){ com.mojang.logging.LogUtils.getLogger().warn("Cannot load Lua functions", ex); return List.of(); }
     }
 
     static synchronized java.util.Set<String> deletedLuaFunctions(Level level, UUID owner){
         Connection connection = connection(level);
         if(connection == null) return java.util.Set.of();
         try{ return LUA_SOURCES.deletedFunctions(connection, "lua_controller", owner.toString()); }
-        catch(SQLException ex){ Create.LOGGER.warn("Cannot load deleted Lua functions", ex); return java.util.Set.of(); }
+        catch(SQLException ex){ com.mojang.logging.LogUtils.getLogger().warn("Cannot load deleted Lua functions", ex); return java.util.Set.of(); }
     }
 
     static synchronized boolean deleteLuaFunction(Level level, UUID owner, String graphOwner, String id){
@@ -205,7 +204,7 @@ final class ControllerSqliteStore {
             connection.commit(); return true;
         }catch(SQLException ex){
             try{ connection.rollback(); }catch(SQLException ignored){}
-            Create.LOGGER.warn("Cannot delete Lua function", ex); return false;
+            com.mojang.logging.LogUtils.getLogger().warn("Cannot delete Lua function", ex); return false;
         }finally{ try{ connection.setAutoCommit(true); }catch(SQLException ignored){} }
     }
 
@@ -213,7 +212,7 @@ final class ControllerSqliteStore {
         Connection connection = connection(level);
         if(connection == null) return false;
         try{ return LUA_SOURCES.saveFunction(connection, "lua_controller", owner.toString(), function, createOnly); }
-        catch(SQLException ex){ Create.LOGGER.warn("Cannot store Lua function", ex); return false; }
+        catch(SQLException ex){ com.mojang.logging.LogUtils.getLogger().warn("Cannot store Lua function", ex); return false; }
     }
 
     // Code edits write this entry only; graph rows, manifests, history and revisions are untouched
@@ -221,7 +220,7 @@ final class ControllerSqliteStore {
         Connection connection = connection(level);
         if(connection == null) return false;
         try{ return LUA_SOURCES.updateDefinition(connection, "lua_controller", owner.toString(), function); }
-        catch(SQLException ex){ Create.LOGGER.warn("Cannot update Lua ports", ex); return false; }
+        catch(SQLException ex){ com.mojang.logging.LogUtils.getLogger().warn("Cannot update Lua ports", ex); return false; }
     }
 
     // Source-only compare-and-set results include the actual SQL baseline for retrying editors
@@ -231,7 +230,7 @@ final class ControllerSqliteStore {
                 com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore.SourceStatus.UNAVAILABLE, null);
         try{ return LUA_SOURCES.writeSource(connection, "lua_controller", owner.toString(), id, previous, source); }
         catch(SQLException ex){
-            Create.LOGGER.warn("Cannot update Lua source", ex);
+            com.mojang.logging.LogUtils.getLogger().warn("Cannot update Lua source", ex);
             return new com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore.SourceWrite(
                     com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore.SourceStatus.UNAVAILABLE, null);
         }
@@ -288,7 +287,7 @@ final class ControllerSqliteStore {
                 return snapshot;
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load controller {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load controller {} from SQLite", manifestId, err);
             return null;
         }
     }
@@ -299,7 +298,7 @@ final class ControllerSqliteStore {
         try {
             return loadControllerAliasGraph(connection, controllerId);
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load graph alias for controller {}", controllerId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load graph alias for controller {}", controllerId, err);
             return null;
         }
     }
@@ -381,7 +380,7 @@ final class ControllerSqliteStore {
                 connection.setAutoCommit(previousAutoCommit);
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to bind controller {} to alias {}", controllerId, alias, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to bind controller {} to alias {}", controllerId, alias, err);
             return null;
         }
     }
@@ -421,7 +420,7 @@ final class ControllerSqliteStore {
                 connection.setAutoCommit(previousAutoCommit);
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to publish graph alias for controller {}", controllerId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to publish graph alias for controller {}", controllerId, err);
             return null;
         }
     }
@@ -481,7 +480,7 @@ final class ControllerSqliteStore {
                 }
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to find SCM persistence in SQLite", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to find SCM persistence in SQLite", err);
             return null;
         }
     }
@@ -514,7 +513,7 @@ final class ControllerSqliteStore {
             statement.setString(4, Instant.now().toString());
             return statement.executeUpdate() > 0;
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to save SCM persistence to SQLite", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to save SCM persistence to SQLite", err);
             return false;
         }
     }
@@ -565,7 +564,7 @@ final class ControllerSqliteStore {
             }
         } catch (SQLException err) {
             LINKER_TARGET_CACHE.invalidate(connection, manifestId);
-            Create.LOGGER.warn("Failed to load linker {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load linker {} from SQLite", manifestId, err);
             return null;
         }
     }
@@ -599,7 +598,7 @@ final class ControllerSqliteStore {
                         ContraptionNetworkLinkerData.TargetMode.byId(res.getString("target_mode")));
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load linker header {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load linker header {} from SQLite", manifestId, err);
             return null;
         }
     }
@@ -620,7 +619,7 @@ final class ControllerSqliteStore {
                 return res.next() ? Math.max(0, res.getInt(1)) : 0;
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load linker revision {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load linker revision {} from SQLite", manifestId, err);
             return 0;
         }
     }
@@ -637,7 +636,7 @@ final class ControllerSqliteStore {
         try {
             return loadStoredGraphs(connection, "linker", manifestId);
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load stored graphs for linker {}", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load stored graphs for linker {}", manifestId, err);
             return new ListTag();
         }
     }
@@ -656,7 +655,7 @@ final class ControllerSqliteStore {
                     () -> loadLinkerTargetsWithPresence(connection, manifestId));
         } catch (SQLException err) {
             LINKER_TARGET_CACHE.invalidate(connection, manifestId);
-            Create.LOGGER.warn("Failed to load linker targets {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load linker targets {} from SQLite", manifestId, err);
             return new LinkerTargets(false, null, null, null, List.of());
         }
     }
@@ -773,7 +772,7 @@ final class ControllerSqliteStore {
                     revision, hash));
             return snapshot;
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to save controller {} to SQLite", id, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to save controller {} to SQLite", id, err);
             return null;
         }
     }
@@ -874,7 +873,7 @@ final class ControllerSqliteStore {
                     ControllerManifestStore.STORAGE_VERSION, "contraption_network_linker",
                     new CompoundTag(), new CompoundTag(), new CompoundTag(), linkerCopy);
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to save linker {} to SQLite", id, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to save linker {} to SQLite", id, err);
             return null;
         }
     }
@@ -897,7 +896,7 @@ final class ControllerSqliteStore {
             }
             return deleted;
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to delete controller {} from SQLite", manifestId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to delete controller {} from SQLite", manifestId, err);
             return false;
         }
     }
@@ -920,7 +919,7 @@ final class ControllerSqliteStore {
                 }
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to read linkers from SQLite", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to read linkers from SQLite", err);
             return 0;
         }
 
@@ -976,7 +975,7 @@ final class ControllerSqliteStore {
                 }
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to find linked assignments for broken block {}", blockPos, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to find linked assignments for broken block {}", blockPos, err);
             return new BrokenBlockCleanup(0, 0);
         }
         if (owners.isEmpty()) {
@@ -1005,7 +1004,7 @@ final class ControllerSqliteStore {
                     controllerIds.add(attachedControllerId);
                 }
             } catch (SQLException err) {
-                Create.LOGGER.warn("Failed to find the controller attached to linker {}", linkerId, err);
+                com.mojang.logging.LogUtils.getLogger().warn("Failed to find the controller attached to linker {}", linkerId, err);
             }
         }
 
@@ -1064,7 +1063,7 @@ final class ControllerSqliteStore {
                 }
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to list linker data from SQLite", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to list linker data from SQLite", err);
             return List.of();
         }
 
@@ -1084,7 +1083,7 @@ final class ControllerSqliteStore {
             try {
                 connection.close();
             } catch (SQLException err) {
-                Create.LOGGER.warn("Failed to close controller SQLite database", err);
+                com.mojang.logging.LogUtils.getLogger().warn("Failed to close controller SQLite database", err);
             }
         }
         CONNECTIONS.clear();
@@ -1115,7 +1114,7 @@ final class ControllerSqliteStore {
             CONNECTIONS.put(normalized, connection);
             return connection;
         } catch (SQLException | IOException err) {
-            Create.LOGGER.warn("Controller SQLite database is unavailable", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Controller SQLite database is unavailable", err);
             return null;
         }
     }
@@ -2059,7 +2058,7 @@ final class ControllerSqliteStore {
                         parseUuid(res.getString("sublevel_id")));
             }
         } catch (SQLException err) {
-            Create.LOGGER.warn("Failed to load controller owner metadata for {}", controllerId, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to load controller owner metadata for {}", controllerId, err);
             return null;
         }
     }
@@ -2117,7 +2116,7 @@ final class ControllerSqliteStore {
             NbtIo.writeCompressed(tag, output);
             return output.toByteArray();
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to encode SQLite NBT blob", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to encode SQLite NBT blob", err);
             return null;
         }
     }
@@ -2130,7 +2129,7 @@ final class ControllerSqliteStore {
         try {
             return NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.unlimitedHeap());
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to decode SQLite NBT blob", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to decode SQLite NBT blob", err);
             return new CompoundTag();
         }
     }

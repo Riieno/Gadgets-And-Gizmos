@@ -14,7 +14,6 @@ import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
 import com.rieno.gadgetsandgizmos.lib.physics.MovingReferenceFrame;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsMotionApi;
 import com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionDirectThrottleAccess;
-import com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead;
 import com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionVectorThrusterAngleAccess;
 import com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionVectorThrusterAngles;
 import com.rieno.gadgetsandgizmos.compat.createrailwaysnavigator.RailwayNavigatorGraphCompat;
@@ -31,7 +30,6 @@ import com.rieno.gadgetsandgizmos.lib.physics.SubLevelParticleOcclusion;
 import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyHullApi;
 import com.rieno.gadgetsandgizmos.lib.navigation.RouteObstacleScan;
 import com.rieno.gadgetsandgizmos.lib.navigation.StaggeredWorkQueue;
-import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphCatalog;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime;
@@ -43,7 +41,6 @@ import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockIndex;
 import com.rieno.gadgetsandgizmos.lib.control.ControlDomains;
 import com.rieno.gadgetsandgizmos.lib.control.OrientationMath;
 import com.rieno.gadgetsandgizmos.lib.util.ReflectionMethods;
-import com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
 import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyBoundsApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyArticulationTelemetryApi;
@@ -62,6 +59,7 @@ import com.rieno.gadgetsandgizmos.lib.navigation.TickWorkBudget;
 import com.rieno.gadgetsandgizmos.lib.probe.LoadedTerrainAccess;
 import com.rieno.gadgetsandgizmos.lib.navigation.OrientedHull;
 import com.rieno.gadgetsandgizmos.lib.navigation.ObstacleDetourPlanner;
+import com.rieno.gadgetsandgizmos.lib.navigation.CruiseAltitudeEscape;
 import com.rieno.gadgetsandgizmos.lib.navigation.ReactiveCollisionAvoidance;
 import com.rieno.gadgetsandgizmos.lib.navigation.TrafficCoordinator;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicalConnectionApi;
@@ -89,7 +87,6 @@ import com.rieno.gadgetsandgizmos.lib.scm.ScmControlMode;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmControlModeRegistry;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmCommandRouting;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmMotionDamping;
-import com.rieno.gadgetsandgizmos.lib.scm.ScmStateFeedback;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmControlInputs;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmLeggedGait;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmLeggedLocomotion;
@@ -105,6 +102,9 @@ import com.rieno.gadgetsandgizmos.lib.scm.ScmArticulatedFlightControl;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmDockingCollisionPolicy;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmDockingOrientation;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmPropulsionAvailability;
+import com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionLidarAccess;
+import com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess;
+import com.rieno.gadgetsandgizmos.lib.control.NozzleControl;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmFlightBehavior;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmMapCompositionApi;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmTarget;
@@ -120,6 +120,8 @@ import com.rieno.gadgetsandgizmos.lib.scm.ScmSpeedGroupAllocator;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmPoseControl;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmGeometryFrame;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmActuatorGeometry;
+import com.rieno.gadgetsandgizmos.lib.scm.ScmIntegratingControl;
+import com.rieno.gadgetsandgizmos.lib.scm.ScmNavigationDelegateRegistry;
 import com.rieno.gadgetsandgizmos.lib.seat.MountedSeatRegistry;
 import com.rieno.gadgetsandgizmos.lib.physics.SableTransformApi;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
@@ -160,7 +162,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
-import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3fc;
@@ -189,7 +190,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 // Map the ship and handle pilot, graph and schedule control
-public final class ShipControlModuleRuntime {
+public final class ShipControlModuleRuntime implements ShipControlService {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -234,6 +235,10 @@ public final class ShipControlModuleRuntime {
     private static final double COLLISION_SCAN_RANGE =
             AdvancedGraphCatalog.DEFAULT_COLLISION_DETECTION_DISTANCE;
     private static final double COLLISION_HULL_MARGIN = 0.125D;
+    // How often lidars on the assembly are rediscovered
+    private static final long LIDAR_DISCOVERY_TICKS = 40L;
+    // A lidar must face within 45 degrees of a side to count towards that side's clearance
+    private static final double LIDAR_SIDE_MIN_DOT = 0.7071D;
     private static final double SCM_LOADING_SUPPORT_BODY_GAP = 3.0D;
     private static final long SCM_LOADING_SUPPORT_REFRESH_TICKS = 20L;
     private static final long EXTERNAL_CONNECTION_PROBE_TICKS = 10L;
@@ -319,6 +324,38 @@ public final class ShipControlModuleRuntime {
     private static final double GROUND_NAVIGATION_MIN_CORNER_SPEED = 0.35D;
     private static final double GROUND_NAVIGATION_AVOIDANCE_SPEED = 1.5D;
     private static final long ROUTE_TRAFFIC_INTENT_STALE_TICKS = 4L;
+    // Default fastest rate an SCM-driven bearing head is moved toward its target
+    private static final double BEARING_SLEW_DEGREES_PER_SECOND = 180.0D;
+    // Default distance to a head-on conflict at which ships move right to pass
+    private static final double HEAD_ON_PASSING_DISTANCE = 32.0D;
+    // Lift face response to each block of altitude error
+    private static final double FACE_LIFT_ALTITUDE_GAIN = 0.2D;
+    // Lift face damping against vertical speed
+    private static final double FACE_LIFT_VELOCITY_GAIN = 0.6D;
+    // Share of a rotational face's held level bled off each tick
+    private static final double FACE_ROTATION_LEAK = 0.05D;
+    // Share of the lift demand added to a lift face's retained level each tick
+    private static final double FACE_LIFT_INTEGRAL_RATE = 0.02D;
+    // Immediate share of the lift demand applied on top of the retained level
+    private static final double FACE_LIFT_PROPORTIONAL = 0.5D;
+    // Largest nozzle coordinate change per tick, as a fraction of the vector engine's half angle
+    private static final double PROPULSION_VECTOR_MAX_STEP = 1.0D;
+    // Propulsion nozzles close 20% of their angle error per tick, about a quarter second to follow
+    private static final double PROPULSION_NOZZLE_LAG_SECONDS = 0.25D;
+    // Cost of tilting a vector actuator off its neutral axis, so fixed thrusters and small tilts are used first
+    private static final double VECTOR_LATERAL_PENALTY = 0.1D;
+    // Default share of its remaining tilt error a vector bearing head closes each tick while the SCM steers it
+    private static final double BEARING_TILT_RESPONSE = 0.6D;
+    // Bearing heads ease toward their command and then move the mounted body, about a third of a second to follow
+    private static final double BEARING_HEAD_LAG_SECONDS = 0.3D;
+    // Share of full thrust below which a vector engine's nozzle is held instead of re-aimed
+    private static final double PROPULSION_VECTOR_IDLE_SHARE = 0.03D;
+    // Share of the remaining nozzle error closed each tick
+    private static final double PROPULSION_VECTOR_SMOOTHING = 1.0D;
+    // Highest climb above the current position searched for a clear cruising altitude
+    private static final double CRUISE_ALTITUDE_MAX_CLIMB = 64.0D;
+    // Ticks between cruising altitude searches while a command stays blocked
+    private static final long CRUISE_ALTITUDE_RETRY_TICKS = 20L;
     private static final Map<ServerLevel, TrafficCoordinator> TRAFFIC_COORDINATORS = new WeakHashMap<>();
     private static final RouteTrafficPriority.Settings ROUTE_TRAFFIC_SETTINGS =
             new RouteTrafficPriority.Settings(
@@ -340,6 +377,13 @@ public final class ShipControlModuleRuntime {
     private static final double AIRCRAFT_FORWARD_ALIGNMENT = 0.65D;
     private static final double AIRCRAFT_MIN_MANEUVER_SPEED = 0.3D;
     private static final System.Logger LOGGER = System.getLogger(ShipControlModuleRuntime.class.getName());
+    // Group references detached into the world by a disassembly, keyed by level and world position
+    private static final Map<ServerLevel, Map<BlockPos, List<ParkedReference>>> PARKED_REFERENCES = new WeakHashMap<>();
+
+    static{
+        com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockTransfers.register(ShipControlModuleRuntime::followBlockTransfers);
+    }
+
     private static final Set<ShipControlModuleRuntime> LIVE_RUNTIMES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     // Raw SCM decision capture is dormant unless a brain overlay or graph node consumes it.
@@ -456,10 +500,32 @@ public final class ShipControlModuleRuntime {
     private final Map<AssemblyUnitIdentity, Double> articulatedFlightControls = new LinkedHashMap<>();
     // Current live navigation direction for cruise propulsion allocation
     private Vec3 cruiseTravelDirectionRoot = Vec3.ZERO;
+    // Map fingerprint and base value of the cached steering lag estimate
+    private String steeringLagKey = "";
+    private double steeringLagBase;
+    private boolean steeringVectorBearings;
+    // Last solved force for each gimbaled bearing and thruster, used to warm-start the next solve
+    private final Map<String, Vec3> gimbalForces = new HashMap<>();
+    // Last pose commanded to each bearing, the base for its rate-limited ramp
+    private final Map<Integer, ShipBearingPlanner.Pose> bearingCommands = new HashMap<>();
+    // Last allocated force for each vector engine, used to warm-start the next solve
+    private final Map<Integer, Vec3> previousVectorForces = new HashMap<>();
+    // Last smoothed nozzle command for each Propulsion vector engine
+    private final Map<String, Vec3> propulsionVectorCommands = new HashMap<>();
+    // Navigation command currently steered by an integration autopilot through the wrench sources
+    private @Nullable String steeringDelegatedCommand;
+    // Raised cruising altitudes held by blocked flight commands
+    private final Map<String, CruiseHold> cruiseHolds = new HashMap<>();
+    // Last tick each command passed a head-on ship on its right
+    private final Map<String, Long> headOnPassingTicks = new HashMap<>();
+    // Next tick each command may search for a cruising altitude again
+    private final Map<String, Long> cruiseProbeRetry = new HashMap<>();
     private UUID precisionAllocationMapId;
     private double[] previousPrecisionControls = new double[0];
     // Tracked closed-loop face values
     private final Map<String, Double> regulatedFaceControlValues = new HashMap<>();
+    // Retained output level for each slow lift face while closed-loop control owns it
+    private final Map<String, Double> integratedFaceControlValues = new HashMap<>();
     // Cached optional articulated body relations for the current IK control tick
     private long ikRelationSnapshotTick = Long.MIN_VALUE;
     private @Nullable UUID ikRelationSnapshotRootId;
@@ -700,6 +766,12 @@ public final class ShipControlModuleRuntime {
     // Tracked collision telemetry states
     private final Map<CollisionTelemetryKey, CollisionTelemetryState>
             collisionTelemetryStates = new LinkedHashMap<>();
+    // Propulsion lidars on the assembly, rediscovered every couple of seconds
+    private List<ShipLidar> shipLidars = List.of();
+    private long shipLidarsTick = Long.MIN_VALUE;
+    // Lidar readings for the current tick
+    private List<LidarReading> lidarReadings = List.of();
+    private long lidarReadingsTick = Long.MIN_VALUE;
     // Collision ctx tick
     private long collisionCtxTick = Long.MIN_VALUE;
     // Current collision ctx
@@ -780,9 +852,11 @@ public final class ShipControlModuleRuntime {
     private @Nullable UUID navigationResidencySyncRootId;
     private @Nullable UUID inactiveResidencyRootId;
     private long inactiveResidencyTopologyTick = Long.MIN_VALUE;
+    // Consumer integration: addon_ShipControlModuleRuntime_1
     // Allocation workspace
     // Tracked damage protected thrusters
     private final Set<ThrusterBlockEntity> damageProtectedThrusters = new HashSet<>();
+    // End consumer integration: addon_ShipControlModuleRuntime_1
     // Last damage protection refresh tick
     private long lastDamageProtectionRefreshTick = Long.MIN_VALUE;
     // Last CRN display publish tick
@@ -1044,7 +1118,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Read only the active route's retained geometry; map viewers never start planning or advance its cursor
-    com.rieno.gadgetsandgizmos.lib.navigation.NavigationMapData.Route navigationMapRoute(Vec3 position, Vec3 fallbackTarget){
+    public com.rieno.gadgetsandgizmos.lib.navigation.NavigationMapData.Route navigationMapRoute(Vec3 position, Vec3 fallbackTarget){
         for(var entry : activeCommands.entrySet()){
             var command = entry.getValue();
             if(command.disabled() || completedCommands.contains(entry.getKey())
@@ -1075,7 +1149,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Read the actual command's complete remaining route without planning, moving its cursor or waking physics
-    NavigationProgress navigationProgress(){
+    public NavigationProgress navigationProgress(){
         if(!controller.isControllerRuntimeLoaded()) return NavigationProgress.INACTIVE;
         Telemetry current = telemetry();
         if(!current.available()) return NavigationProgress.INACTIVE;
@@ -1921,7 +1995,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Write completed schedule legs into the controller manifest stored by SQLite.
-    void writePrecalculatedRouteCache(CompoundTag parent) {
+    public void writePrecalculatedRouteCache(CompoundTag parent) {
         ListTag stored = new ListTag();
         for (CompletedScheduledRoute route : completedScheduledRoutes) {
             stored.add(route.toTag());
@@ -1939,7 +2013,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Restore only complete route legs; in-progress searches are intentionally restarted from live geometry.
-    void readPrecalculatedRouteCache(CompoundTag parent) {
+    public void readPrecalculatedRouteCache(CompoundTag parent) {
         completedScheduledRoutes.clear();
         routeHazards.clear();
         if (parent == null) {
@@ -1956,7 +2030,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Delete every prepared schedule route without changing the owning schedule.
-    boolean deleteScheduledRoutes() {
+    public boolean deleteScheduledRoutes() {
         boolean changed = clearScheduledRouteCache();
         if (changed) controller.saveControllerManifestNow();
         return changed;
@@ -2091,6 +2165,7 @@ public final class ShipControlModuleRuntime {
         if(level == null) return null;
         TrafficCoordinator coordinator = TRAFFIC_COORDINATORS.computeIfAbsent(level, ignored -> new TrafficCoordinator());
         if(coordinator.frameTick() == tick) return coordinator;
+        coordinator.setStandoffTiming(trafficStandoffTicks(), trafficStandoffReleaseTicks());
         List<ShipControlModuleRuntime> runtimes;
         synchronized(LIVE_RUNTIMES){ runtimes = List.copyOf(LIVE_RUNTIMES); }
         Map<UUID, TrafficVehicle> hosts = new LinkedHashMap<>();
@@ -2224,7 +2299,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Queue every supplied schedule leg from its expected predecessor endpoint.
-    boolean queueScheduledRouteDestinations(List<ScheduledRouteDestination> destinations) {
+    public boolean queueScheduledRouteDestinations(List<ScheduledRouteDestination> destinations) {
         if(!controller.getShipControlMode().avoidsWorldCollisions()){
             clearScheduledRouteCache();
             return createEditableScheduledRoutes(destinations);
@@ -2280,7 +2355,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Keep authored geometry; defaults are only for a schedule without any prepared legs
-    boolean createEditableScheduledRoutes(List<ScheduledRouteDestination> destinations){
+    public boolean createEditableScheduledRoutes(List<ScheduledRouteDestination> destinations){
         if(!completedScheduledRoutes.isEmpty() || !scheduledRoutePlans.isEmpty()) return true;
         if(destinations == null || destinations.isEmpty()) return false;
         Telemetry current = telemetry();
@@ -2302,7 +2377,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Changing route ownership never changes stored geometry or route-less navigation
-    void resetScheduledRouteFollowing(){
+    public void resetScheduledRouteFollowing(){
         releaseScheduleSplineConstraint();
         navigationPathStates.entrySet().removeIf(entry -> {
             NavigationPathState state = entry.getValue();
@@ -2783,7 +2858,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Expose detached cached geometry so the schedule can keep dock queues clear of ingress routes.
-    List<List<Vec3>> scheduledRoutePolylines(
+    public List<List<Vec3>> scheduledRoutePolylines(
             int scheduleEntry,
             Vec3 target,
             double targetTolerance
@@ -3236,7 +3311,9 @@ public final class ShipControlModuleRuntime {
         regulatedFaceControlValues.clear();
         controlBearings.clear();
         selectedBearingPoses.clear();
+        // Consumer integration: addon_ShipControlModuleRuntime_2
         damageProtectedThrusters.clear();
+        // End consumer integration: addon_ShipControlModuleRuntime_2
         clearPendingOrphanCleanup();
         clearDynamicConnectorRegistry();
         activeCommands.clear();
@@ -3354,7 +3431,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Resume control after loading
-    void resumeAfterLoad(boolean waitForScheduleControl) {
+    public void resumeAfterLoad(boolean waitForScheduleControl) {
         shutdownPrepared = false;
         LIVE_RUNTIMES.add(this);
         if (mapId == null) {
@@ -3370,18 +3447,18 @@ public final class ShipControlModuleRuntime {
     }
 
     // Request the post load pose release
-    void requestPostLoadPoseRelease() {
+    public void requestPostLoadPoseRelease() {
         resumePoseHoldReleaseRequested = true;
     }
 
     // Wait only while a restored schedule still needs to submit its first flight control
-    boolean isWaitingForScheduleAfterLoad(){
+    public boolean isWaitingForScheduleAfterLoad(){
         return resumePoseHoldAfterLoad && !resumePoseHoldReleaseRequested
                 && phase == Phase.READY && map != null;
     }
 
     // Cancel the post load pose hold
-    void cancelPostLoadPoseHold() {
+    public void cancelPostLoadPoseHold() {
         releaseFreezeHandles();
         resumePoseHoldAfterLoad = false;
         resumePoseHoldStatus = "";
@@ -3392,7 +3469,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Check if this is restoring after load
-    boolean isRestoringAfterLoad() {
+    public boolean isRestoringAfterLoad() {
         return resumePoseHoldAfterLoad
                 || mapId != null && (map == null || phase == Phase.IDLE);
     }
@@ -3589,7 +3666,7 @@ public final class ShipControlModuleRuntime {
     private ScmSteeringMode cachedDetectedSteeringMode = ScmSteeringMode.CUSTOM;
     private long nextSteeringDetectionTick = Long.MIN_VALUE;
 
-    String detectedVehicleType() {
+    public String detectedVehicleType() {
         Level level = controller.getLevel();
         if (level == null || level.isClientSide || level.getGameTime() < nextVehicleDetectionTick) {
             return ScmControlModeRegistry.serialize(ScmControlModeRegistry.resolve(detectedVehicleType).id());
@@ -3613,7 +3690,7 @@ public final class ShipControlModuleRuntime {
         return com.rieno.gadgetsandgizmos.lib.scm.ScmVehicleClassifier.suggestAvailable(wheels, wings);
     }
 
-    String detectedSteeringType() {
+    public String detectedSteeringType() {
         return resolvedSteeringMode(effectiveAssemblyMap()).id();
     }
 
@@ -3733,7 +3810,7 @@ public final class ShipControlModuleRuntime {
         return ScmControlModeRegistry.resolve(resolved).isAvailable(controller) ? resolved : "airship";
     }
 
-    void refreshVehicleType() {
+    public void refreshVehicleType() {
         nextSteeringDetectionTick = Long.MIN_VALUE;
         String resolved = configuredVehicleType();
         if (controller.getShipControlMode().id().equals(ScmControlModeRegistry.resolve(resolved).id())) return;
@@ -4080,6 +4157,8 @@ public final class ShipControlModuleRuntime {
         if("ship_stop".equals(nodeType)){
             resetControlState();
             releaseControlActuators();
+            // Stopping graph control also leaves a berth; schedules undock through their own departure
+            if(!isScheduleCommand(commandId)) namedDocking.undock(true);
             ActiveShipCommand stopped = ActiveShipCommand.idle(normalizeCommandId(commandId, nodeType), nodeType);
             registerCommand(stopped);
             completeCommand(stopped);
@@ -4126,7 +4205,7 @@ public final class ShipControlModuleRuntime {
         if(!normalizedId.startsWith("graph_dock:") && isTranslationTarget(nodeType)){
             PendingDockMovement pending = new PendingDockMovement(normalizedId, nodeType, Map.copyOf(values), Map.copyOf(textValues));
             if(pendingDockMovement != null){ pendingDockMovement = pending; return true; }
-            NamedShipDockRuntime.Departure departure = namedDocking.departure();
+            NamedShipDockRuntime.Departure departure = namedDocking.departure(!isScheduleCommand(normalizedId));
             if(departure != null && departure.dock().approachPath().configured()){
                 cancelDockDepartureMovement();
                 pendingDockMovement = pending;
@@ -4258,7 +4337,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Retain a clear route and use additional lanes only when primary-lane traffic requires them
-    List<Vec3> selectApproachRoute(String id, ShipDockRegistry.Dock dock, boolean departing, Vec3 externalTarget){
+    public List<Vec3> selectApproachRoute(String id, ShipDockRegistry.Dock dock, boolean departing, Vec3 externalTarget){
         refreshDockReferences();
         String key = commandKey(id, "ship_navigate");
         SplineRouteTraversal retained = authoredDockRoutes.get(key);
@@ -4318,7 +4397,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Report access and exit preference to the shared dock allocator before accepting a berth
-    ShipDockScheduler.AccessReport assessDockApproach(ShipDockRegistry.Dock dock){
+    public ShipDockScheduler.AccessReport assessDockApproach(ShipDockRegistry.Dock dock){
         if(!dock.hasDockingConnector() || !dock.approachPath().configured()) return new ShipDockScheduler.AccessReport(true,
                 0, telemetry().position().distanceTo(dock.approach()), null);
         Level level = controller.getLevel();
@@ -4362,7 +4441,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Adopt a clear forward continuation without resetting the approach cursor or its berth
-    SplineRouteTraversal refreshApproachMovement(String key, ShipDockRegistry.Dock dock, Vec3 position,
+    public SplineRouteTraversal refreshApproachMovement(String key, ShipDockRegistry.Dock dock, Vec3 position,
             List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles){
         var retained = authoredDockRoutes.get(key);
         if(completedCommands.contains(key)) return retained;
@@ -4531,7 +4610,7 @@ public final class ShipControlModuleRuntime {
         return new DockTrafficGeometry.Obstacle(owner, List.of(vessel.dockingBounds(dock.connectorWorldPosition(), dock.connectorFacing())));
     }
 
-    UUID dockRequestOwnerId(){
+    public UUID dockRequestOwnerId(){
         Level level = controller.getLevel();
         String identity = (level == null ? "unavailable" : level.dimension().location()) + "|"
                 + SimulatedHelper.getContainingSubLevelId(controller) + "|" + controller.getBlockPos().asLong();
@@ -4593,15 +4672,15 @@ public final class ShipControlModuleRuntime {
     }
 
     // Retain the arrival crossing and protect the hull's final docking translation
-    boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx){
+    public boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx){
         return prepareDockManeuver(dock, connectorIdx, controller.getShippingSchedulePilotId());
     }
 
-    boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId){
+    public boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId){
         return prepareDockManeuver(dock, connectorIdx, ownerId, 1.0D);
     }
 
-    boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId, double speed){
+    public boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId, double speed){
         if(dock == null || !dock.hasDockingConnector() || controller.getLevel() == null) return false;
         var server = controller.getLevel().getServer();
         if(server == null) return false;
@@ -4669,7 +4748,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Resolve the connector actually attached to this station after connector lists or schedule entries change
-    DockDepartureTarget dockDepartureTarget(ShipDockRegistry.Dock dock, int preferredIdx){
+    public DockDepartureTarget dockDepartureTarget(ShipDockRegistry.Dock dock, int preferredIdx){
         List<MappedDockingConnector> connectors = new ArrayList<>(controller.getShipDockingConnectors());
         connectors.sort(Comparator.comparing(connector -> connector.index() != preferredIdx));
         for(var connector : connectors){
@@ -4692,7 +4771,7 @@ public final class ShipControlModuleRuntime {
     record DockDepartureTarget(ShipDockRegistry.Dock dock, int connectorIdx){}
 
     // Choose and reserve the departure lane while the connectors are still attached
-    boolean prepareDockDeparture(ShipDockRegistry.Dock dock, int connectorIdx){
+    public boolean prepareDockDeparture(ShipDockRegistry.Dock dock, int connectorIdx){
         boolean admitted = prepareDockManeuver(dock, connectorIdx);
         if(dock == null || maneuverOwner == null || !dockSlot(dock).equals(maneuverSlot)) return false;
         if(!dock.approachPath().configured()) return admitted;
@@ -4715,7 +4794,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Reverse the precise docking leg before handing steering back to the forward lane
-    boolean beginDockDeparture(String id, ShipDockRegistry.Dock dock, int connectorIdx){
+    public boolean beginDockDeparture(String id, ShipDockRegistry.Dock dock, int connectorIdx){
         if(id.equals(departureCommand)) return true;
         if((maneuverSlot == null || dockDeparturePlan == null || maneuverConnectorIdx != connectorIdx || !departurePrepared)
                 && !prepareDockDeparture(dock, connectorIdx)) return false;
@@ -4729,12 +4808,12 @@ public final class ShipControlModuleRuntime {
         return tickDockDeparture();
     }
 
-    boolean dockDepartureComplete(String id){ return id.equals(departureCommand) && departureComplete; }
+    public boolean dockDepartureComplete(String id){ return id.equals(departureCommand) && departureComplete; }
 
     // Retry graph departures while attached, then hand off only after the complete exit lane
     private void tickPendingDockMovement(){
         if(pendingDockMovement == null) return;
-        var departure = namedDocking.departure();
+        var departure = namedDocking.departure(false);
         if(departure != null && prepareDockDeparture(departure.dock(), departure.connectorIdx())){
             namedDocking.beginDeparture();
             beginDockDeparture(GRAPH_DEPARTURE_COMMAND, departure.dock(), departure.connectorIdx());
@@ -4747,7 +4826,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Reconcile an interrupted departure only after the physical hull has left its docking sweep
-    boolean dockDepartureCleared(String id, ShipDockRegistry.Dock dock, int connectorIdx){
+    public boolean dockDepartureCleared(String id, ShipDockRegistry.Dock dock, int connectorIdx){
         if(!departureCommand.isEmpty()) return dockDepartureComplete(id);
         if(dock == null || controller.getLevel() == null) return false;
         var connector = controller.getShipDockingConnector(connectorIdx);
@@ -4763,13 +4842,13 @@ public final class ShipControlModuleRuntime {
         return DockingDeparturePlan.clear(occupied, plan.clearanceBounds(hull));
     }
 
-    boolean approachCaptured(String id){
+    public boolean approachCaptured(String id){
         SplineRouteTraversal route = authoredDockRoutes.get(commandKey(id, "ship_navigate"));
         return route != null && (route.captured() || route.entryAcquired());
     }
 
     // Start the assigned approach lane when its entry overlaps the connected hull
-    boolean approachEntryOverlaps(String id, ShipDockRegistry.Dock dock){
+    public boolean approachEntryOverlaps(String id, ShipDockRegistry.Dock dock){
         List<Vec3> controls = selectApproachRoute(id, dock, false, telemetry().position());
         if(controls.isEmpty()) return false;
         return approachEntryOverlaps(controls.getFirst());
@@ -4784,7 +4863,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Hand the assigned connector to capture only after its ordered approach lane has been followed
-    boolean surfaceDockHandoffReached(String id, ShipDockRegistry.Dock dock, int connectorIdx){
+    public boolean surfaceDockHandoffReached(String id, ShipDockRegistry.Dock dock, int connectorIdx){
         if(connectorIdx < 0) return false;
         var connector = mappedDockingConnector(connectorIdx);
         if(!ShipDockApproachHandoff.reached(dock, connector)) return false;
@@ -4794,7 +4873,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Read progress from the selected connector and its retained ordered route
-    double approachRemainingDistance(String id){
+    public double approachRemainingDistance(String id){
         String key = commandKey(id, "ship_navigate");
         var route = authoredDockRoutes.get(key);
         var command = activeCommands.get(key);
@@ -4803,7 +4882,7 @@ public final class ShipControlModuleRuntime {
         return current.available() ? route.remainingDistance(current.position()) : Double.NaN;
     }
 
-    boolean dockingMovementBlocked(String id){
+    public boolean dockingMovementBlocked(String id){
         return blockedApproachSince.containsKey(commandKey(id, "ship_dock") + ":docking_approach")
                 || blockedApproachSince.containsKey(commandKey(id, "ship_navigate"));
     }
@@ -4922,7 +5001,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Follow the lane with the selected connector, then let normal docking own final alignment
-    boolean executeApproachSpline(String id, Map<String, Double> values, Map<String, String> text, List<Vec3> controls, boolean captureAtEntry, UUID corridorId){
+    public boolean executeApproachSpline(String id, Map<String, Double> values, Map<String, String> text, List<Vec3> controls, boolean captureAtEntry, UUID corridorId){
         WaypointSpline spline = WaypointSpline.of(controls);
         if(spline.segments().isEmpty()) return !spline.waypoints().isEmpty() && execute(id, "ship_navigate", values, text);
         values = new LinkedHashMap<>(values);
@@ -5000,6 +5079,9 @@ public final class ShipControlModuleRuntime {
                     telemetry, scanRange, collisionPollRate);
             default -> CollisionTelemetry.EMPTY;
         };
+        if (collisions != CollisionTelemetry.EMPTY) {
+            collisions = withLidarDetections(collisions, scanRange);
+        }
         // ------------------------------------ASSEMBLY STATUS------------------------------------
         ShipControlMap currentMap = effectiveAssemblyMap();
         SimulationMetrics metrics = switch (port) {
@@ -5102,6 +5184,26 @@ public final class ShipControlModuleRuntime {
             case "collision_distance_down" ->
                     AdvancedGraphDocument.Value.number(collisions.down());
             case "collision_scan_range" -> AdvancedGraphDocument.Value.number(scanRange);
+            case "lidar_count" -> AdvancedGraphDocument.Value.number(lidarReadings().size());
+            case "lidar_detected" -> AdvancedGraphDocument.Value.bool(nearestLidarHit() != null);
+            case "lidar_detection_count" -> AdvancedGraphDocument.Value.number(lidarDetectionCount());
+            case "lidar_nearest_distance" -> {
+                PropulsionLidarAccess.Hit hit = nearestLidarHit();
+                yield AdvancedGraphDocument.Value.number(hit == null ? PropulsionLidarAccess.RANGE : hit.distance());
+            }
+            case "lidar_nearest_type" -> {
+                PropulsionLidarAccess.Hit hit = nearestLidarHit();
+                yield AdvancedGraphDocument.Value.string(hit == null ? "" : hit.type());
+            }
+            case "lidar_nearest_id" -> {
+                PropulsionLidarAccess.Hit hit = nearestLidarHit();
+                yield AdvancedGraphDocument.Value.string(hit == null || hit.id() == null ? "" : hit.id());
+            }
+            case "lidar_nearest_name" -> {
+                PropulsionLidarAccess.Hit hit = nearestLidarHit();
+                String name = hit == null ? null : hit.name() != null ? hit.name() : hit.shipName();
+                yield AdvancedGraphDocument.Value.string(name == null ? "" : name);
+            }
             case "navigation_target_distance" ->
                     AdvancedGraphDocument.Value.number(navigationTargetDistance(telemetry));
             default -> AdvancedGraphDocument.Value.number(0.0D);
@@ -5252,7 +5354,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Write the persistent coupler state
-    void writePersistentCouplerState(CompoundTag parent) {
+    public void writePersistentCouplerState(CompoundTag parent) {
         parent.putBoolean("ShipControlAssemblyAggregator", assemblyAggregator);
         if (suppressedForeignTopologyFingerprint.isBlank()) {
             parent.remove("ShipControlForeignMapSuppression");
@@ -5268,7 +5370,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Read the persistent coupler state
-    void readPersistentCouplerState(CompoundTag parent) {
+    public void readPersistentCouplerState(CompoundTag parent) {
         assemblyAggregator = parent.getBoolean("ShipControlAssemblyAggregator");
         suppressedForeignTopologyFingerprint = parent.getString(
                 "ShipControlForeignMapSuppression");
@@ -5379,7 +5481,7 @@ public final class ShipControlModuleRuntime {
         CouplerControlRequest req = couplerControlRequests.get(key);
         if (req == null || req.attach() != attach
                 || req.selector() != selector) {
-            List<ShipCouplerBlockEntity.EndpointKey> endpoints =
+            List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints =
                     ShipCouplerService.selectEndpoints(controller, selector);
             if (endpoints.isEmpty()) {
                 if (couplerControlRequests.remove(key) != null) {
@@ -5407,7 +5509,7 @@ public final class ShipControlModuleRuntime {
                  : List.copyOf(couplerControlRequests.entrySet())) {
             CouplerControlRequest req = entry.getValue();
             if (req.endpoints().isEmpty()) {
-                List<ShipCouplerBlockEntity.EndpointKey> endpoints =
+                List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints =
                         ShipCouplerService.selectEndpoints(
                                 controller, req.selector());
                 if (endpoints.isEmpty()) {
@@ -5605,7 +5707,7 @@ public final class ShipControlModuleRuntime {
 
     // Get the progress percent
     static int progressPercent(double val) {
-        return Mth.clamp((int) Math.round(finite(val) * 100.0D), 0, 100);
+        return com.rieno.gadgetsandgizmos.lib.util.ProgressValues.percent(val);
     }
 
     // Get the climb vertical correction
@@ -5792,13 +5894,13 @@ public final class ShipControlModuleRuntime {
     }
 
     // Check if this can share stored map
-    boolean canShareStoredMap() {
+    public boolean canShareStoredMap() {
         return isModuleAttached() && !isInitializing() && phase != Phase.ERROR
                 && mapId != null;
     }
 
     // Set the assembly aggregator
-    void setAssemblyAggregator(boolean aggregator) {
+    public void setAssemblyAggregator(boolean aggregator) {
         if (assemblyAggregator == aggregator) {
             return;
         }
@@ -5865,10 +5967,11 @@ public final class ShipControlModuleRuntime {
         for (ShipControlMap.AccDisplay display : accUpdates) {
             BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
                     level, display.subLevelId(), display.blockPosition());
-            if (blockEntity instanceof AccDisplayBlockEntity accDisplay) {
+if (blockEntity instanceof AccDisplayBlockEntity accDisplay) {
                 accDisplay.acceptShipInitializationProgress(
                         visible, percent, progressStatus);
             }
+
         }
         if (!visible) {
             initCrnDisplays.clear();
@@ -5884,7 +5987,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Get the stored map
-    @Nullable ShipControlMap storedMap() {
+    public @Nullable ShipControlMap storedMap() {
         return map;
     }
 
@@ -5934,6 +6037,7 @@ public final class ShipControlModuleRuntime {
 
     // Read the linked dock's live selection without loading an unavailable block entity
     private static int requestedDockDoors(@Nullable BlockEntity connector){
+        // Consumer integration: addon_ShipControlModuleRuntime_4
         ShipDockBlockEntity dock = doorControlDock(connector);
         return dock == null ? 0 : dock.requestedDoorMask();
     }
@@ -5962,10 +6066,12 @@ public final class ShipControlModuleRuntime {
         BlockEntity target = SimulatedHelper.findLoadedBlockEntityExact(level, dock.subLevelId(), dock.pos());
         return target instanceof ShipDockBlockEntity loaded && loaded.getDockId().equals(dock.id())
                 ? loaded : null;
+        // End consumer integration: addon_ShipControlModuleRuntime_4
     }
 
     // Show each stage of the live request without confusing a disabled dock with a broken connection
     private List<AutopilotDebugSnapshot.Entry> dockDoorDebugEntries(){
+        // Consumer integration: addon_ShipControlModuleRuntime_5
         List<AutopilotDebugSnapshot.Entry> entries = new ArrayList<>();
         entries.add(debugEntry("Selected blocks", Integer.toString(controller.getScmConfigurationProfile().hullDoors().size())));
         entries.add(debugEntry("Mapped doors", Integer.toString(dockDoors.doors().size())));
@@ -5986,6 +6092,7 @@ public final class ShipControlModuleRuntime {
         }
         entries.add(debugEntry("Locked connections", Integer.toString(locked)));
         return List.copyOf(entries);
+        // End consumer integration: addon_ShipControlModuleRuntime_5
     }
 
     // Keep cardinal request labels readable in brain snapshots and file traces
@@ -6337,7 +6444,7 @@ public final class ShipControlModuleRuntime {
     }
 
     // Set the docking magnetic capture
-    void setDockingMagneticCapture(int connectorIndex, boolean active) {
+    public void setDockingMagneticCapture(int connectorIndex, boolean active) {
         if(active) releaseScheduleSplineConstraint();
         magneticConnectorIdx = active ? connectorIndex : -1;
     }
@@ -6512,10 +6619,13 @@ public final class ShipControlModuleRuntime {
                 : List.copyOf(pendingOrphanCleanupUnits.values())) {
             BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
                     controller.getLevel(), unit.subLevelId(), unit.blockPosition());
-            if (blockEntity instanceof ThrusterBlockEntity thruster) {
+// Consumer integration: addon_ShipControlModuleRuntime_6
+if (blockEntity instanceof ThrusterBlockEntity thruster) {
                 thruster.releaseOrphanedShipControl(CONTROL_CHANNEL);
                 pendingOrphanCleanupUnits.remove(unit.index());
-            } else if (blockEntity != null) {
+            }
+ else if (blockEntity != null) {
+// End consumer integration: addon_ShipControlModuleRuntime_6
                 pendingOrphanCleanupUnits.remove(unit.index());
             }
         }
@@ -7160,6 +7270,7 @@ public final class ShipControlModuleRuntime {
             ServerSubLevel root
     ) {
         if(excludedScmBlock(reference.subLevelId(), reference.blockPosition())) return List.of();
+        if(delegatedThrustPart(blockEntity)) return List.of();
         List<Actuator> ordinary = actuatorsFor(blockEntity);
         if(!reference.usesFaceControl() && !reference.adapter().startsWith("scm:")
                 && !bearingActuatorsFor(blockEntity).isEmpty()){
@@ -7925,11 +8036,12 @@ public final class ShipControlModuleRuntime {
                     calibrationCrnDisplays.add(new ShipControlMap.CrnDisplay(
                             subLevel.getUniqueId(), blockEntity.getBlockPos()));
                 }
-                if (blockEntity instanceof AccDisplayBlockEntity display
+if (blockEntity instanceof AccDisplayBlockEntity display
                         && display.isNetworkRoot()) {
                     calibrationAccDisplays.add(new ShipControlMap.AccDisplay(
                             subLevel.getUniqueId(), display.getBlockPos()));
                 }
+
             }
         }
         List<ShipControlMap.CrnDisplay> uniqueDisplays = calibrationCrnDisplays.stream()
@@ -8072,7 +8184,9 @@ public final class ShipControlModuleRuntime {
                 for (int unitIndex = 0; unitIndex < calibrationUnits.size(); unitIndex++) {
                     CalibrationUnit unit = calibrationUnits.get(unitIndex);
                     if (descendants.contains(unit.subLevelId)
+                            // Consumer integration: addon_ShipControlModuleRuntime_8
                             || candidate.actuator instanceof VectorBearingActuator
+                            // End consumer integration: addon_ShipControlModuleRuntime_8
                             && candidate.hostSubLevelId.equals(unit.subLevelId)
                             && candidate.blockPosition.equals(unit.blockPosition)) {
                         memberUnitIndices.add(unitIndex);
@@ -9807,11 +9921,12 @@ public final class ShipControlModuleRuntime {
                     crnDisplays.add(new ShipControlMap.CrnDisplay(
                             body.getUniqueId(), blockEntity.getBlockPos()));
                 }
-                if (blockEntity instanceof AccDisplayBlockEntity display
+if (blockEntity instanceof AccDisplayBlockEntity display
                         && display.isNetworkRoot()) {
                     accDisplays.add(new ShipControlMap.AccDisplay(
                             body.getUniqueId(), display.getBlockPos()));
                 }
+
                 ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(
                         blockEntity.getBlockState().getBlock());
                 for (Actuator actuator : actuatorsFor(blockEntity)) {
@@ -10356,6 +10471,8 @@ public final class ShipControlModuleRuntime {
         additionalTranslationActions = external.active() ? external.translationActions() : Set.of();
         if (!hasActiveControlCommands() && !external.active()) {
             airshipAttitudeHoldTargets.clear();
+            steeringDelegatedCommand = null;
+            ScmNavigationDelegateRegistry.release(controller);
             releaseControlAuthority();
             releaseControlActuators();
             return;
@@ -10367,6 +10484,10 @@ public final class ShipControlModuleRuntime {
 
         if (assemblyMap == null) {
             releaseControlActuators();
+            return;
+        }
+        // Planes carrying their own autopilot fly navigation commands natively
+        if (delegatedNavigation(topology, telemetry)) {
             return;
         }
         // Resolve every live profile group before reducing only physical
@@ -10398,6 +10519,8 @@ public final class ShipControlModuleRuntime {
         List<ScmPrecisionAllocator.Unit> availableUnits = precisionUnits(effectiveMap);
         adaptiveStateModel = sampleAdaptiveStateModel(
                 effectiveMap, dynamics, gravity.physicalForce(), availableUnits);
+        // Match the feedback speed to steering actuators that ease toward their command
+        if(adaptiveStateModel != null) adaptiveStateModel.setActuatorLag(steeringActuatorLag(effectiveMap));
         cruiseTravelDirectionRoot = Vec3.ZERO;
         ControlDemand demand = demandFor(
                 telemetry, effectiveMap, dynamics, topology, gravity);
@@ -10475,7 +10598,8 @@ public final class ShipControlModuleRuntime {
         ArticulatedAllocationPlan articulatedPlan = articulatedAllocationPlan(
                 effectiveMap, topology, dynamics, demand.torque(),
                 physicalFlightForce, physicalFlightTorque, demand.gravitySupport().physicalForce());
-        applyBearingPlan(effectiveMap, demand, liveCenterOfMass, telemetry, articulatedPlan);
+        applyBearingPlan(effectiveMap, demand, liveCenterOfMass, telemetry, articulatedPlan,
+                physicalFlightForce, physicalFlightTorque);
         applyGroundSteeringBearings(liveMap, demand, steeringMode);
         boolean directRotation = !additionalRotationActions.isEmpty() || activeCommands.values().stream().anyMatch(command ->
                 com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.isDirectRotation(command.type())
@@ -10522,7 +10646,10 @@ public final class ShipControlModuleRuntime {
             for(int idx = 0; idx < controls.length; idx++){
                 ShipControlMap.PropulsionUnit unit = effectiveMap.units().get(idx);
                 Vec3 force = vectorAllocation.get().forces().get(idx);
-                controls[idx] = unit.maxThrust() <= 1.0E-9D ? 0.0D
+                // Throttle a slewing nozzle by what its current heading delivers instead of its commanded heading
+                Vec3 actual = propulsionVectorActualDirection(unit);
+                controls[idx] = unit.maxThrust() <= 1.0E-9D ? 0.0D : actual != null
+                        ? ScmActuatorGeometry.laggedThrottle(force, actual, unit.maxThrust())
                         : Mth.clamp(force.length() / unit.maxThrust(), 0.0D, 1.0D);
             }
             allocation = new ShipControlAllocator.Allocation(controls, vectorAllocation.get().residual());
@@ -10547,7 +10674,9 @@ public final class ShipControlModuleRuntime {
                     || isAccelerationControlUnit(effectiveMap, effectiveMap.units().get(idx))
                     || actuator.isFaceActionControl() || actuator.isKineticControl() || actuator.isWheelControl()) continue;
             ShipControlMap.PropulsionUnit unit = effectiveMap.units().get(idx);
-            Vec3 applied = vectorAllocation.isPresent() ? vectorAllocation.get().forces().get(idx)
+            Vec3 actual = vectorAllocation.isPresent() ? propulsionVectorActualDirection(unit) : null;
+            Vec3 applied = actual != null ? actual.scale(unit.maxThrust() * allocation.controls()[idx])
+                    : vectorAllocation.isPresent() ? vectorAllocation.get().forces().get(idx)
                     : unit.forceDirection().scale(unit.maxThrust() * allocation.controls()[idx]);
             driveForce = driveForce.subtract(applied);
             driveTorque = driveTorque.subtract(unit.rootPosition().subtract(liveCenterOfMass).cross(applied));
@@ -10558,6 +10687,112 @@ public final class ShipControlModuleRuntime {
         applyConfiguredSpeedReductionControls(liveMap, demand);
         applyNativePilotControls(effectiveMap, demand);
         updateCommandCompletion(telemetry);
+    }
+
+    // Read the SCM autopilot tuning, falling back to the defaults before the common config loads
+    private static boolean scmTuningLoaded(){ return com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON_SPEC.isLoaded(); }
+    private static double vectorNozzleMaxStep(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmVectorNozzleMaxStep.get() : PROPULSION_VECTOR_MAX_STEP; }
+    private static double vectorNozzleSmoothing(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmVectorNozzleSmoothing.get() : PROPULSION_VECTOR_SMOOTHING; }
+    private static double cruiseAltitudeMaxClimb(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmCruiseAltitudeMaxClimb.get() : CRUISE_ALTITUDE_MAX_CLIMB; }
+    private static double faceIntegralRate(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmFaceIntegralRate.get() : FACE_LIFT_INTEGRAL_RATE; }
+    private static double faceProportional(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmFaceProportional.get() : FACE_LIFT_PROPORTIONAL; }
+    private static double bearingSlewRate(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmBearingSlewDegreesPerSecond.get() : BEARING_SLEW_DEGREES_PER_SECOND; }
+    private static double bearingTiltResponse(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmBearingTiltResponse.get() : BEARING_TILT_RESPONSE; }
+    private static double headOnPassingDistance(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmHeadOnPassingDistance.get() : HEAD_ON_PASSING_DISTANCE; }
+    private static long trafficStandoffTicks(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmTrafficStandoffTicks.get() : TrafficCoordinator.DEFAULT_STANDOFF_RELEASE_TICKS; }
+    private static long trafficStandoffReleaseTicks(){ return scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmTrafficStandoffReleaseTicks.get() : TrafficCoordinator.DEFAULT_STANDOFF_RELEASE_DURATION; }
+
+    // Keep SCM group membership attached to blocks that are assembled, disassembled or moved between sub-levels
+    private static void followBlockTransfers(ServerLevel level, List<com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockTransfers.Move> moves){
+        if(moves.isEmpty()) return;
+        Map<String, com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockTransfers.Move> bySource = new HashMap<>();
+        for(var move : moves) bySource.put(move.fromSubLevelId() + "@" + move.from().asLong(), move);
+        List<ShipControlModuleRuntime> runtimes;
+        synchronized(LIVE_RUNTIMES){ runtimes = List.copyOf(LIVE_RUNTIMES); }
+        Map<BlockPos, List<ParkedReference>> parked = PARKED_REFERENCES.computeIfAbsent(level, ignored -> new HashMap<>());
+        for(ShipControlModuleRuntime runtime : runtimes){
+            if(runtime.controller.isRemoved() || SableLevelApi.serverLevel(runtime.controller.getLevel()) != level) continue;
+            ScmConfigurationProfile profile = runtime.controller.getScmConfigurationProfile();
+            if(profile == null) continue;
+            // Blocks leaving for the world cannot be referenced, so remember their groups until they return to a sub-level
+            for(ScmConfigurationProfile.Group group : profile.groups()){
+                for(ScmConfigurationProfile.UnitReference unit : group.units()){
+                    var move = bySource.get(unit.subLevelId() + "@" + unit.blockPosition().asLong());
+                    if(move != null && move.toSubLevelId() == null){
+                        parked.computeIfAbsent(move.to(), ignored -> new ArrayList<>())
+                                .add(new ParkedReference(runtime.controller, group.id(), unit, move.rotation()));
+                    }
+                }
+            }
+            boolean changed = profile.remapReferences(unit -> {
+                var move = bySource.get(unit.subLevelId() + "@" + unit.blockPosition().asLong());
+                if(move == null) return unit;
+                if(move.toSubLevelId() == null) return null;
+                return new ScmConfigurationProfile.UnitReference(move.toSubLevelId(), move.to(), unit.adapter(),
+                        unit.face() == null ? null : move.rotation().rotate(unit.face()));
+            });
+            // Blocks coming back from the world rejoin the groups they were parked from
+            for(var move : moves){
+                if(move.fromSubLevelId() != null || move.toSubLevelId() == null) continue;
+                List<ParkedReference> waiting = parked.get(move.from());
+                if(waiting == null) continue;
+                for(var iterator = waiting.iterator(); iterator.hasNext();){
+                    ParkedReference ref = iterator.next();
+                    if(ref.controller() != runtime.controller) continue;
+                    Direction face = ref.unit().face() == null ? null : move.rotation().rotate(ref.rotation().rotate(ref.unit().face()));
+                    changed |= profile.restoreReference(ref.groupId(), new ScmConfigurationProfile.UnitReference(
+                            move.toSubLevelId(), move.to(), ref.unit().adapter(), face));
+                    iterator.remove();
+                }
+                if(waiting.isEmpty()) parked.remove(move.from());
+            }
+            if(changed) runtime.controller.setScmConfigurationProfile(profile);
+        }
+    }
+
+    // A group reference waiting in the world for its block to be assembled again
+    private record ParkedReference(AdvancedContraptionControllerBlockEntity controller, String groupId,
+                                   ScmConfigurationProfile.UnitReference unit, net.minecraft.world.level.block.Rotation rotation){}
+
+    // Hand a plane's navigation command to an integration autopilot
+    private boolean delegatedNavigation(SableAssemblyTopologyApi.Topology topology, Telemetry telemetry){
+        ServerLevel level = SableLevelApi.serverLevel(controller.getLevel());
+        Map.Entry<String, ActiveShipCommand> selected = !isControlMode(ScmBuiltinControlModes.PLANE_ID) ? null
+                : activeCommands.entrySet().stream().filter(entry -> ("ship_navigate".equals(entry.getValue().type())
+                        || "ship_follow".equals(entry.getValue().type())) && !completedCommands.contains(entry.getKey()))
+                .findFirst().orElse(null);
+        if(selected == null || level == null){
+            steeringDelegatedCommand = null;
+            ScmNavigationDelegateRegistry.release(controller);
+            return false;
+        }
+        ActiveShipCommand command = selected.getValue();
+        double speed = navigationSpeedCommand(command, telemetry).targetSpeed();
+        var state = ScmNavigationDelegateRegistry.navigate(new ScmNavigationDelegateRegistry.Request(
+                controller, level, topology.loadedBodyIds(), command.targetPosition(), speed, command.tolerance()));
+        steeringDelegatedCommand = null;
+        switch(state){
+            case UNSUPPORTED -> {
+                return false;
+            }
+            case ARRIVED -> {
+                ScmNavigationDelegateRegistry.release(controller);
+                completeCommand(command);
+                status = "Autopilot reached the navigation target";
+                return false;
+            }
+            case STEERING -> {
+                // The autopilot's wrench arrives through the wrench sources, so only this command's own demand is skipped
+                steeringDelegatedCommand = selected.getKey();
+                status = "Autopilot is flying to the navigation target";
+                return false;
+            }
+            default -> {
+                releaseControlActuators();
+                status = "Autopilot is flying to the navigation target";
+                return true;
+            }
+        }
     }
 
     // Deliver simultaneous native pilot axes after ordinary actuator allocation
@@ -10634,7 +10869,7 @@ public final class ShipControlModuleRuntime {
             if (!(blockEntity instanceof AccDisplayBlockEntity accDisplay)) {
                 continue;
             }
-            boolean displayAvailable = ShipInformationDisplayModes.isAvailable(
+            boolean displayAvailable = com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.isAvailable(
                     accDisplay.displayMode(),
                     displayData.scheduleActive(),
                     displayData.pilotPresent());
@@ -10818,7 +11053,9 @@ public final class ShipControlModuleRuntime {
             ControlDemand demand,
             Vec3 centerOfMass,
             Telemetry telemetry,
-            ArticulatedAllocationPlan articulatedPlan
+            ArticulatedAllocationPlan articulatedPlan,
+            Vec3 physicalForce,
+            Vec3 physicalTorque
     ) {
         if (currentMap.bearings().isEmpty()) {
             return;
@@ -10849,7 +11086,7 @@ public final class ShipControlModuleRuntime {
             availableBearings.add(bearing);
             currentPoses.put(bearing.index(), actuator.currentPose());
         }
-        Map<Integer, Integer> poseSelections = new LinkedHashMap<>();
+        Map<Integer, ShipBearingPlanner.Pose> poseSelections = new LinkedHashMap<>();
         // A steering bearing consumes a normalized position request, not a
         // physical torque. Preserve full car steering authority after the
         // allocator has independently inertia-scaled its propulsion torque.
@@ -10857,6 +11094,14 @@ public final class ShipControlModuleRuntime {
                 ? demand.controlForce() : demand.force();
         Vec3 bearingTorque = isControlMode(ScmBuiltinControlModes.CAR_ID)
                 ? demand.controlTorque() : demand.torque();
+        // Gimbaled vector bearings aim their head thrust along a force solved together with every other thruster
+        List<ShipControlMap.BearingUnit> plannedBearings = availableBearings;
+        if (!articulatedPlan.available()) {
+            poseSelections.putAll(gimbalBearingPoses(currentMap, availableBearings, centerOfMass,
+                    physicalForce, physicalTorque, currentPoses));
+            plannedBearings = availableBearings.stream()
+                    .filter(bearing -> !poseSelections.containsKey(bearing.index())).toList();
+        }
         if (articulatedPlan.available()) {
             for (ArticulatedCarriagePlan carriage : articulatedPlan.carriages()) {
                 List<ShipControlMap.BearingUnit> carriageBearings = availableBearings.stream()
@@ -10868,34 +11113,118 @@ public final class ShipControlModuleRuntime {
                 Vec3 carriageTorque = isControlMode(ScmBuiltinControlModes.CAR_ID)
                         ? carriage.splitControlTorque(bearingTorque)
                         : carriage.torque();
-                poseSelections.putAll(ShipBearingPlanner.selectPoses(
+                poseSelections.putAll(ShipBearingPlanner.selectContinuousPoses(
                         carriageBearings, bearingForce.scale(carriage.forceShare())
                                 .add(carriage.forceCorrection()),
                         carriageTorque, carriage.centerOfMass(), currentPoses,
                         relativeAirflow, angularVelocity, airPressure));
             }
-        } else {
-            poseSelections.putAll(ShipBearingPlanner.selectPoses(
-                    availableBearings, bearingForce, bearingTorque, centerOfMass,
+        } else if (!plannedBearings.isEmpty()) {
+            poseSelections.putAll(ShipBearingPlanner.selectContinuousPoses(
+                    plannedBearings, bearingForce, bearingTorque, centerOfMass,
                     currentPoses, relativeAirflow, angularVelocity, airPressure));
         }
         // ------------------------------------ACTUATOR OUTPUT------------------------------------
         for (ShipControlMap.BearingUnit bearing : availableBearings) {
             BearingActuator actuator = controlBearings.get(bearing.index());
-            int poseIndex = poseSelections.getOrDefault(bearing.index(), -1);
-            if (poseIndex < 0 || poseIndex >= bearing.poses().size()) {
+            ShipBearingPlanner.Pose target = poseSelections.get(bearing.index());
+            if (target == null) {
                 continue;
             }
-            ShipControlMap.BearingPose storedPose = bearing.poses().get(poseIndex);
-            ShipBearingPlanner.Pose selectedPose =
-                    new ShipBearingPlanner.Pose(
-                            ScmPoseControl.advance(actuator.currentPose().angleX(), storedPose.angleX(), 60.0D, CONTROL_TICK_SECONDS),
-                            ScmPoseControl.advance(actuator.currentPose().angleZ(), storedPose.angleZ(), 60.0D, CONTROL_TICK_SECONDS));
-            Integer prev = selectedBearingPoses.put(bearing.index(), poseIndex);
-            if (prev == null || prev != poseIndex || !actuator.atPose(new ShipBearingPlanner.Pose(storedPose.angleX(), storedPose.angleZ()))) {
-                actuator.applyPose(selectedPose);
+            // Ramp the command from the last command; stepping from the lagging measured pose starves the head's own servo
+            ShipBearingPlanner.Pose from = bearingCommands.getOrDefault(bearing.index(), actuator.currentPose());
+            ShipBearingPlanner.Pose next = new ShipBearingPlanner.Pose(
+                    advanceBearingAngle(actuator, from.angleX(), target.angleX(), true),
+                    advanceBearingAngle(actuator, from.angleZ(), target.angleZ(), false));
+            if (Math.abs(next.angleX() - from.angleX()) > 1.0E-3D || Math.abs(next.angleZ() - from.angleZ()) > 1.0E-3D
+                    || !bearingCommands.containsKey(bearing.index())) {
+                actuator.applyPose(next);
+            }
+            bearingCommands.put(bearing.index(), next);
+            selectedBearingPoses.remove(bearing.index());
+        }
+    }
+
+    // Estimate how long the slowest steering actuator on the craft takes to follow a command
+    private double steeringActuatorLag(ShipControlMap currentMap){
+        String key = currentMap.id() + ":" + currentMap.updatedAt() + ":" + currentMap.units().size() + ":" + currentMap.bearings().size();
+        if(!key.equals(steeringLagKey)){
+            steeringLagKey = key;
+            double lag = 0.0D;
+            for(ShipControlMap.PropulsionUnit unit : currentMap.units()){
+                BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
+                        controller.getLevel(), unit.subLevelId(), unit.blockPosition());
+                if(blockEntity instanceof PropulsionVectorThrusterAngleAccess) lag = Math.max(lag, PROPULSION_NOZZLE_LAG_SECONDS);
+            }
+            steeringVectorBearings = false;
+            for(ShipControlMap.BearingUnit bearing : currentMap.bearings()){
+                if(ShipBearingPlanner.neutralThrust(bearing).lengthSqr() <= 1.0E-12D) continue;
+                if("vector_bearing".equals(bearing.adapter())) steeringVectorBearings = true;
+                else lag = Math.max(lag, BEARING_HEAD_LAG_SECONDS);
+            }
+            steeringLagBase = lag;
+        }
+        double lag = steeringLagBase;
+        // A sped-up vector bearing head follows in a few ticks, plus a tick for the mounted body to move
+        if(steeringVectorBearings) lag = Math.max(lag, CONTROL_TICK_SECONDS / Math.max(0.05D, bearingTiltResponse()) + CONTROL_TICK_SECONDS);
+        double scale = scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmSteeringLagScale.get() : 1.0D;
+        return lag * Math.max(0.0D, scale);
+    }
+
+    // Solve gimbaled vector bearings as thrust vectors inside their tilt cones, then aim each head along its solved force
+    private Map<Integer, ShipBearingPlanner.Pose> gimbalBearingPoses(ShipControlMap currentMap,
+            List<ShipControlMap.BearingUnit> bearings, Vec3 centerOfMass, Vec3 physicalForce, Vec3 physicalTorque,
+            Map<Integer, ShipBearingPlanner.Pose> currentPoses){
+        List<ShipControlMap.BearingUnit> gimbals = bearings.stream()
+                .filter(bearing -> "vector_bearing".equals(bearing.adapter()) && bearing.maxX() > 1.0E-3D
+                        && ShipBearingPlanner.neutralThrust(bearing).lengthSqr() > 1.0E-12D).toList();
+        if(gimbals.isEmpty() || usesGroundNavigation()) return Map.of();
+        Set<Integer> headUnits = new HashSet<>();
+        for(ShipControlMap.BearingUnit bearing : gimbals){
+            for(ShipControlMap.BearingPose pose : bearing.poses()){
+                pose.responses().forEach(resp -> headUnits.add(resp.propulsionUnitIndex()));
             }
         }
+        List<ScmPrecisionAllocator.Unit> units = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        for(ShipControlMap.PropulsionUnit unit : currentMap.units()){
+            if(headUnits.contains(unit.index())) continue;
+            ScmPrecisionAllocator.Unit physical = precisionUnit(unit, centerOfMass);
+            if(physical.force().lengthSqr() <= 1.0E-12D) continue;
+            units.add(physical);
+            keys.add("u" + unit.index());
+        }
+        for(ShipControlMap.BearingUnit bearing : gimbals){
+            Vec3 thrust = ShipBearingPlanner.neutralThrust(bearing);
+            Vec3 arm = ShipBearingPlanner.neutralArm(bearing, centerOfMass);
+            units.add(new ScmPrecisionAllocator.Unit(thrust, arm.cross(thrust), false, arm, bearing.maxX()));
+            keys.add("b" + bearing.index());
+        }
+        boolean prioritizeTorque = !additionalRotationActions.isEmpty() || activeCommands.values().stream().anyMatch(command ->
+                com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.isDirectRotation(command.type())
+                        && (command.angleHold() || Math.abs(command.amount()) > 1.0E-5D));
+        var solved = com.rieno.gadgetsandgizmos.lib.scm.ScmVectorThrustAllocator.allocate(units, physicalForce, physicalTorque,
+                prioritizeTorque, keys.stream().map(gimbalForces::get).toList(), VECTOR_LATERAL_PENALTY);
+        Map<Integer, ShipBearingPlanner.Pose> res = new LinkedHashMap<>();
+        for(int idx = 0; idx < keys.size(); idx++) gimbalForces.put(keys.get(idx), solved.forces().get(idx));
+        for(ShipControlMap.BearingUnit bearing : gimbals){
+            Vec3 force = gimbalForces.getOrDefault("b" + bearing.index(), Vec3.ZERO);
+            Vec3 thrust = ShipBearingPlanner.neutralThrust(bearing);
+            ShipBearingPlanner.Pose current = currentPoses.get(bearing.index());
+            // A near-idle head keeps its angle instead of chasing a direction that is only noise
+            ShipBearingPlanner.Pose target = force.length() < thrust.length() * PROPULSION_VECTOR_IDLE_SHARE ? current
+                    : ShipBearingPlanner.poseForThrustDirection(bearing, force);
+            if(target != null) res.put(bearing.index(), target);
+        }
+        return res;
+    }
+
+    // Advance one bearing axis toward its target, wrapping around for joints that turn all the way round
+    private static double advanceBearingAngle(BearingActuator actuator, double current, double target, boolean xAxis){
+        double range = xAxis ? actuator.maxX() - actuator.minX() : actuator.maxZ() - actuator.minZ();
+        return range >= 360.0D - ShipBearingPlanner.ANGLE_STEP_DEGREES - 1.0E-6D
+                ? ScmPoseControl.advanceWrapped(current, target, bearingSlewRate(), CONTROL_TICK_SECONDS)
+                : ScmPoseControl.advance(current, target, bearingSlewRate(), CONTROL_TICK_SECONDS);
     }
 
     // Apply continuous calibrated steering and return inactive axles to neutral
@@ -10942,8 +11271,8 @@ public final class ShipControlModuleRuntime {
             if(target == null) continue;
             ShipBearingPlanner.Pose prev = actuator.currentPose();
             actuator.applyPose(new ShipBearingPlanner.Pose(
-                    ScmPoseControl.advance(prev.angleX(), target.angleX(), 60.0D, CONTROL_TICK_SECONDS),
-                    ScmPoseControl.advance(prev.angleZ(), target.angleZ(), 60.0D, CONTROL_TICK_SECONDS)));
+                    advanceBearingAngle(actuator, prev.angleX(), target.angleX(), true),
+                    advanceBearingAngle(actuator, prev.angleZ(), target.angleZ(), false)));
             selectedBearingPoses.remove(bearing.index());
         }
     }
@@ -11170,17 +11499,19 @@ public final class ShipControlModuleRuntime {
             Vec3 nominal = propulsionVectorNominalDirection(unit, blockEntity);
             force = nominal.scale(unit.controllable() ? unit.maxThrust() : 0.0D);
             return new ScmPrecisionAllocator.Unit(force, arm.cross(force), false, arm,
-                    PropulsionVectorThrusterAngles.maxAngleDegrees());
+                    PropulsionVectorThrusterAngles.maxAngleDegrees(blockEntity));
         }
         double cone = blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver receiver
                 ? receiver.controllerThrustConeDegrees() : 0.0D;
         return new ScmPrecisionAllocator.Unit(force, arm.cross(force),
-                unit.adapter().startsWith("rcs_nozzle_"), arm, cone);
+                unit.adapter().startsWith("rcs_nozzle_")
+                        || unit.adapter().startsWith(PropulsionThrusterAccess.RCS_NOZZLE_ADAPTER_PREFIX), arm, cone);
     }
 
-    // Keep a Propulsion vector engine's steering envelope centered on its physical nozzle
+    // Keep a Propulsion vector engine's steering envelope centered on the direction it actually pushes
     private Vec3 propulsionVectorNominalDirection(ShipControlMap.PropulsionUnit unit, BlockEntity blockEntity){
-        Vec3 facing = Vec3.atLowerCornerOf(blockEntity.getBlockState().getValue(BlockStateProperties.FACING).getNormal());
+        Vec3 facing = PropulsionVectorThrusterAngles.nativeNeutralDirection(
+                blockEntity.getBlockState().getValue(BlockStateProperties.FACING));
         SubLevel source = SableLevelApi.subLevel(controller.getLevel(), unit.subLevelId());
         if(source == null) return unit.forceDirection();
         Vector3d direction = new Vector3d(facing.x, facing.y, facing.z);
@@ -11255,8 +11586,9 @@ public final class ShipControlModuleRuntime {
                 Vec3 center = request.centerOfMass();
                 List<ScmPrecisionAllocator.Unit> physical = indices.get(part).stream()
                         .map(idx -> precisionUnit(map.units().get(idx), center)).toList();
+                List<Vec3> previous = indices.get(part).stream().map(idx -> previousVectorForces.get(idx)).toList();
                 var solved = com.rieno.gadgetsandgizmos.lib.scm.ScmVectorThrustAllocator.allocate(
-                        physical, request.force(), request.torque(), request.prioritizeTorque());
+                        physical, request.force(), request.torque(), request.prioritizeTorque(), previous, VECTOR_LATERAL_PENALTY);
                 fallback.add(new com.rieno.gadgetsandgizmos.lib.scm.ScmVectorAllocationRegistry.Result(
                         solved.forces(), solved.residual()));
             }
@@ -11266,10 +11598,33 @@ public final class ShipControlModuleRuntime {
         double residual = 0;
         for(int part = 0; part < requests.size(); part++){
             var res = allocation.get().get(part);
-            for(int idx = 0; idx < indices.get(part).size(); idx++) forces.set(indices.get(part).get(idx), res.forces().get(idx));
+            for(int idx = 0; idx < indices.get(part).size(); idx++){
+                forces.set(indices.get(part).get(idx), res.forces().get(idx));
+                previousVectorForces.put(indices.get(part).get(idx), res.forces().get(idx));
+            }
             residual = Math.hypot(residual, res.residual());
         }
         return Optional.of(new com.rieno.gadgetsandgizmos.lib.scm.ScmVectorAllocationRegistry.Result(forces, residual));
+    }
+
+    // Resolve a Propulsion vector engine's current nozzle heading in the root frame
+    private @Nullable Vec3 propulsionVectorActualDirection(ShipControlMap.PropulsionUnit unit){
+        BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
+                controller.getLevel(), unit.subLevelId(), unit.blockPosition());
+        if(!(blockEntity instanceof PropulsionVectorThrusterAngleAccess vector)) return null;
+        SubLevel source = SableLevelApi.subLevel(controller.getLevel(), unit.subLevelId());
+        if(source == null) return null;
+        // Prefer the engine's own live thrust direction, then its native model of the current nozzle angles
+        Vec3 local = PropulsionVectorThrusterAngles.liveThrustDirection(blockEntity);
+        if(local == null){
+            Map<String, Object> angles = vector.createThrusters$getVectorAngles();
+            double limit = Math.max(1.0E-9D, PropulsionVectorThrusterAngles.maxAngleDegrees(blockEntity));
+            local = PropulsionVectorThrusterAngles.nativeThrustDirection(blockEntity, blockEntity.getBlockState().getValue(BlockStateProperties.FACING),
+                    numberValue(angles.get("currentX"), 0.0D) / limit, numberValue(angles.get("currentY"), 0.0D) / limit);
+        }
+        Vector3d world = new Vector3d(local.x, local.y, local.z);
+        source.logicalPose().orientation().transform(world);
+        return worldDirectionToRoot(new Vec3(world.x, world.y, world.z));
     }
 
     // Rotate each allocated force into its engine's native body frame
@@ -11280,14 +11635,22 @@ public final class ShipControlModuleRuntime {
                     controller.getLevel(), unit.subLevelId(), unit.blockPosition());
             if(blockEntity instanceof PropulsionVectorThrusterAngleAccess vector){
                 if(unit.maxThrust() <= 1.0E-9D) continue;
+                // A near-idle engine's force direction is noise, so keep its nozzle where it is
+                if(forces.get(idx).length() < unit.maxThrust() * PROPULSION_VECTOR_IDLE_SHARE) continue;
                 SubLevel source = SableLevelApi.subLevel(controller.getLevel(), unit.subLevelId());
                 if(source == null) continue;
                 Vec3 world = rootDirectionToWorld(forces.get(idx));
                 Vector3d local = new Vector3d(world.x, world.y, world.z);
                 source.logicalPose().orientation().transformInverse(local);
-                double limit = PropulsionVectorThrusterAngles.maxAngleDegrees();
-                Vec3 facing = Vec3.atLowerCornerOf(blockEntity.getBlockState().getValue(BlockStateProperties.FACING).getNormal());
-                Vec3 coordinates = ScmActuatorGeometry.gimbalCoordinates(facing, new Vec3(local.x, local.y, local.z), limit);
+                double limit = PropulsionVectorThrusterAngles.maxAngleDegrees(blockEntity);
+                // Use Propulsion's own nozzle model, as Flight Control does, so every facing steers the right way
+                Vec3 target = PropulsionVectorThrusterAngles.nativeCoordinates(
+                        blockEntity, blockEntity.getBlockState().getValue(BlockStateProperties.FACING), new Vec3(local.x, local.y, local.z));
+                // Smooth and rate limit nozzle commands so tick-to-tick allocation changes cannot drive the gimbal into oscillation
+                String commandKey = unit.subLevelId() + "@" + unit.blockPosition().asLong();
+                Vec3 coordinates = ScmActuatorGeometry.slewCoordinates(propulsionVectorCommands.get(commandKey), target,
+                        vectorNozzleMaxStep(), vectorNozzleSmoothing());
+                propulsionVectorCommands.put(commandKey, coordinates);
                 BearingActuator steering = map.bearings().stream()
                         .filter(bearing -> Objects.equals(bearing.hostSubLevelId(), unit.subLevelId())
                                 && bearing.blockPosition().equals(unit.blockPosition()))
@@ -11298,6 +11661,10 @@ public final class ShipControlModuleRuntime {
                 continue;
             }
             if(!(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver receiver)) continue;
+            if(receiver.controllerThrustDelegated()){
+                receiver.releaseVectorControllerForce(CONTROL_CHANNEL);
+                continue;
+            }
             if((invokeNoArg(blockEntity, "getLinkedComputerPos") != null
                     || invokeNoArg(blockEntity, "getLinkedSwivelMountPos") != null)
                     && !com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.hasHostedEngineOwner(blockEntity, controller)) continue;
@@ -12030,8 +12397,17 @@ public final class ShipControlModuleRuntime {
                 || !reference.blockPosition().equals(bearing.blockPosition())) {
             return false;
         }
+        // Block control on a bearing's block owns that bearing, matching how calibration selects it by position.
+        // Only a reference naming a different bearing role, such as the other aileron head, is left out.
         return reference.adapter().isBlank()
-                || reference.adapter().equals(bearing.adapter());
+                || reference.adapter().equals(bearing.adapter())
+                || !isBearingAdapter(reference.adapter());
+    }
+
+    // Check whether an adapter names a bearing role rather than another control on the same block
+    private static boolean isBearingAdapter(String adapter){
+        return "vector_bearing".equals(adapter) || "thruster_bearing".equals(adapter) || "swivel_bearing".equals(adapter)
+                || adapter.startsWith("aileron_") || PROPULSION_VECTOR_ADAPTER.equals(adapter);
     }
 
     // Copy the ship control module with the zero live capacity
@@ -12224,6 +12600,7 @@ public final class ShipControlModuleRuntime {
         for (Map.Entry<String, ActiveShipCommand> entry : activeCommands.entrySet()) {
             ActiveShipCommand command = navigationSpeedCommand(entry.getValue(), telemetry);
             if(command.disabled()) continue;
+            if(entry.getKey().equals(steeringDelegatedCommand)) continue;
             if(command.angleHold()){
                 Vec3 acceleration = worldDirectionToRoot(angleHoldFeedback(command, telemetry).acceleration(adaptiveStateModel));
                 if(physicalAirshipFeedback){
@@ -13988,7 +14365,7 @@ public final class ShipControlModuleRuntime {
         boolean retreatingFromTraffic = trafficDecision.yield()
                 && guidance.reverseRecovery();
         if (trafficDecision.yield() && !guidance.reactiveCollisionOverride()
-                && !passingSameDirectionTraffic
+                && !passingSameDirectionTraffic && !headOnPassingActive(commandKey)
                 && (pathState == null || !pathState.hasCommittedObstacleDetour())
                 && !retreatingFromTraffic) {
             trafficSpeedLimit = ScmSpeedControl.stoppingSpeed(trafficDecision.yieldDistance(), 0.0D,
@@ -14795,6 +15172,8 @@ public final class ShipControlModuleRuntime {
             }
         }
 
+        integrateFaceSignals(configuration, unitIndex, demand, closedLoopControl, requestedSignals, rotationalReferences, steeringMode);
+        keepOneGearshiftFace(requestedSignals);
         Set<String> requestedSources = requestedSignals.keySet().stream()
                 .map(ShipControlModuleRuntime::scmProfileFaceSignalSource)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -14817,6 +15196,131 @@ public final class ShipControlModuleRuntime {
         });
         batch.apply();
     }
+
+    // Hold slow redstone face controls (hot air burners, propellers, bearings) at the level that keeps the craft on target,
+    // even while the error is momentarily zero or reversed
+    private void integrateFaceSignals(ScmConfigurationProfile configuration,
+            SubLevelBlockIndex<ShipControlMap.PropulsionUnit> unitIndex, ControlDemand demand, boolean closedLoopControl,
+            Map<ScmConfigurationProfile.UnitReference, Double> requestedSignals,
+            Set<ScmConfigurationProfile.UnitReference> rotationalReferences, ScmSteeringMode steeringMode){
+        if(!closedLoopControl){
+            integratedFaceControlValues.clear();
+            return;
+        }
+        Vec3 forward = controllerForwardRoot();
+        Vec3 up = controllerUpRoot();
+        Vec3 right = normalize(forward.cross(up), new Vec3(1.0D, 0.0D, 0.0D));
+        boolean dedicatedSpeed = hasConfiguredAccelerationGroup();
+        double lift = liftHoldError(demand, up);
+        double yaw = yawRightDemand(demand);
+        double pitch = demand.controlTorque().dot(right);
+        double roll = demand.controlTorque().dot(forward);
+        // One signed level per axis drives only the side that matches its sign, so a directional gearshift never gets both faces
+        List<FaceAxis> axes = new ArrayList<>(List.of(
+                new FaceAxis("lift", lift, 0.0D, false, List.of("ship_ascend"), List.of("ship_descend")),
+                new FaceAxis("yaw", yaw, FACE_ROTATION_LEAK, true, List.of("ship_yaw_right"), List.of("ship_yaw_left")),
+                new FaceAxis("pitch", pitch, FACE_ROTATION_LEAK, true, List.of("ship_pitch_up"), List.of("ship_pitch_down")),
+                new FaceAxis("roll", roll, FACE_ROTATION_LEAK, true, List.of("ship_roll_right"), List.of("ship_roll_left"))));
+        // Cars use Forward and Backward as gear selectors and dedicated Acceleration groups own speed, so neither integrates drive
+        if(!isControlMode(ScmBuiltinControlModes.GROUND_SEA_ID) && !dedicatedSpeed){
+            double drive = ScmControlAxes.longitudinalDrive(demand.controlForce(), forward, demand.driveDirection());
+            axes.add(new FaceAxis("drive", drive, 0.0D, false, List.of("ship_forward"), List.of("ship_backward", "ship_reverse")));
+        }
+        Set<String> retained = new HashSet<>();
+        for(FaceAxis axis : axes){
+            Set<ScmConfigurationProfile.UnitReference> positive = integratedFaceReferences(configuration, unitIndex, axis.positive(), axis.rotational(), steeringMode);
+            Set<ScmConfigurationProfile.UnitReference> negative = integratedFaceReferences(configuration, unitIndex, axis.negative(), axis.rotational(), steeringMode);
+            if(positive.isEmpty() && negative.isEmpty()) continue;
+            retained.add(axis.id());
+            double level = ScmIntegratingControl.signedIntegral(integratedFaceControlValues.getOrDefault(axis.id(), 0.0D),
+                    axis.demand(), faceIntegralRate(), axis.leak());
+            // A side with no bound faces cannot hold a level of its own
+            if(positive.isEmpty()) level = Math.min(0.0D, level);
+            if(negative.isEmpty()) level = Math.max(0.0D, level);
+            integratedFaceControlValues.put(axis.id(), level);
+            double out = ScmIntegratingControl.signedOutput(level, axis.demand(), faceProportional());
+            applyIntegratedFaces(positive, Math.max(0.0D, out), negative, requestedSignals, rotationalReferences, axis.rotational());
+            applyIntegratedFaces(negative, Math.max(0.0D, -out), positive, requestedSignals, rotationalReferences, axis.rotational());
+        }
+        integratedFaceControlValues.keySet().retainAll(retained);
+    }
+
+    // Signed vertical error for lift faces; the held level supplies support, so only the correction is integrated
+    private double liftHoldError(ControlDemand demand, Vec3 up){
+        Telemetry current = telemetry();
+        Vec3 axis = normalize(up, new Vec3(0.0D, 1.0D, 0.0D));
+        double requested = demand.controlForce().dot(axis) - Math.max(0.0D, demand.gravitySupport().demand().dot(axis));
+        // Explicit ascend and descend commands steer the lift directly
+        boolean vertical = activeCommands.values().stream().anyMatch(command -> ("ship_ascend".equals(command.type())
+                || "ship_descend".equals(command.type())) && Math.abs(command.amount()) > ACTION_DIRECTION_EPSILON);
+        if(vertical || !current.available()) return Mth.clamp(requested, -1.0D, 1.0D);
+        Double target = activeCommands.values().stream().filter(command -> "ship_climb".equals(command.type()))
+                .map(ActiveShipCommand::targetY).findFirst().orElse(null);
+        if(target != null){
+            return Mth.clamp((target - current.position().y) * FACE_LIFT_ALTITUDE_GAIN
+                    - current.velocity().y * FACE_LIFT_VELOCITY_GAIN, -1.0D, 1.0D);
+        }
+        // Hover holds the ship wherever it is, so the lift only cancels vertical drift
+        boolean hovering = activeCommands.values().stream().anyMatch(command -> "ship_hover".equals(command.type()));
+        if(hovering) return Mth.clamp(-current.velocity().y * FACE_LIFT_VELOCITY_GAIN, -1.0D, 1.0D);
+        return Mth.clamp(requested, -1.0D, 1.0D);
+    }
+
+    // A directional gearshift turns one way per powered face, so only its strongest requested face may be powered
+    private void keepOneGearshiftFace(Map<ScmConfigurationProfile.UnitReference, Double> requestedSignals){
+        Map<String, ScmConfigurationProfile.UnitReference> strongest = new HashMap<>();
+        for(var entry : List.copyOf(requestedSignals.entrySet())){
+            ScmConfigurationProfile.UnitReference reference = entry.getKey();
+            BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
+                    controller.getLevel(), reference.subLevelId(), reference.blockPosition());
+            if(blockEntity == null || !blockEntity.getBlockState().hasProperty(DirectionalGearshiftBlock.LEFT_POWERED)) continue;
+            String block = reference.subLevelId() + "@" + reference.blockPosition().asLong();
+            ScmConfigurationProfile.UnitReference kept = strongest.get(block);
+            if(kept == null){
+                strongest.put(block, reference);
+            }else if(entry.getValue() > requestedSignals.getOrDefault(kept, 0.0D)){
+                requestedSignals.remove(kept);
+                strongest.put(block, reference);
+            }else{
+                requestedSignals.remove(reference);
+            }
+        }
+    }
+
+    // Faces bound to some actions that the integrating pass may drive
+    private Set<ScmConfigurationProfile.UnitReference> integratedFaceReferences(ScmConfigurationProfile configuration,
+            SubLevelBlockIndex<ShipControlMap.PropulsionUnit> unitIndex, List<String> actions, boolean rotational,
+            ScmSteeringMode steeringMode){
+        Set<ScmConfigurationProfile.UnitReference> res = new LinkedHashSet<>();
+        for(ScmConfigurationProfile.UnitReference reference : configuration.unitsForExplicitActions(Set.copyOf(actions))){
+            if(!reference.usesFaceControl() || unitIndex.at(reference.subLevelId(), reference.blockPosition()).stream()
+                    .anyMatch(unit -> controlActuators.get(unit.index()) instanceof ScmProbeActuator modeled
+                            && modeled.probe.hasForceModel())) continue;
+            if(rotational && steeringModeOwnsWheelFace(reference, steeringMode)) continue;
+            res.add(reference);
+        }
+        return res;
+    }
+
+    // Drive one side of an axis and release the opposite side's faces
+    private static void applyIntegratedFaces(Set<ScmConfigurationProfile.UnitReference> faces, double val,
+            Set<ScmConfigurationProfile.UnitReference> opposite, Map<ScmConfigurationProfile.UnitReference, Double> requestedSignals,
+            Set<ScmConfigurationProfile.UnitReference> rotationalReferences, boolean rotational){
+        for(ScmConfigurationProfile.UnitReference reference : faces){
+            // A face bound to both sides is left to the opposite side's value
+            if(opposite.contains(reference)) continue;
+            if(val > 1.0E-5D){
+                requestedSignals.put(reference, val);
+                if(rotational) rotationalReferences.add(reference);
+            }else{
+                requestedSignals.remove(reference);
+                rotationalReferences.remove(reference);
+            }
+        }
+    }
+
+    // One signed control axis and the actions that drive its positive and negative sides
+    private record FaceAxis(String id, double demand, double leak, boolean rotational, List<String> positive, List<String> negative){}
 
     // Track closed-loop rotational controls through their analogue range.
     private double regulatedProfileFaceStrength(
@@ -18412,11 +18916,108 @@ public final class ShipControlModuleRuntime {
             ActiveShipCommand command,
             Vec3 targetPosition
     ) {
+        Vec3 target = cruiseAltitudeTarget(commandKey, telemetry, command, targetPosition);
         NavigationGuidance requested = navigationGuidanceUnprotected(
-                commandKey, telemetry, command, targetPosition);
-        return applyReactiveCollisionAvoidance(
-                commandKey, telemetry, command, requested);
+                commandKey, telemetry, command, target);
+        NavigationGuidance res = headOnPassing(commandKey, telemetry, command, applyReactiveCollisionAvoidance(
+                commandKey, telemetry, command, requested));
+        NavigationGuidance climb = cruiseAltitudeEscape(commandKey, telemetry, command, targetPosition, res);
+        return climb != null ? climb : res;
     }
+
+    // Move to the craft's own right when a head-on ship approaches, so both keep moving instead of one stopping
+    private NavigationGuidance headOnPassing(String commandKey, Telemetry telemetry, ActiveShipCommand command,
+            NavigationGuidance guidance){
+        double passing = headOnPassingDistance();
+        if(passing <= 0.0D || !collisionAvoidanceEnabled(command) || guidance.reactiveCollisionOverride()
+                || guidance.direction().lengthSqr() <= 1.0E-12D || authoredDockRoutes.containsKey(commandKey)) return guidance;
+        RouteTrafficPriority.Decision decision = routeTrafficDecision(commandKey);
+        if(decision.encounter() != RouteTrafficPriority.Encounter.HEAD_ON || decision.distanceToConflict() > passing) return guidance;
+        CollisionScanContext ctx = collisionScanContext();
+        if(ctx == null) return guidance;
+        Vec3 position = telemetry.position();
+        HullBounds hull = cachedShipHullBounds(position, ctx);
+        Vec3 offset = RouteTrafficPriority.passingOffset(decision, guidance.direction(),
+                hull.horizontalRadius() * 2.0D + NAVIGATION_MIN_CLEARANCE);
+        if(offset.lengthSqr() <= 1.0E-12D) return guidance;
+        boolean ground = usesGroundNavigation();
+        Vec3 ahead = normalize(ground ? new Vec3(guidance.direction().x, 0.0D, guidance.direction().z) : guidance.direction(), Vec3.ZERO);
+        Vec3 target = position.add(ahead.scale(Math.max(8.0D, offset.length() * 2.0D))).add(offset);
+        Vec3 direction = normalize(target.subtract(position), ahead);
+        double range = position.distanceTo(target);
+        if(reactiveCollisionDistance(position, direction, range, ground) < range - 0.5D) return guidance;
+        headOnPassingTicks.put(commandKey, controller.getLevel().getGameTime());
+        return new NavigationGuidance(direction, target, guidance.distanceResponse(), guidance.reverseRecovery(),
+                false, true, direction, false, guidance.pathCurvature(), guidance.steeringFeedForward(), guidance.splineMagnetActive());
+    }
+
+    // Check whether this command is passing a head-on ship this tick
+    private boolean headOnPassingActive(String commandKey){
+        Long tick = headOnPassingTicks.get(commandKey);
+        return tick != null && controller.getLevel() != null && controller.getLevel().getGameTime() - tick <= 1L;
+    }
+
+    // Hold a raised cruising altitude until the destination can be reached directly again
+    private Vec3 cruiseAltitudeTarget(String commandKey, Telemetry telemetry, ActiveShipCommand command, Vec3 targetPosition){
+        CruiseHold hold = cruiseHolds.get(commandKey);
+        if(hold == null) return targetPosition;
+        Vec3 position = telemetry.position();
+        boolean retarget = hold.target().distanceToSqr(targetPosition) > 1.0D;
+        boolean near = horizontalDistance(position, targetPosition) <= hold.releaseDistance();
+        boolean direct = false;
+        if(near){
+            Vec3 offset = targetPosition.subtract(position);
+            double distance = offset.length();
+            direct = distance <= 1.0E-3D || collisionDistance(position, offset, distance) >= distance - 0.5D;
+        }
+        if(retarget || !cruiseAltitudeAllowed(command) || near && direct){
+            cruiseHolds.remove(commandKey);
+            return targetPosition;
+        }
+        return new Vec3(targetPosition.x, Math.max(targetPosition.y, hold.altitude()), targetPosition.z);
+    }
+
+    // Climb to a cruising altitude when live avoidance leaves an aircraft parked in front of a blocker
+    private @Nullable NavigationGuidance cruiseAltitudeEscape(String commandKey, Telemetry telemetry,
+            ActiveShipCommand command, Vec3 targetPosition, NavigationGuidance guidance){
+        if(!cruiseAltitudeAllowed(command) || guidance.direction().lengthSqr() > 1.0E-12D) return null;
+        Vec3 position = telemetry.position();
+        if(position.distanceTo(targetPosition) <= Math.max(4.0D, command.tolerance())) return null;
+        CollisionScanContext ctx = collisionScanContext();
+        if(ctx == null) return null;
+        long gameTime = ctx.level().getGameTime();
+        CruiseHold hold = cruiseHolds.get(commandKey);
+        if(hold != null && position.y < hold.altitude() - 0.5D){
+            // Keep climbing toward the held altitude while the column above stays open
+            if(collisionDistance(position, new Vec3(0, 1, 0), hold.altitude() - position.y) < 1.0D) return null;
+            Vec3 point = new Vec3(position.x, hold.altitude(), position.z);
+            return new NavigationGuidance(new Vec3(0, 1, 0), point, 0.6D, false, false, true, new Vec3(0, 1, 0), true);
+        }
+        if(gameTime < cruiseProbeRetry.getOrDefault(commandKey, Long.MIN_VALUE)) return null;
+        cruiseProbeRetry.put(commandKey, gameTime + CRUISE_ALTITUDE_RETRY_TICKS);
+        HullBounds hull = cachedShipHullBounds(position, ctx);
+        double step = Math.max(2.0D, Math.min(8.0D, (hull.maxY - hull.minY) * 0.5D));
+        double travel = Math.max(16.0D, hull.maximumSpan() * 4.0D);
+        CruiseAltitudeEscape.Plan plan = CruiseAltitudeEscape.find(position, targetPosition,
+                cruiseAltitudeMaxClimb(), step, travel, this::collisionDistance);
+        if(!plan.found()) return null;
+        cruiseHolds.put(commandKey, new CruiseHold(plan.altitude(), targetPosition,
+                Math.max(8.0D, hull.maximumSpan() * 2.0D)));
+        return new NavigationGuidance(new Vec3(0, 1, 0), plan.climbTarget(), 0.6D, false, false, true,
+                new Vec3(0, 1, 0), true);
+    }
+
+    // Only free-flying transit commands that can translate upward may climb over a blocker
+    private boolean cruiseAltitudeAllowed(ActiveShipCommand command){
+        return command != null && ("ship_navigate".equals(command.type()) || "ship_follow".equals(command.type()))
+                && collisionAvoidanceEnabled(command) && !usesGroundNavigation()
+                && !isControlMode(ScmBuiltinControlModes.PLANE_ID) && !isDockingAxisApproach(command)
+                && !authoredDockRoutes.containsKey(commandKey(command.id(), command.type()))
+                && cruiseAltitudeMaxClimb() > 0.0D && canTranslateDetour(new Vec3(0, 1, 0));
+    }
+
+    // Raised altitude held for one command and the distance from its target where it is released
+    private record CruiseHold(double altitude, Vec3 target, double releaseDistance){}
 
     private ShipDockScheduler.RequestKey corridorRequest(){
         return new ShipDockScheduler.RequestKey(controller.getScmPersistenceId(), "approach_corridor");
@@ -20593,6 +21194,116 @@ public final class ShipControlModuleRuntime {
         return state.cached;
     }
 
+    // Read every Propulsion lidar on the assembly; each one already applies its own detection settings and filter
+    private List<LidarReading> lidarReadings() {
+        Level level = controller.getLevel();
+        long gameTime = level == null ? Long.MIN_VALUE : level.getGameTime();
+        if (lidarReadingsTick == gameTime) {
+            return lidarReadings;
+        }
+        lidarReadingsTick = gameTime;
+        CollisionScanContext ctx = level == null || !PropulsionLidarAccess.available()
+                ? null : collisionScanContext();
+        if (ctx == null) {
+            shipLidars = List.of();
+            shipLidarsTick = Long.MIN_VALUE;
+            lidarReadings = List.of();
+            return lidarReadings;
+        }
+        if (shipLidarsTick == Long.MIN_VALUE || gameTime - shipLidarsTick >= LIDAR_DISCOVERY_TICKS) {
+            List<ShipLidar> found = new ArrayList<>();
+            for (SubLevel subLevel : ctx.shipSubLevels()) {
+                for (BlockEntity lidar : PropulsionLidarAccess.lidars(subLevel)) {
+                    found.add(new ShipLidar(lidar, subLevel));
+                }
+            }
+            shipLidars = List.copyOf(found);
+            shipLidarsTick = gameTime;
+        }
+        List<LidarReading> res = new ArrayList<>(shipLidars.size());
+        for (ShipLidar lidar : shipLidars) {
+            if (lidar.lidar().isRemoved()) {
+                continue;
+            }
+            Direction facing = PropulsionLidarAccess.facing(lidar.lidar());
+            Vec3 dir = Vec3.ZERO;
+            if (facing != null) {
+                Vector3d world = new Vector3d(facing.getStepX(), facing.getStepY(), facing.getStepZ());
+                lidar.subLevel().logicalPose().orientation().transform(world);
+                dir = normalize(new Vec3(world.x, world.y, world.z), Vec3.ZERO);
+            }
+            res.add(new LidarReading(dir, PropulsionLidarAccess.lastHit(lidar.lidar())));
+        }
+        lidarReadings = List.copyOf(res);
+        return lidarReadings;
+    }
+
+    // Get the nearest lidar detection
+    private @Nullable PropulsionLidarAccess.Hit nearestLidarHit() {
+        PropulsionLidarAccess.Hit nearest = null;
+        for (LidarReading reading : lidarReadings()) {
+            if (reading.hit() != null && (nearest == null || reading.hit().distance() < nearest.distance())) {
+                nearest = reading.hit();
+            }
+        }
+        return nearest;
+    }
+
+    // Count the lidars currently detecting something
+    private int lidarDetectionCount() {
+        int count = 0;
+        for (LidarReading reading : lidarReadings()) {
+            if (reading.hit() != null) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Fold each lidar's detection into the clearance for the side of the ship it faces
+    private CollisionTelemetry withLidarDetections(CollisionTelemetry collisions, double scanRange) {
+        List<LidarReading> readings = lidarReadings();
+        if (readings.isEmpty()) {
+            return collisions;
+        }
+        Vec3 forward = normalize(rootDirectionToWorld(controllerForwardRoot()), new Vec3(0.0D, 0.0D, 1.0D));
+        Vec3 up = normalize(rootDirectionToWorld(controllerUpRoot()), new Vec3(0.0D, 1.0D, 0.0D));
+        Vec3 right = normalize(forward.cross(up), new Vec3(1.0D, 0.0D, 0.0D));
+        Vec3[] sides = {forward, forward.scale(-1.0D), right.scale(-1.0D), right, up, up.scale(-1.0D)};
+        double[] distances = {collisions.forward(), collisions.backward(), collisions.left(),
+                collisions.right(), collisions.up(), collisions.down()};
+        boolean changed = false;
+        for (LidarReading reading : readings) {
+            PropulsionLidarAccess.Hit hit = reading.hit();
+            if (hit == null || !(hit.distance() <= scanRange) || reading.direction().lengthSqr() < 1.0E-6D) {
+                continue;
+            }
+            int side = -1;
+            double best = LIDAR_SIDE_MIN_DOT;
+            for (int idx = 0; idx < sides.length; idx++) {
+                double dot = sides[idx].dot(reading.direction());
+                if (dot > best) {
+                    best = dot;
+                    side = idx;
+                }
+            }
+            double distance = Math.max(0.0D, hit.distance());
+            if (side >= 0 && distance < distances[side]) {
+                distances[side] = distance;
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return collisions;
+        }
+        double nearest = collisions.nearest();
+        for (double distance : distances) {
+            nearest = Math.min(nearest, distance);
+        }
+        return new CollisionTelemetry(nearest, distances[0], distances[1], distances[2],
+                distances[3], distances[4], distances[5]);
+    }
+
     // Start the collision scan
     private @Nullable CollisionTelemetryScan startCollisionScan(
             Telemetry telemetry,
@@ -20741,7 +21452,7 @@ public final class ShipControlModuleRuntime {
         }
         return SubLevelParticleOcclusion.findAirOnlyDepartureBlockingDistance(
                 ctx.level(), direction, range, movingBounds, ctx.includeWorldBlocks(),
-                ctx.excludedSubLevelIds(), probes, cache, COLLISION_HULL_MARGIN);
+                ctx.excludedSubLevelIds(), probes, cache, COLLISION_HULL_MARGIN, !ctx.fluidsPassable());
     }
 
     // Get the collision scan context
@@ -20764,7 +21475,8 @@ public final class ShipControlModuleRuntime {
         CollisionBodiesKey bodiesKey = collisionBodiesKey(root, topology);
         CollisionContextKey key = new CollisionContextKey(bodiesKey,
                 activeDockCollisionExclusions, dockingCaptureScope, connectedSubLevelsTick,
-                controller.getShipControlMode().avoidsWorldCollisions());
+                controller.getShipControlMode().avoidsWorldCollisions(),
+                controller.getShipControlMode().usesSurfaceNavigation());
         if(collisionCtx == null) collisionContexts.invalidate();
         Level queryLevel = level;
         return collisionContexts.get(key, level.getGameTime(),
@@ -20785,7 +21497,8 @@ public final class ShipControlModuleRuntime {
         // Keep other vessels blocking while native locomotion handles terrain contact
         collisionCtx = new CollisionScanContext(
                 level, root, shipSubLevels, collisionExclusions,
-                controller.getShipControlMode().avoidsWorldCollisions());
+                controller.getShipControlMode().avoidsWorldCollisions(),
+                controller.getShipControlMode().usesSurfaceNavigation());
         collisionCtxTick = connectedSubLevelsTick;
         return collisionCtx;
     }
@@ -21144,6 +21857,7 @@ public final class ShipControlModuleRuntime {
 
     // Check if this is assembly topology actor
     private static boolean isAssemblyTopologyActor(BlockEntitySubLevelActor actor) {
+        // Consumer integration: addon_ShipControlModuleRuntime_11
         if (!(actor instanceof BlockEntity blockEntity)) {
             return true;
         }
@@ -21153,6 +21867,7 @@ public final class ShipControlModuleRuntime {
                 && !(blockEntity instanceof GyroscopeLinkBlockEntity)
                 && !(blockEntity instanceof ClawBlockEntity)
                 && !(blockEntity instanceof EntityLauncherAnchorBlockEntity);
+        // End consumer integration: addon_ShipControlModuleRuntime_11
     }
 
     // Get the ship hull extent
@@ -21532,13 +22247,13 @@ public final class ShipControlModuleRuntime {
     }
 
     // Supersede earlier translation requests while a named dock waits for its berth
-    void beginNamedDockMovement(String approachId){
+    public void beginNamedDockMovement(String approachId){
         supersedeTranslationTargets(commandKey(approachId, "ship_navigate"), "ship_navigate");
         invalidateAutopilotDebugSnapshot();
     }
 
     // Release only movement owned by the named dock operation
-    void cancelNamedDockMovement(String approachId, String dockingId, String waitingId){
+    public void cancelNamedDockMovement(String approachId, String dockingId, String waitingId){
         for(String key : List.of(commandKey(approachId, "ship_navigate"), commandKey(dockingId, "ship_dock"),
                 commandKey(waitingId, "ship_follow"))){
             activeCommands.remove(key);
@@ -21719,6 +22434,11 @@ public final class ShipControlModuleRuntime {
     }
 
     // Normalize the command id
+    // Shipping schedules manage their own berths, so their commands never undock a recovered berth
+    private static boolean isScheduleCommand(String commandId){
+        return commandId != null && commandId.startsWith("shipping_schedule");
+    }
+
     private static String normalizeCommandId(String commandId, String commandType) {
         return commandId == null || commandId.isBlank()
                 ? commandType == null ? "" : commandType : commandId;
@@ -21734,6 +22454,17 @@ public final class ShipControlModuleRuntime {
     private void resetControlState() {
         trafficEscapeScan = null;
         trafficBlockedCommands.clear();
+        propulsionVectorCommands.clear();
+        previousVectorForces.clear();
+        gimbalForces.clear();
+        bearingCommands.clear();
+        steeringLagKey = "";
+        cruiseHolds.clear();
+        headOnPassingTicks.clear();
+
+        steeringDelegatedCommand = null;
+        integratedFaceControlValues.clear();
+        cruiseProbeRetry.clear();
         trafficCollisionBlockedCommands.clear();
         departureCommand = "";
         departurePrepared = false;
@@ -22049,6 +22780,7 @@ public final class ShipControlModuleRuntime {
 
     // Release the control actuators
     private void releaseControlActuators() {
+        bearingCommands.clear();
         safetyHullScans.clear();
         releaseScheduleSplineConstraint();
         setDockCollisionExclusions(Set.of(), false);
@@ -22095,6 +22827,7 @@ public final class ShipControlModuleRuntime {
 
     // Refresh the thruster protection
     private void refreshThrusterProtection() {
+        // Consumer integration: addon_ShipControlModuleRuntime_12
         ShipControlMap currentMap = effectiveAssemblyMap();
         if (currentMap == null || controller.getLevel() == null) {
             clearThrusterProtection();
@@ -22119,15 +22852,18 @@ public final class ShipControlModuleRuntime {
         }
         damageProtectedThrusters.clear();
         damageProtectedThrusters.addAll(currentThrusters);
+        // End consumer integration: addon_ShipControlModuleRuntime_12
     }
 
     // Clear the thruster protection
     private void clearThrusterProtection() {
+        // Consumer integration: addon_ShipControlModuleRuntime_13
         for (ThrusterBlockEntity thruster : List.copyOf(damageProtectedThrusters)) {
             thruster.clearShipControlDamageProtection(CONTROL_CHANNEL);
         }
         damageProtectedThrusters.clear();
         lastDamageProtectionRefreshTick = Long.MIN_VALUE;
+        // End consumer integration: addon_ShipControlModuleRuntime_13
     }
 
     // Mark the operation as failed
@@ -22380,11 +23116,14 @@ public final class ShipControlModuleRuntime {
 
     // Check if this is thruster provider
     private static boolean isThrusterProvider(BlockEntity blockEntity) {
-        if (blockEntity instanceof ThrusterBlockEntity
+// Consumer integration: addon_ShipControlModuleRuntime_14
+if (blockEntity instanceof ThrusterBlockEntity
                 || blockEntity instanceof RcsThrusterBlockEntity
                 || blockEntity instanceof PropulsionVectorThrusterAngleAccess) {
             return true;
         }
+// End consumer integration: addon_ShipControlModuleRuntime_14
+
         ResourceLocation blockId =
                 BuiltInRegistries.BLOCK.getKey(blockEntity.getBlockState().getBlock());
         return isThrusterIdentifier(
@@ -22421,6 +23160,7 @@ public final class ShipControlModuleRuntime {
         if(blockEntity.getClass().getName().startsWith("dev.propulsionteam.propulsionsimulated.")
                 && booleanValue(invokeNoArg(blockEntity, "isMultiblock"), false)
                 && !booleanValue(invokeNoArg(blockEntity, "isController"), true)) return null;
+        if(delegatedThrustPart(blockEntity)) return null;
         if (isFlightControlVectorThruster(blockEntity)
                 && blockEntity instanceof IDirectControlReceiver receiver
                 && availableFlightControlEngine(blockEntity)) {
@@ -22467,6 +23207,12 @@ public final class ShipControlModuleRuntime {
                 || com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.hasHostedEngineOwner(blockEntity);
     }
 
+    // Bind multiblock engines once through the block that produces their thrust
+    private static boolean delegatedThrustPart(@Nullable BlockEntity blockEntity){
+        return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver vector
+                && vector.controllerThrustDelegated();
+    }
+
     private static boolean isFlightControlVectorThruster(BlockEntity blockEntity) {
         for(Class<?> type = blockEntity.getClass(); type != null; type = type.getSuperclass()){
             if(type.getName().equals("ace.flight.block.SmartVectorThrusterBlockEntity")) return true;
@@ -22476,7 +23222,12 @@ public final class ShipControlModuleRuntime {
 
     // Get the actuators
     private static List<Actuator> actuatorsFor(@Nullable BlockEntity blockEntity) {
-        if (blockEntity instanceof RcsThrusterBlockEntity rcsThruster && !blockEntity.isRemoved()) {
+        if(blockEntity != null && !blockEntity.isRemoved()){
+            var nozzles = PropulsionThrusterAccess.nozzles(blockEntity);
+            if(!nozzles.isEmpty()) return nozzles.stream().map(nozzle -> (Actuator)new ExternalNozzleActuator(blockEntity, nozzle)).toList();
+        }
+// Consumer integration: addon_ShipControlModuleRuntime_15
+if (blockEntity instanceof RcsThrusterBlockEntity rcsThruster && !blockEntity.isRemoved()) {
             List<Actuator> actuators = new ArrayList<>(4);
             for (Direction nozzle : List.of(
                     Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
@@ -22484,6 +23235,8 @@ public final class ShipControlModuleRuntime {
             }
             return List.copyOf(actuators);
         }
+// End consumer integration: addon_ShipControlModuleRuntime_15
+
         Actuator actuator = actuatorFor(blockEntity);
         if(actuator != null) return List.of(actuator);
         if(blockEntity == null || blockEntity.isRemoved() || blockEntity.getLevel() == null) return List.of();
@@ -22687,10 +23440,13 @@ public final class ShipControlModuleRuntime {
                 ? normalize(ctx.suggestedDirection(), new Vec3(0.0D, 0.0D, 1.0D))
                 : effectDirection(state, ctx.suggestedDirection());
         ScmControlProbe driveProbe = null;
-        if (blockEntity instanceof VariableTransmissionBlockEntity transmission
+// Consumer integration: addon_ShipControlModuleRuntime_16
+if (blockEntity instanceof VariableTransmissionBlockEntity transmission
                 && state.getBlock() instanceof VariableTransmissionBlock block) {
             driveProbe = new VariableTransmissionScmProbe(transmission, block, dir);
         }
+// End consumer integration: addon_ShipControlModuleRuntime_16
+
         if (driveProbe == null && blockEntity instanceof SpeedControllerBlockEntity speedController
                 && speedController.targetSpeed != null) {
             driveProbe = new SpeedControllerScmProbe(speedController, dir);
@@ -22740,24 +23496,34 @@ public final class ShipControlModuleRuntime {
         }
         if (blockEntity instanceof PropulsionVectorThrusterAngleAccess vectorThruster) {
             return List.of(new PropulsionVectorThrusterActuator(vectorThruster));
+        // Consumer integration: addon_ShipControlModuleRuntime_17
         }
-        if (blockEntity instanceof VectorBearingBlockEntity vectorBearing) {
+if (blockEntity instanceof VectorBearingBlockEntity vectorBearing) {
             return vectorBearing.getMountedSubLevelId() == null
                     ? List.of() : List.of(new VectorBearingActuator(vectorBearing));
         }
-        if (blockEntity instanceof ThrusterBearingBlockEntity thrusterBearing) {
+
+if (blockEntity instanceof ThrusterBearingBlockEntity thrusterBearing) {
             return thrusterBearing.getSubLevelID() == null
                     ? List.of() : List.of(new ThrusterBearingActuator(thrusterBearing));
         }
-        if (blockEntity instanceof AileronBearingBlockEntity aileronBearing) {
+
+if (blockEntity instanceof dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity swivel) {
+            return swivel.getSubLevelID() == null || !SwivelBearingActuator.available()
+                    ? List.of() : List.of(new SwivelBearingActuator(swivel));
+        }
+
+if (blockEntity instanceof AileronBearingBlockEntity aileronBearing) {
             List<BearingActuator> actuators = new ArrayList<>(2);
-            for (BearingHead head : BearingHead.values()) {
+            for (com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead head : com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead.values()) {
                 if (aileronBearing.getMountedSubLevelId(head) != null) {
                     actuators.add(new AileronBearingActuator(aileronBearing, head));
                 }
             }
             return List.copyOf(actuators);
+        // End consumer integration: addon_ShipControlModuleRuntime_17
         }
+
         return List.of();
     }
 
@@ -22878,7 +23644,7 @@ public final class ShipControlModuleRuntime {
             originalOverride = booleanValue(angles.get("override"), false);
             originalX = numberValue(angles.get("targetX"), 0.0D);
             originalY = numberValue(angles.get("targetY"), 0.0D);
-            limit = PropulsionVectorThrusterAngles.maxAngleDegrees();
+            limit = PropulsionVectorThrusterAngles.maxAngleDegrees(thruster);
         }
 
         // Get the kind
@@ -22912,12 +23678,13 @@ public final class ShipControlModuleRuntime {
         }
 
         @Override public Quaterniond rotationTo(ShipBearingPlanner.Pose pose){
+            if(limit <= 1.0E-9D) return new Quaterniond();
             BlockEntity blockEntity = (BlockEntity)thruster;
-            Vec3 facing = Vec3.atLowerCornerOf(blockEntity.getBlockState().getValue(BlockStateProperties.FACING).getNormal());
+            Direction facing = blockEntity.getBlockState().getValue(BlockStateProperties.FACING);
             ShipBearingPlanner.Pose current = currentPose();
             return ScmActuatorGeometry.tiltDelta(
-                    ScmActuatorGeometry.gimbalDirection(facing, current.angleX() / limit, current.angleZ() / limit, limit),
-                    ScmActuatorGeometry.gimbalDirection(facing, pose.angleX() / limit, pose.angleZ() / limit, limit));
+                    PropulsionVectorThrusterAngles.nativeThrustDirection(blockEntity, facing, current.angleX() / limit, current.angleZ() / limit),
+                    PropulsionVectorThrusterAngles.nativeThrustDirection(blockEntity, facing, pose.angleX() / limit, pose.angleZ() / limit));
         }
         @Override public Vec3 localPivot(){ return ((BlockEntity)thruster).getBlockPos().getCenter(); }
 
@@ -22990,6 +23757,7 @@ public final class ShipControlModuleRuntime {
             } catch (RuntimeException ignored) {
                 return Map.of();
             }
+        // Consumer integration: addon_ShipControlModuleRuntime_18
         }
     }
 
@@ -23085,6 +23853,7 @@ public final class ShipControlModuleRuntime {
         public void applyPose(ShipBearingPlanner.Pose pose) {
             markApplied();
             bearing.setControlMode(VectorBearingBlockEntity.ControlMode.COMPUTER);
+            bearing.setScmTiltResponse(bearingTiltResponse());
             bearing.setComputerAnglesDegrees(pose.angleX(), pose.angleZ());
         }
 
@@ -23102,6 +23871,7 @@ public final class ShipControlModuleRuntime {
             if (!beginRestore()) {
                 return;
             }
+            bearing.setScmTiltResponse(0.0D);
             if (originalOverride) {
                 bearing.setComputerAnglesDegrees(originalX, originalZ);
             } else {
@@ -23257,12 +24027,99 @@ public final class ShipControlModuleRuntime {
         }
     }
 
+    // Drive a plain Simulated swivel bearing by writing its servo target, so it can steer mounted thrust
+    private static final class SwivelBearingActuator extends AbstractBearingActuator {
+        private static final java.lang.reflect.Field TARGET_ANGLE = swivelTargetField();
+        private final dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity bearing;
+        private final double originalAngle;
+        private final List<UUID> children;
+
+        private SwivelBearingActuator(dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity bearing){
+            this.bearing = bearing;
+            originalAngle = bearing.getTargetAngleDegrees();
+            UUID child = bearing.getSubLevelID();
+            children = child == null ? List.of() : List.of(child);
+        }
+
+        // Check whether this Simulated build exposes the servo target
+        private static boolean available(){ return TARGET_ANGLE != null; }
+
+        private static @Nullable java.lang.reflect.Field swivelTargetField(){
+            try{
+                java.lang.reflect.Field field = dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity.class
+                        .getDeclaredField("targetAngleDegrees");
+                field.setAccessible(true);
+                return field;
+            }catch(ReflectiveOperationException | RuntimeException err){
+                return null;
+            }
+        }
+
+        @Override public String kind(){ return "swivel_bearing"; }
+        @Override public String displayName(){ return "Swivel Bearing"; }
+        @Override public List<UUID> childSubLevelIds(){ return children; }
+
+        @Override public Quaterniond rotationTo(ShipBearingPlanner.Pose pose){
+            Direction facing = bearing.getBlockState().hasProperty(BlockStateProperties.FACING)
+                    ? bearing.getBlockState().getValue(BlockStateProperties.FACING) : Direction.UP;
+            return ScmActuatorGeometry.rotaryDelta(Vec3.atLowerCornerOf(facing.getNormal()), currentPose().angleX(), pose.angleX());
+        }
+
+        @Override public Vec3 localPivot(){
+            Direction facing = bearing.getBlockState().hasProperty(BlockStateProperties.FACING)
+                    ? bearing.getBlockState().getValue(BlockStateProperties.FACING) : Direction.UP;
+            return bearing.getBlockPos().getCenter().add(Vec3.atLowerCornerOf(facing.getNormal()).scale(0.5D));
+        }
+
+        @Override public List<ShipBearingPlanner.Pose> poses(){
+            return ShipBearingPlanner.singleAxisPoses(0.0D, 360.0D - ShipBearingPlanner.ANGLE_STEP_DEGREES);
+        }
+        @Override public double minX(){ return 0.0D; }
+        @Override public double maxX(){ return 360.0D - ShipBearingPlanner.ANGLE_STEP_DEGREES; }
+        @Override public double minZ(){ return 0.0D; }
+        @Override public double maxZ(){ return 0.0D; }
+
+        @Override
+        public void applyPose(ShipBearingPlanner.Pose pose){
+            markApplied();
+            writeTarget(pose.angleX());
+        }
+
+        // The servo follows its target closely, so the target is the head's pose
+        @Override
+        public ShipBearingPlanner.Pose currentPose(){
+            double angle = bearing.getTargetAngleDegrees() % 360.0D;
+            return new ShipBearingPlanner.Pose(angle < 0.0D ? angle + 360.0D : angle, 0.0D);
+        }
+
+        @Override
+        public boolean atPose(ShipBearingPlanner.Pose pose){
+            return Math.abs(shortestAngleDegrees(currentPose().angleX() - pose.angleX())) <= ANGLE_TOLERANCE_DEGREES;
+        }
+
+        @Override
+        public void restore(){
+            if(!SablePhysicsBodyApi.isBlockEntityLoaded(bearing) || !beginRestore()) return;
+            writeTarget(originalAngle);
+        }
+
+        private void writeTarget(double angle){
+            if(TARGET_ANGLE == null) return;
+            try{
+                TARGET_ANGLE.setDouble(bearing, angle);
+                bearing.setChanged();
+                bearing.sendData();
+            }catch(IllegalAccessException ignored){
+            }
+        }
+    }
+
     // Handle the aileron bearing actuator
     private static final class AileronBearingActuator extends AbstractBearingActuator {
         // Bearing
         private final AileronBearingBlockEntity bearing;
         // Head
-        private final BearingHead head;
+        private final com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead head;
         // Original mode
         private final AileronBearingBlockEntity.ControlMode originalMode;
         // Original head mode
@@ -23281,7 +24138,7 @@ public final class ShipControlModuleRuntime {
         // Initialize the aileron bearing actuator
         private AileronBearingActuator(
                 AileronBearingBlockEntity bearing,
-                BearingHead head
+                com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead head
         ) {
             this.bearing = bearing;
             this.head = head;
@@ -23304,7 +24161,7 @@ public final class ShipControlModuleRuntime {
         // Get the aileron bearing actuator display name
         @Override
         public String displayName() {
-            return "Aileron Bearing " + (head == BearingHead.PRIMARY
+            return "Aileron Bearing " + (head == com.rieno.gadgetsandgizmos.lib.kinetics.BearingHead.PRIMARY
                     ? "Primary" : "Secondary");
         }
 
@@ -23378,6 +24235,7 @@ public final class ShipControlModuleRuntime {
             }
             bearing.setHeadMode(originalHeadMode);
             bearing.setControlMode(originalMode);
+        // End consumer integration: addon_ShipControlModuleRuntime_18
         }
     }
 
@@ -23472,7 +24330,7 @@ public final class ShipControlModuleRuntime {
             if (sourceBlockEntity != null) {
                 return false;
             }
-            if (!SubLevelBlockEntityCollector.isTargetLoaded(
+            if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                     level, target.subLevelId(), target.blockPosition())) {
                 return false;
             }
@@ -23857,7 +24715,7 @@ public final class ShipControlModuleRuntime {
                     return !blockEntity.isRemoved() && current == blockEntity
                             && !current.getBlockState().isAir();
                 }
-                if (!SubLevelBlockEntityCollector.isTargetLoaded(
+                if (!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                         member.level(), member.target().subLevelId(),
                         member.target().blockPosition())) {
                     return false;
@@ -24002,6 +24860,7 @@ public final class ShipControlModuleRuntime {
         }
     }
 
+    // Consumer integration: addon_ShipControlModuleRuntime_19
     // Handle the variable transmission SCM probe
     private static final class VariableTransmissionScmProbe implements ScmControlProbe {
         // Transmission
@@ -24058,10 +24917,11 @@ public final class ShipControlModuleRuntime {
         public void apply(double control) {
             Level level = transmission.getLevel();
             BlockState state = transmission.getBlockState();
-            if (level == null || transmission.isRemoved()
+if (level == null || transmission.isRemoved()
                     || !(state.getBlock() instanceof VariableTransmissionBlock)) {
                 return;
             }
+
             int power = ScmSpeedControl.quantizedSignal(control, 15,
                     state.getValue(VariableTransmissionBlock.POWER), 0.15D);
             block.applyPower(level, transmission.getBlockPos(), state, power);
@@ -24094,13 +24954,15 @@ public final class ShipControlModuleRuntime {
         public void restore() {
             Level level = transmission.getLevel();
             BlockState state = transmission.getBlockState();
-            if (level != null && !transmission.isRemoved()
+if (level != null && !transmission.isRemoved()
                     && state.getBlock() instanceof VariableTransmissionBlock) {
                 block.applyPower(level, transmission.getBlockPos(), state, originalPower);
             }
+
         }
     }
 
+    // End consumer integration: addon_ShipControlModuleRuntime_19
     // Handle the directional gearshift SCM probe
     private static final class DirectionalGearshiftScmProbe implements ScmControlProbe {
         // Bound block entity
@@ -24623,6 +25485,7 @@ public final class ShipControlModuleRuntime {
         }
     }
 
+    // Consumer integration: addon_ShipControlModuleRuntime_20
     // Handle the RCS nozzle actuator
     private static final class RcsNozzleActuator extends AbstractActuator {
         // Thruster
@@ -24737,8 +25600,21 @@ public final class ShipControlModuleRuntime {
         }
     }
 
+    // End consumer integration: addon_ShipControlModuleRuntime_20
     // Handle the direct actuator
     private static final class DirectActuator extends AbstractActuator {
+        // A working Vector Core moves the thruster's force onto the centre of mass
+        @Override
+        public Vec3 localForcePosition() {
+            Vec3 core = null;
+// Consumer integration: addon_ShipControlModuleRuntime_29
+            if (blockEntity instanceof ThrusterBlockEntity thruster) {
+                core = thruster.getVectorCoreForcePosition();
+            }
+// End consumer integration: addon_ShipControlModuleRuntime_29
+            return core == null ? super.localForcePosition() : core;
+        }
+
         // Reserved native throttle authority
         private static final float SHIP_THRUSTER_AUTHORITY_RESERVE = 0.14F;
         // Propeller
@@ -24746,7 +25622,9 @@ public final class ShipControlModuleRuntime {
         // Receiver
         private final IDirectControlReceiver receiver;
         // Original mode
+        // Consumer integration: addon_ShipControlModuleRuntime_21
         private final @Nullable ThrusterBlockEntity.ControlMode originalMode;
+        // End consumer integration: addon_ShipControlModuleRuntime_21
         // Original computer throttle
         private final float originalComputerThrottle;
         // Live ship maximum throttle
@@ -24760,10 +25638,13 @@ public final class ShipControlModuleRuntime {
             super(blockEntity);
             this.propeller = propeller;
             this.receiver = receiver;
-            if(blockEntity instanceof ThrusterBlockEntity thruster){
+// Consumer integration: addon_ShipControlModuleRuntime_22
+if(blockEntity instanceof ThrusterBlockEntity thruster){
                 originalMode = thruster.getControlMode();
                 originalComputerThrottle = thruster.getComputerThrottle();
-            }else{
+            }
+else{
+// End consumer integration: addon_ShipControlModuleRuntime_22
                 originalMode = null;
                 originalComputerThrottle = 0.0F;
             }
@@ -24784,7 +25665,9 @@ public final class ShipControlModuleRuntime {
         // Check if this requires continuous control
         @Override
         public boolean requiresContinuousControl(){
+            // Consumer integration: addon_ShipControlModuleRuntime_23
             return blockEntity instanceof ThrusterBlockEntity;
+            // End consumer integration: addon_ShipControlModuleRuntime_23
         }
 
         // Apply the direct actuator
@@ -24792,11 +25675,14 @@ public final class ShipControlModuleRuntime {
         public void apply(double control){
             markApplied();
             double clamped = Mth.clamp(control, 0.0D, 1.0D);
-            if(blockEntity instanceof ThrusterBlockEntity thruster){
+// Consumer integration: addon_ShipControlModuleRuntime_24
+if(blockEntity instanceof ThrusterBlockEntity thruster){
                 ShipThrottleCommand command = shipThrottleCommand(clamped);
                 thruster.applyShipControlThrottle(
                         CONTROL_CHANNEL, command.throttle(), command.maximum());
-            }else{
+            }
+else{
+// End consumer integration: addon_ShipControlModuleRuntime_24
                 receiver.applyDirectControllerSignal(CONTROL_CHANNEL, (float) clamped);
             }
         }
@@ -24847,9 +25733,11 @@ public final class ShipControlModuleRuntime {
         // Get the local force direction
         @Override
         public Vec3 localForceDirection() {
+            // Consumer integration: addon_ShipControlModuleRuntime_25
             Vec3 dir = blockEntity instanceof ThrusterBlockEntity thruster
                     ? thruster.getLocalThrustDirection()
                     : Vec3.atLowerCornerOf(propeller.getBlockDirection().getNormal());
+            // End consumer integration: addon_ShipControlModuleRuntime_25
             return dir.scale(-1.0D);
         }
 
@@ -24868,9 +25756,12 @@ public final class ShipControlModuleRuntime {
         // Get the theoretical max thrust
         @Override
         public double theoreticalMaxThrust() {
-            if (blockEntity instanceof ThrusterBlockEntity thruster) {
+// Consumer integration: addon_ShipControlModuleRuntime_26
+if (blockEntity instanceof ThrusterBlockEntity thruster) {
                 return thruster.getAvailableMaximumScaledThrust();
             }
+// End consumer integration: addon_ShipControlModuleRuntime_26
+
             return Math.max(Math.abs(propeller.getScaledThrust()),
                     reflectedThrustLimit(blockEntity));
         }
@@ -24878,9 +25769,12 @@ public final class ShipControlModuleRuntime {
         // Get the live maximum thrust
         @Override
         public double liveMaximumThrust(ShipControlMap.PropulsionUnit unit) {
-            if (blockEntity instanceof ThrusterBlockEntity thruster) {
+// Consumer integration: addon_ShipControlModuleRuntime_27
+if (blockEntity instanceof ThrusterBlockEntity thruster) {
                 return thruster.getAvailableMaximumScaledThrust();
             }
+// End consumer integration: addon_ShipControlModuleRuntime_27
+
             return Math.max(unit.maxThrust(), Math.max(
                     Math.abs(propeller.getScaledThrust()),
                     reflectedThrustLimit(blockEntity)));
@@ -24910,11 +25804,14 @@ public final class ShipControlModuleRuntime {
             if (!beginRestore()) {
                 return;
             }
-            if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null) {
+// Consumer integration: addon_ShipControlModuleRuntime_28
+if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null) {
                 thruster.clearShipControlThrottle(CONTROL_CHANNEL);
                 thruster.setThrottle(originalComputerThrottle);
                 thruster.setControlMode(originalMode);
-            } else {
+            }
+ else {
+// End consumer integration: addon_ShipControlModuleRuntime_28
                 receiver.applyDirectControllerSignal(CONTROL_CHANNEL, 0.0F);
             }
         }
@@ -25054,6 +25951,29 @@ public final class ShipControlModuleRuntime {
         }
     }
 
+    // Adapt independent native nozzles to the SCM's existing scalar allocator
+    private static final class ExternalNozzleActuator extends AbstractActuator{
+        private final NozzleControl nozzle;
+        private ExternalNozzleActuator(BlockEntity owner, NozzleControl nozzle){
+            super(owner);
+            this.nozzle = nozzle;
+        }
+        @Override public String kind(){ return nozzle.id(); }
+        @Override public boolean controllable(){ return true; }
+        @Override public void apply(double control){ markApplied(); nozzle.apply(control); }
+        @Override public Reading read(){ return new Reading(0, nozzle.currentThrust(), nozzle.active()); }
+        @Override public Vec3 localForceDirection(){ return nozzle.forceDirection(); }
+        @Override public Vec3 localForcePosition(){ return nozzle.forcePosition(); }
+        @Override public double minControl(){ return 0; }
+        @Override public double maxControl(){ return 1; }
+        @Override public double theoreticalMaxThrust(){ return nozzle.maximumThrust(); }
+        @Override public double liveMaximumThrust(ShipControlMap.PropulsionUnit unit){ return nozzle.maximumThrust(); }
+        @Override public double expectedThrustSign(){ return 1; }
+        @Override public boolean mapsOwnControlRange(){ return true; }
+        @Override public boolean exactScalarControl(){ return true; }
+        @Override public void restore(){ if(beginRestore()) nozzle.restore(); }
+    }
+
     // Handle the direct receiver actuator
     private static final class DirectReceiverActuator extends AbstractActuator {
         // Receiver
@@ -25117,6 +26037,9 @@ public final class ShipControlModuleRuntime {
         public Reading read() {
             double thrust = numberValue(
                     invoke(blockEntity, thrustReader), 0.0D);
+            if(PropulsionThrusterAccess.isPropulsion(blockEntity)){
+                thrust = PropulsionThrusterAccess.currentThrust(blockEntity);
+            }
             return new Reading(
                     speed(), thrust,
                     booleanValue(firstResult(
@@ -25130,6 +26053,11 @@ public final class ShipControlModuleRuntime {
             Vec3 dir = vectorValue(
                     invoke(blockEntity, directionReader));
             return dir == null ? Vec3.ZERO : dir;
+        }
+
+        @Override
+        public Vec3 localForcePosition(){
+            return PropulsionThrusterAccess.forcePosition(blockEntity, super.localForcePosition());
         }
 
         // Get the minimum control
@@ -26164,6 +27092,8 @@ public final class ShipControlModuleRuntime {
 
     // Get the reflected thrust limit
     private static double reflectedThrustLimit(Object target) {
+        double nativeMaximum = PropulsionThrusterAccess.maximumThrust(target);
+        if(Double.isFinite(nativeMaximum)) return nativeMaximum;
         double limit = 0.0D;
         for (String methodName : List.of("getRawThrustCap", "getBaseThrust", "getMaxThrust",
                 "getMaximumThrust", "getThrustLimit")) {
@@ -28564,7 +29494,7 @@ public final class ShipControlModuleRuntime {
             String nodeType,
             boolean attach,
             int selector,
-            List<ShipCouplerBlockEntity.EndpointKey> endpoints
+            List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints
     ) {
         // Initialize the coupler control request
         private CouplerControlRequest {
@@ -28573,7 +29503,7 @@ public final class ShipControlModuleRuntime {
 
         // Copy the coupler control request with the endpoints
         private CouplerControlRequest withEndpoints(
-                List<ShipCouplerBlockEntity.EndpointKey> selected) {
+                List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> selected) {
             return new CouplerControlRequest(
                     commandId, nodeType, attach, selector, selected);
         }
@@ -29077,6 +30007,14 @@ public final class ShipControlModuleRuntime {
     private record CollisionTelemetryKey(double range, long intervalTicks) {
     }
 
+    // A Propulsion lidar and the sublevel carrying it
+    private record ShipLidar(BlockEntity lidar, SubLevel subLevel) {
+    }
+
+    // A lidar's world facing and current detection
+    private record LidarReading(Vec3 direction, @Nullable PropulsionLidarAccess.Hit hit) {
+    }
+
     // Store collision telemetry state
     private static final class CollisionTelemetryState {
         // Completed tick
@@ -29156,7 +30094,7 @@ public final class ShipControlModuleRuntime {
     // Identify the docking policy used by a collision query snapshot
     private record CollisionContextKey(CollisionBodiesKey bodies,
             Set<UUID> dockExclusions, boolean dockingCapture, long connectedRevision,
-            boolean includeWorldBlocks){}
+            boolean includeWorldBlocks, boolean fluidsPassable){}
 
     // Store collision scan context
     private record CollisionScanContext(
@@ -29164,7 +30102,9 @@ public final class ShipControlModuleRuntime {
             ServerSubLevel containingSubLevel,
             List<SubLevel> shipSubLevels,
             Set<UUID> excludedSubLevelIds,
-            boolean includeWorldBlocks
+            boolean includeWorldBlocks,
+            // Surface craft float on fluids, so water never counts as an obstacle for them
+            boolean fluidsPassable
     ) {
     }
 

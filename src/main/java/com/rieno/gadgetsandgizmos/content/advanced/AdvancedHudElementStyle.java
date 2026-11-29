@@ -66,6 +66,7 @@ public final class AdvancedHudElementStyle {
         if (elm == null) {
             return;
         }
+        com.rieno.gadgetsandgizmos.lib.graph.HudTextInputReset.applyDefaults(elm);
         String type = elm.getString("Type");
         putDoubleIfMissing(elm, "Rotation", 0.0D);
         putDoubleIfMissing(elm, "Scale", 1.0D);

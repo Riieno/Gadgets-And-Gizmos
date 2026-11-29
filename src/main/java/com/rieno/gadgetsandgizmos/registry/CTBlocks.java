@@ -87,6 +87,10 @@ public final class CTBlocks {
 
     public static final DeferredRegister.Blocks REGISTRAR = DeferredRegister.createBlocks(CreateThrusters.MOD_ID);
 
+    public static final DeferredBlock<com.rieno.gadgetsandgizmos.content.ComputeModuleBlock> COMPUTE_MODULE = register("compute_module",
+            () -> new com.rieno.gadgetsandgizmos.content.ComputeModuleBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(3.0F).requiresCorrectToolForDrops().noOcclusion().dynamicShape()));
+
     public static final DeferredBlock<WorldHologramProjectorBlock> WORLD_HOLOGRAM_PROJECTOR = register("world_hologram_projector",
             () -> new WorldHologramProjectorBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
                     .strength(2.5F).sound(SoundType.METAL).lightLevel(state -> 12).noOcclusion()));
@@ -226,18 +230,13 @@ public final class CTBlocks {
             () -> new AnalogueContraptionControllerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.5f).requiresCorrectToolForDrops().noOcclusion()));
 
     @Nullable
-    public static final DeferredBlock<ContraptionNetworkLinkerPlaneBlock> CONTRAPTION_NETWORK_LINKER_PLANE = register("contraption_network_linker_plane",
-            () -> new ContraptionNetworkLinkerPlaneBlock(BlockBehaviour.Properties.of().mapColor(MapColor.NONE).strength(0.0f)
-                    .noCollission().noOcclusion().replaceable().pushReaction(PushReaction.DESTROY)));
+    public static final DeferredBlock<ContraptionNetworkLinkerPlaneBlock> CONTRAPTION_NETWORK_LINKER_PLANE = AccContentRegistry.LINKER_PLANE;
 
     @Nullable
-    public static final DeferredBlock<AdvancedContraptionControllerBlock> ADVANCED_CONTRAPTION_CONTROLLER = register("advanced_contraption_controller",
-            () -> new AdvancedContraptionControllerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.5f).requiresCorrectToolForDrops().noOcclusion()));
+    public static final DeferredBlock<AdvancedContraptionControllerBlock> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER;
 
     @Nullable
-    public static final DeferredBlock<ShipControlModuleBlock> SHIP_CONTROL_MODULE = register("ship_control_module",
-            () -> new ShipControlModuleBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
-                    .strength(3.0f).requiresCorrectToolForDrops().noOcclusion()));
+    public static final DeferredBlock<ShipControlModuleBlock> SHIP_CONTROL_MODULE = AccContentRegistry.SHIP_CONTROL_MODULE;
 
     @Nullable
     public static final DeferredBlock<ShipCouplerBlock> SHIP_COUPLER = register("ship_coupler",
@@ -331,6 +330,10 @@ public final class CTBlocks {
     @Nullable
     public static final DeferredBlock<AndesiteCableBlock> ANDESITE_CABLE = register("andesite_cable",
             () -> new AndesiteCableBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(0.5f).noOcclusion()));
+
+    @Nullable
+    public static final DeferredBlock<com.rieno.gadgetsandgizmos.content.BlackstonePipeBlock> BLACKSTONE_PIPE = register("blackstone_pipe",
+            () -> new com.rieno.gadgetsandgizmos.content.BlackstonePipeBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(1.0f).noOcclusion()));
 
     @Nullable
     public static final DeferredBlock<IndustrialMotorBlock> INDUSTRIAL_MOTOR = register("industrial_motor",

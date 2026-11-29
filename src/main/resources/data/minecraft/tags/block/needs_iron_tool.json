@@ -46,6 +46,7 @@
     { "id": "createthrusters:smart_vault", "required": false },
     { "id": "createthrusters:smart_battery", "required": false },
     { "id": "createthrusters:smart_tank", "required": false },
-    { "id": "createthrusters:worker_pod", "required": false }
+    { "id": "createthrusters:worker_pod", "required": false },
+    "createthrusters:compute_module"
   ]
 }

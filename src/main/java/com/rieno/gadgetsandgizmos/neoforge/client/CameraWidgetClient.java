@@ -8,31 +8,21 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AccDisplayWidgetGeometry;
 import com.rieno.gadgetsandgizmos.lib.client.render.ClientViewOwnership;
 import com.rieno.gadgetsandgizmos.lib.client.view.ViewFeedControls;
-import com.rieno.gadgetsandgizmos.lib.client.view.ViewInteractionClient;
-import com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlAction;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlInput;
 import com.rieno.gadgetsandgizmos.lib.view.ViewReference;
-import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraControlPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraInteractPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraTakeoverPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedHudInteractionPayload;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 import java.util.LinkedHashMap;
@@ -40,7 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // Route each widget's overlay through its paired HUD or display authorization
-@EventBusSubscriber(modid = "createthrusters", value = Dist.CLIENT)
+@OptionalSubscriber(modid = "createthrusters", value = Dist.CLIENT)
 public final class CameraWidgetClient{
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -77,10 +67,10 @@ public final class CameraWidgetClient{
         session.controls.render(graphics, font, ref, x, y, width, height, session::send);
     }
 
-    public static void renderSurface(AccDisplayBlockEntity display, String nodeId, String interactionId,
+    public static void renderSurface(com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display, String nodeId, String interactionId,
             boolean hologram, ViewReference ref, Font font, int width, int height, float z,
-            PoseStack stack, MultiBufferSource buffers){
-        if(ClientViewOwnership.isReserved() || ViewSceneRenderer.isCapturing()) return;
+            com.mojang.blaze3d.vertex.PoseStack stack, net.minecraft.client.renderer.MultiBufferSource buffers){
+        if(ClientViewOwnership.isReserved() || com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.isCapturing()) return;
         Session session = session(key(display, nodeId, interactionId), ref);
         session.display = display;
         session.hologram = hologram;
@@ -101,7 +91,7 @@ public final class CameraWidgetClient{
     }
 
     // Consume feed clicks while only painted control regions issue camera commands
-    public static boolean interactWorld(AccDisplayBlockEntity display, AccDisplayWidgetGeometry.Hit hit, int button){
+    public static boolean interactWorld(com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display, com.rieno.gadgetsandgizmos.content.AccDisplayWidgetGeometry.Hit hit, int button){
         if(hit == null || !"camera_source".equals(hit.element().getString("Type"))) return false;
         Key key = key(display, hit.node().id(), hit.element().getString("InteractionId"));
         releaseWorld();
@@ -112,11 +102,11 @@ public final class CameraWidgetClient{
         return true;
     }
 
-    public static void updateWorld(AccDisplayBlockEntity display, AccDisplayWidgetGeometry.Hit hit, boolean hologram){
+    public static void updateWorld(com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display, com.rieno.gadgetsandgizmos.content.AccDisplayWidgetGeometry.Hit hit, boolean hologram){
         if(activeWorld == null || activeWorld.hologram != hologram) return;
         var mc = Minecraft.getInstance();
         if(ClientViewOwnership.isReserved() || mc.screen != null || mc.player == null || !mc.isWindowActive()
-                || !mc.options.keyUse.isDown() && !ViewInteractionClient.held()
+                || !mc.options.keyUse.isDown() && !com.rieno.gadgetsandgizmos.lib.client.view.ViewInteractionClient.held()
                 || display != activeWorld.display || hit == null
                 || !activeWorld.key.nodeId().equals(hit.node().id())
                 || !activeWorld.key.interactionId().equals(hit.element().getString("InteractionId"))
@@ -133,7 +123,9 @@ public final class CameraWidgetClient{
         activeWorld = null;
     }
     public static void releaseHud(){
+        // Consumer integration: addon_CameraWidgetClient_3
         SESSIONS.values().stream().filter(session -> session.display == null).forEach(session -> session.controls.mouseReleased());
+        // End consumer integration: addon_CameraWidgetClient_3
     }
     public static void clear(){
         SESSIONS.values().forEach(session -> session.controls.mouseReleased());
@@ -154,8 +146,8 @@ public final class CameraWidgetClient{
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static Key key(AccDisplayBlockEntity display, String nodeId, String interactionId){
-        return new Key(MenuConfigTarget.of(display.getBlockPos(), SimulatedHelper.getContainingSubLevelId(display)),
+    private static Key key(com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display, String nodeId, String interactionId){
+        return new Key(MenuConfigTarget.of(display.getBlockPos(), com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.getContainingSubLevelId(display)),
                 null, nodeId, interactionId);
     }
     private static boolean recent(Session session){ return session != null && Util.getMillis() - session.lastUse < 500; }
@@ -178,7 +170,7 @@ public final class CameraWidgetClient{
     private static final class Session{
         private final Key key;
         private final ViewFeedControls controls = new ViewFeedControls();
-        private AccDisplayBlockEntity display;
+        private com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display;
         private boolean hologram;
         private ViewReference source;
         private long lastUse;
@@ -191,9 +183,9 @@ public final class CameraWidgetClient{
                         key.nodeId(), key.interactionId(), action, input));
             }else if(display != null){
                 switch(action){
-                    case CONTROL -> PacketDistributor.sendToServer(new AccDisplayCameraControlPayload(key.target(), source.toTag(), input.toTag()));
-                    case TAKE_CONTROL -> PacketDistributor.sendToServer(new AccDisplayCameraTakeoverPayload(key.target(), source.toTag()));
-                    case INTERACT -> PacketDistributor.sendToServer(new AccDisplayCameraInteractPayload(key.target(), source.toTag()));
+                    case CONTROL -> PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraControlPayload(key.target(), source.toTag(), input.toTag()));
+                    case TAKE_CONTROL -> PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraTakeoverPayload(key.target(), source.toTag()));
+                    case INTERACT -> PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayCameraInteractPayload(key.target(), source.toTag()));
                 }
             }
         }

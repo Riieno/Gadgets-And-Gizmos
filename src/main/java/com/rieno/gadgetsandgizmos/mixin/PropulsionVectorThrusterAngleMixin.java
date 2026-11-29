@@ -102,7 +102,7 @@ public abstract class PropulsionVectorThrusterAngleMixin implements PropulsionVe
     private void ct$writeDirectAngles(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket,
                                       CallbackInfo ci) {
         PropulsionVectorThrusterAngles.write(
-                tag,
+                this, tag,
                 this.createThrusters$vectorAngleOverride,
                 this.createThrusters$vectorAngleXDegrees,
                 this.createThrusters$vectorAngleYDegrees);
@@ -125,9 +125,9 @@ public abstract class PropulsionVectorThrusterAngleMixin implements PropulsionVe
 
         this.createThrusters$vectorAngleOverride = true;
         this.createThrusters$vectorAngleXDegrees = PropulsionVectorThrusterAngles.readStoredAngle(
-                tag, PropulsionVectorThrusterAngles.ANGLE_X_TAG);
+                this, tag, PropulsionVectorThrusterAngles.ANGLE_X_TAG);
         this.createThrusters$vectorAngleYDegrees = PropulsionVectorThrusterAngles.readStoredAngle(
-                tag, PropulsionVectorThrusterAngles.ANGLE_Y_TAG);
+                this, tag, PropulsionVectorThrusterAngles.ANGLE_Y_TAG);
         this.createThrusters$applyDirectAngleTargets();
     }
 
@@ -135,8 +135,8 @@ public abstract class PropulsionVectorThrusterAngleMixin implements PropulsionVe
     @Override
     public void createThrusters$setVectorAngles(double xDegrees, double yDegrees) {
         this.createThrusters$vectorAngleOverride = true;
-        this.createThrusters$vectorAngleXDegrees = PropulsionVectorThrusterAngles.clampDegrees(xDegrees);
-        this.createThrusters$vectorAngleYDegrees = PropulsionVectorThrusterAngles.clampDegrees(yDegrees);
+        this.createThrusters$vectorAngleXDegrees = PropulsionVectorThrusterAngles.clampDegrees(this, xDegrees);
+        this.createThrusters$vectorAngleYDegrees = PropulsionVectorThrusterAngles.clampDegrees(this, yDegrees);
         this.createThrusters$applyDirectAngleTargets();
         PropulsionVectorThrusterAngles.sync(this);
     }
@@ -157,7 +157,7 @@ public abstract class PropulsionVectorThrusterAngleMixin implements PropulsionVe
     @Override
     public Map<String, Object> createThrusters$getVectorAngles() {
         return PropulsionVectorThrusterAngles.angles(
-                this.targetVectorX,
+                this, this.targetVectorX,
                 this.targetVectorY,
                 this.currentVectorX,
                 this.currentVectorY,
@@ -175,8 +175,8 @@ public abstract class PropulsionVectorThrusterAngleMixin implements PropulsionVe
     // Apply the direct angle targets
     @Unique
     private void createThrusters$applyDirectAngleTargets() {
-        this.targetVectorX = PropulsionVectorThrusterAngles.normalizedAngle(this.createThrusters$vectorAngleXDegrees);
-        this.targetVectorY = PropulsionVectorThrusterAngles.normalizedAngle(this.createThrusters$vectorAngleYDegrees);
+        this.targetVectorX = PropulsionVectorThrusterAngles.normalizedAngle(this, this.createThrusters$vectorAngleXDegrees);
+        this.targetVectorY = PropulsionVectorThrusterAngles.normalizedAngle(this, this.createThrusters$vectorAngleYDegrees);
     }
 
     // Apply the signal mapped targets

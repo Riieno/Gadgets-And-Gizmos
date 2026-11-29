@@ -1,0 +1,29 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "createthrusters:cpu_tier_1",
+      "required": false
+    },
+    {
+      "id": "createthrusters:cpu_tier_2",
+      "required": false
+    },
+    {
+      "id": "createthrusters:cpu_tier_3",
+      "required": false
+    },
+    {
+      "id": "createthrusters:ssd_tier_1",
+      "required": false
+    },
+    {
+      "id": "createthrusters:ssd_tier_2",
+      "required": false
+    },
+    {
+      "id": "createthrusters:ssd_tier_3",
+      "required": false
+    }
+  ]
+}

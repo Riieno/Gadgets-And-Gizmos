@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.UUID;
 
 // Select, inspect and link controller targets across blocks and contraption diagrams
-public class ContraptionNetworkLinkerItem extends Item {
+public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadgetsandgizmos.lib.control.ControllerLinker {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -236,7 +236,7 @@ public class ContraptionNetworkLinkerItem extends Item {
         String blockId = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(clickedState.getBlock()).toString();
         String blockLabel = clickedState.getBlock().getName().getString();
         if (java.lang.Boolean.parseBoolean(System.getProperty("createthrusters.debug.linker_face_io", "true"))) {
-            com.simibubi.create.Create.LOGGER.info(
+            com.mojang.logging.LogUtils.getLogger().info(
                 "[CT-LinkerFaceIO] bind-click pos={} face={} scope={} block={} prop={}",
                 targetPos,
                 clickedFace,
@@ -402,26 +402,24 @@ public class ContraptionNetworkLinkerItem extends Item {
         }
         BlockPos planePos = clickedPos.relative(clickedFace);
         BlockState planeState = level.getBlockState(planePos);
-        boolean hasPlaneBlock = planeState.getBlock() instanceof ContraptionNetworkLinkerPlaneBlock;
+        boolean hasPlaneBlock = planeState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface;
         boolean placedPlaneBlock = false;
-        if (!hasPlaneBlock) {
-            if (!planeState.canBeReplaced()
-                    || !level.setBlock(planePos, CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get().defaultBlockState(), 3)) {
+        if(!hasPlaneBlock && planeState.canBeReplaced()){
+            if(!level.setBlock(planePos, CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get().defaultBlockState(), 3)){
                 return InteractionResult.FAIL;
             }
             placedPlaneBlock = true;
         }
 
-        if (!(level.getBlockState(planePos).getBlock() instanceof ContraptionNetworkLinkerPlaneBlock)
-                || !(level.getBlockEntity(planePos) instanceof ContraptionNetworkLinkerPlaneBlockEntity plane)) {
-            if (placedPlaneBlock
-                    && level.getBlockState(planePos).getBlock() instanceof ContraptionNetworkLinkerPlaneBlock) {
-                level.removeBlock(planePos, false);
-            }
+        // Keep the saved face usable when another block occupies its replaceable proxy cell
+        com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane plane = level.getBlockEntity(planePos) instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerPlane value ? value : null;
+        if((hasPlaneBlock || placedPlaneBlock) && plane == null){
+            if(placedPlaneBlock) level.removeBlock(planePos, false);
             return InteractionResult.FAIL;
         }
-
-        String planeBlockId = CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.getId().toString();
+        String planeBlockId = hasPlaneBlock || placedPlaneBlock
+                ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(planePos).getBlock()).toString()
+                : CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.getId().toString();
         String blockLabel = clickedState.getBlock().getName().getString();
         String planeLabel = blockLabel + " " + faceLabel(clickedFace) + " Linker Plane";
         ContraptionNetworkLinkerData.FaceCycleState state = ContraptionNetworkLinkerData.cycleTarget(
@@ -437,9 +435,9 @@ public class ContraptionNetworkLinkerItem extends Item {
 
         ContraptionNetworkLinkerData.LinkMode nextMode = modeForCycleState(state);
         if (nextMode == null) {
-            plane.removePlane(clickedFace);
-        } else {
-            plane.setPlane(clickedFace, nextMode);
+            if(plane != null) plane.removePlane(clickedFace);
+        } else if(plane != null){
+            plane.setPlaneMode(clickedFace, nextMode.name());
         }
         observeLinker(level, stack);
 

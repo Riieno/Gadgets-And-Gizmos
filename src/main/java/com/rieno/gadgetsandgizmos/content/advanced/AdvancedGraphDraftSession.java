@@ -113,6 +113,7 @@ public final class AdvancedGraphDraftSession{
         if(!controller.canEditGraph(session.graph() == null ? controller.getDraftGraph() : session.graph(), graph)) return false;
         if(graph.totalNodeCount() > AdvancedGraphDocument.maxNodes()
                 || graph.totalEdgeCount() > AdvancedGraphDocument.MAX_EDGES) return false;
+        if(!controller.getComputeBudget().ramAllows(session.graph() == null ? controller.getDraftGraph() : session.graph(), graph)) return false;
         graph.setRevision((int)Math.min(Integer.MAX_VALUE, revision));
         if(!session.replace(base, revision, graph)) return false;
         document = next;

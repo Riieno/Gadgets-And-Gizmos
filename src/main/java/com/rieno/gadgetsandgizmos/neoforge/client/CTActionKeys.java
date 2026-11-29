@@ -1,11 +1,7 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.rieno.gadgetsandgizmos.content.EntityLauncherItem;
-import com.rieno.gadgetsandgizmos.content.PhysicsStaffItem;
-import com.rieno.gadgetsandgizmos.content.DiagnosticTabletItem;
 import com.rieno.gadgetsandgizmos.lib.client.input.ClientActionKey;
-import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -63,6 +59,15 @@ public final class CTActionKeys {
         KEYS.forEach(key -> key.register(event::register));
     }
 
+    public static void registerControllerKeys(RegisterKeyMappingsEvent event){ CONTROLLER_EXIT.register(event::register); }
+
+    public static void onControllerTooltip(ItemTooltipEvent event){
+        if(!(event.getItemStack().getItem() instanceof net.minecraft.world.item.BlockItem item)
+                || !(item.getBlock() instanceof com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlock)) return;
+        event.getToolTip().add(Component.translatable("createthrusters.controls.binding",
+                Component.translatable(CONTROLLER_EXIT.mapping().getName()), CONTROLLER_EXIT.label()).withStyle(ChatFormatting.GRAY));
+    }
+
     private static ClientActionKey mouse(String name, int button) {
         return add(name, InputConstants.Type.MOUSE, button);
     }
@@ -77,17 +82,19 @@ public final class CTActionKeys {
         return key;
     }
 
+    // Consumer integration: addon_CTActionKeys_1
+
     // Build controls from current assignments instead of cached descriptions
     public static void onItemTooltip(ItemTooltipEvent event) {
         var item = event.getItemStack().getItem();
         List<ClientActionKey> keys;
-        if (item instanceof EntityLauncherItem) {
+        if (item instanceof com.rieno.gadgetsandgizmos.content.EntityLauncherItem) {
             keys = List.of(LAUNCHER_FIRE, LAUNCHER_REEL, LAUNCHER_LENGTHEN, LAUNCHER_SHORTEN, LAUNCHER_DETACH, LAUNCHER_MODE);
-        } else if (CTBlocks.ENTITY_LAUNCHER_ANCHOR != null && item == CTBlocks.ENTITY_LAUNCHER_ANCHOR.get().asItem()) {
+        } else if (com.rieno.gadgetsandgizmos.registry.CTBlocks.ENTITY_LAUNCHER_ANCHOR != null && item == com.rieno.gadgetsandgizmos.registry.CTBlocks.ENTITY_LAUNCHER_ANCHOR.get().asItem()) {
             keys = List.of(LAUNCHER_FIRE, LAUNCHER_DETACH, LAUNCHER_DISMOUNT);
-        } else if (item instanceof PhysicsStaffItem) {
+        } else if (item instanceof com.rieno.gadgetsandgizmos.content.PhysicsStaffItem) {
             keys = List.of(STAFF_DRAG, STAFF_LOCK, STAFF_ROTATE, STAFF_PUSH, STAFF_PULL, STAFF_FAST);
-        } else if (item instanceof DiagnosticTabletItem) {
+        } else if (item instanceof com.rieno.gadgetsandgizmos.content.DiagnosticTabletItem) {
             keys = List.of(TABLET_MODE, TABLET_READER_EXIT);
         } else if (item instanceof net.minecraft.world.item.BlockItem blockItem
                 && blockItem.getBlock() instanceof com.rieno.gadgetsandgizmos.content.ClawBlock) {
@@ -105,4 +112,6 @@ public final class CTActionKeys {
                     Component.translatable(key.mapping().getName()), key.label()).withStyle(ChatFormatting.GRAY));
         }
     }
+
+    // End consumer integration: addon_CTActionKeys_1
 }

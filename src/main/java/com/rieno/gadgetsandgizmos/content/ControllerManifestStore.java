@@ -21,7 +21,6 @@ import com.mojang.serialization.JsonOps;
 import com.rieno.gadgetsandgizmos.lib.storage.JsonFileOperations;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphImageAssets;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
-import com.simibubi.create.Create;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -49,8 +48,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -370,7 +367,7 @@ public final class ControllerManifestStore {
                 root.addProperty("contentHash", sha256(GSON.toJson(root)));
             });
         }catch(Exception err){
-            Create.LOGGER.warn("Failed to rename shared graph {}", id, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to rename shared graph {}", id, err);
             return false;
         }
     }
@@ -383,7 +380,7 @@ public final class ControllerManifestStore {
         try{
             return JsonFileOperations.delete(directory, id);
         }catch(IOException err){
-            Create.LOGGER.warn("Failed to delete shared graph {}", id, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to delete shared graph {}", id, err);
             return false;
         }
     }
@@ -397,7 +394,7 @@ public final class ControllerManifestStore {
         try {
             return Files.isRegularFile(path) ? Files.readString(path, StandardCharsets.UTF_8) : null;
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to read shared graph manifest {}", path, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to read shared graph manifest {}", path, err);
             return null;
         }
     }
@@ -445,7 +442,7 @@ public final class ControllerManifestStore {
             root.addProperty("importedAt", Instant.now().toString());
             return saveSharedGraph(dir, name, string(root, "displayName"), linkerData, saveMode, root);
         } catch (Exception err) {
-            Create.LOGGER.warn("Failed to import shared graph manifest", err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to import shared graph manifest", err);
             return new SharedGraphSaveResult(SharedGraphSaveStatus.FAILED, "", null);
         }
     }
@@ -475,11 +472,11 @@ public final class ControllerManifestStore {
                             String name = string(root, "displayName");
                             entries.add(new SharedGraphEntry(id, name.isBlank() ? id : name));
                         } catch (Exception err) {
-                            Create.LOGGER.warn("Failed to read shared graph manifest {}", path, err);
+                            com.mojang.logging.LogUtils.getLogger().warn("Failed to read shared graph manifest {}", path, err);
                         }
                     });
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to list shared graph manifests {}", dir, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to list shared graph manifests {}", dir, err);
         }
         entries.sort(Comparator.comparing(SharedGraphEntry::name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(SharedGraphEntry::id));
@@ -562,7 +559,7 @@ public final class ControllerManifestStore {
         try {
             Path selectedPath = path;
             if (!Files.exists(selectedPath)) {
-                Create.LOGGER.warn("Controller manifest is missing: {}", path);
+                com.mojang.logging.LogUtils.getLogger().warn("Controller manifest is missing: {}", path);
                 return null;
             }
             JsonObject root = JsonParser.parseString(Files.readString(selectedPath, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -590,7 +587,7 @@ public final class ControllerManifestStore {
                     controllerData, draftGraph, activeGraph, linkerData);
             return snapshot;
         } catch (Exception err) {
-            Create.LOGGER.warn("Failed to read controller manifest {}", path, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to read controller manifest {}", path, err);
             return null;
         }
     }
@@ -620,7 +617,7 @@ public final class ControllerManifestStore {
             return new ManifestSnapshot(id, revision, hash, STORAGE_VERSION, kind,
                     controllerData, draftGraph, activeGraph, linkerData);
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to write controller manifest {}", path, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to write controller manifest {}", path, err);
             return null;
         }
     }
@@ -633,7 +630,7 @@ public final class ControllerManifestStore {
         try {
             return Files.deleteIfExists(path);
         } catch (IOException err) {
-            Create.LOGGER.warn("Failed to delete controller manifest {}", path, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to delete controller manifest {}", path, err);
             return false;
         }
     }
@@ -808,7 +805,7 @@ public final class ControllerManifestStore {
                 return compoundTag;
             }
         } catch (RuntimeException err) {
-            Create.LOGGER.warn("Failed to convert manifest field {} from JSON to NBT", key, err);
+            com.mojang.logging.LogUtils.getLogger().warn("Failed to convert manifest field {} from JSON to NBT", key, err);
         }
         return new CompoundTag();
     }

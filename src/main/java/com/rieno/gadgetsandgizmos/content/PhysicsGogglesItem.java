@@ -9,8 +9,6 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.item.ItemModelOffset;
-import com.simibubi.create.content.equipment.armor.BaseArmorItem;
-import com.simibubi.create.content.equipment.goggles.GogglesItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -30,7 +28,7 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 
 // Show physics overlays while worn and explain their controls in the tooltip
-public class PhysicsGogglesItem extends BaseArmorItem {
+public class PhysicsGogglesItem extends ArmorItem implements com.rieno.gadgetsandgizmos.lib.control.ControllerWearable {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -41,6 +39,7 @@ public class PhysicsGogglesItem extends BaseArmorItem {
 
     public static final ArmorItem.Type TYPE = ArmorItem.Type.HELMET;
     public static final ItemModelOffset HEIGHT_OFFSET = new ItemModelOffset("PhysicsGogglesHeight", -16, 16, 0.25F);
+    private final ResourceLocation armorTexture;
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("createthrusters", "physics_goggles");
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -58,9 +57,8 @@ public class PhysicsGogglesItem extends BaseArmorItem {
 
     // Initialize goggles with a different worn texture
     protected PhysicsGogglesItem(Item.Properties properties, ResourceLocation texture) {
-        super(ArmorMaterials.LEATHER, TYPE, properties, texture);
-        GogglesItem.addIsWearingPredicate(player ->
-                isFunctionalGoggles(player.getItemBySlot(EquipmentSlot.HEAD)));
+        super(ArmorMaterials.LEATHER, TYPE, properties);
+        armorTexture = texture;
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -70,6 +68,14 @@ public class PhysicsGogglesItem extends BaseArmorItem {
     =======================================================================================================================
 
     ------------------------------------------------------------##-----------------------------------------------------*/
+
+    // Retain the existing armor texture paths without requiring Create's armor base
+    @Override
+    public ResourceLocation getArmorTexture(ItemStack stack, Entity wearer, EquipmentSlot slot,
+                                            net.minecraft.world.item.ArmorMaterial.Layer layer, boolean innerModel){
+        return ResourceLocation.fromNamespaceAndPath(armorTexture.getNamespace(),
+                "textures/models/armor/" + armorTexture.getPath() + "_layer_" + (innerModel ? 2 : 1) + ".png");
+    }
 
     // Add the hover text
     @Override
@@ -123,13 +129,7 @@ public class PhysicsGogglesItem extends BaseArmorItem {
 
     // Check if this is functional goggles
     public static boolean isFunctionalGoggles(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
-        }
-        return (com.rieno.gadgetsandgizmos.registry.CTItems.PHYSICS_GOGGLES != null
-                && stack.is(com.rieno.gadgetsandgizmos.registry.CTItems.PHYSICS_GOGGLES.get()))
-                || (com.rieno.gadgetsandgizmos.registry.CTItems.PILOT_CAP != null
-                && stack.is(com.rieno.gadgetsandgizmos.registry.CTItems.PILOT_CAP.get()));
+        return ControllerGoggles.isFunctional(stack);
     }
 
     // Get the linked pair label

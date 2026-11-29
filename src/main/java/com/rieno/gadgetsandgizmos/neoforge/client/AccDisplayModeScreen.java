@@ -99,7 +99,7 @@ public final class AccDisplayModeScreen extends Screen {
                                 double linkedTextScale){
         super(Component.translatable("createthrusters.text.acc_display_mode"));
         this.target = target;
-        this.selectedMode = AccDisplayBlockEntity.normalizeDisplayMode(selectedMode);
+        this.selectedMode = com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.normalize(selectedMode);
         this.currentFrame = currentFrame == null ? new CompoundTag() : currentFrame.copy();
         this.linkedTextScale = DisplayTextScale.normalize(linkedTextScale);
     }

@@ -3216,6 +3216,12 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
             ResourceLocation id = ResourceLocation.tryParse(row.getString("Id"));
             if (id != null && row.getBoolean("Installed")) installed.add(id);
         }
+        // The server only offers contextual apps for the block a placed tablet is mounted on
+        ListTag contextual = settingsData().getList("ContextualApps", Tag.TAG_STRING);
+        for (int idx = 0; placed && idx < contextual.size(); idx++) {
+            ResourceLocation id = ResourceLocation.tryParse(contextual.getString(idx));
+            if (id != null) installed.add(id);
+        }
         return TabletAppRegistry.apps().stream()
                 .filter(app -> installed.contains(app.id()))
                 .toList();

@@ -175,7 +175,7 @@ public final class DiagnosticTabletClientInteraction {
     // Check if the main hand owns the interaction
     private static boolean mainHandOwnsInteraction(ItemStack stack) {
         return stack.getItem() instanceof DiagnosticTabletItem
-                || stack.getItem() instanceof ContraptionNetworkLinkerItem
+                || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker
                 || (CTItems.POWERED_ZIPLINE != null && stack.is(CTItems.POWERED_ZIPLINE.get()));
     }
 

@@ -27,6 +27,7 @@ public final class CreateThrustersClientNeoForge {
 
     // Initialize the create thrusters client neo forge
     public CreateThrustersClientNeoForge(IEventBus modEventBus, ModContainer modContainer) {
+        com.rieno.gadgetsandgizmos.lib.compat.OptionalModules.registerSubscribers(modEventBus, true, "/META-INF/createthrusters/modules.properties");
         CTClientBootstrap.register(modEventBus, modContainer);
     }
 }

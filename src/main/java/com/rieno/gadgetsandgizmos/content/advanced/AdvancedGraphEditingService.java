@@ -59,7 +59,7 @@ public final class AdvancedGraphEditingService implements VersionedGraphEditor {
 
     @Override
     public List<GraphNodeDefinition> nodeTypes() {
-        return GraphApi.nodes().creatableDefinitions().stream().filter(node -> !AdvancedGraphCatalog.isNodeDisabled(node.id())).toList();
+        return AdvancedGraphCatalog.registry().creatableDefinitions().stream().filter(node -> !AdvancedGraphCatalog.isNodeDisabled(node.id())).toList();
     }
 
     @Override
@@ -228,6 +228,12 @@ public final class AdvancedGraphEditingService implements VersionedGraphEditor {
         }
         if(!controller.canEditGraph(controller.getDraftGraph(), working)){
             return failure(working.revision(), "operator_required", "Operator permissions required for Command nodes");
+        }
+        if(!controller.getComputeBudget().ramAllows(controller.getDraftGraph(), working)){
+            return failure(working.revision(), "memory_limit", "Not enough RAM for the added nodes and wires");
+        }
+        if(!controller.getComputeBudget().storageAllows(controller.getDraftGraph(), working)){
+            return failure(working.revision(), "storage_limit", "Not enough SSD storage to save the graph");
         }
         if (!controller.saveDraft(working, expectedRevision)) {
             return failure(controller.getDraftGraph().revision(), "revision_conflict",
@@ -404,12 +410,16 @@ public final class AdvancedGraphEditingService implements VersionedGraphEditor {
         }
         String nodeType = calledFunction == null
                 ? requestedType : AdvancedGraphFunctions.CALL_TYPE;
-        if(GraphApi.nodes().deprecated(nodeType)){
+        if(AdvancedGraphCatalog.registry().deprecated(nodeType)){
             return missing(diagnostics, "deprecated_node", AdvancedGraphCatalog.deprecationMessage(nodeType), value.temporaryId(), "");
         }
-        if (calledFunction == null && !GraphApi.nodes().contains(nodeType)) {
+        if (calledFunction == null && !AdvancedGraphCatalog.registry().contains(nodeType)) {
             return missing(diagnostics, "unknown_node_type",
                     "Unknown node type '" + requestedType + "'", value.temporaryId(), "");
+        }
+        if(AdvancedGraphCatalog.isNodeDisabled(nodeType)){
+            return missing(diagnostics, "node_unavailable", "This node requires unavailable content",
+                    value.temporaryId(), "");
         }
         if (graph.totalNodeCount() >= AdvancedGraphDocument.maxNodes()) {
             return missing(diagnostics, "node_limit",

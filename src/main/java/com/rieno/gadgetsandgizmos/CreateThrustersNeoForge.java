@@ -53,6 +53,15 @@ public final class CreateThrustersNeoForge {
     // Initialize the create thrusters neo forge
     public CreateThrustersNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         CTConfigs.register(modContainer);
+        com.rieno.gadgetsandgizmos.lib.tutorial.TutorialCommands.addRoot("gizmos");
+        com.rieno.gadgetsandgizmos.lib.config.ConfigScreenLabels.register(CreateThrusters.MOD_ID);
+        if(net.neoforged.fml.ModList.get().isLoaded("simulated"))
+            com.rieno.gadgetsandgizmos.lib.compat.simulated.DockingConnectorEvents.registerBeforeUndock(
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "scm"),
+                    connector -> com.rieno.gadgetsandgizmos.content.ShipControlModuleRuntime.closeDockDoorsBeforeUndocking(
+                            (dev.simulated_team.simulated.content.blocks.docking_connector.DockingConnectorBlockEntity) connector));
+        com.rieno.gadgetsandgizmos.content.AccServerEvents.register();
+        com.rieno.gadgetsandgizmos.lib.compat.OptionalModules.registerSubscribers(modEventBus, false, "/META-INF/createthrusters/modules.properties");
         com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionDyeCompatibility.register();
         com.rieno.gadgetsandgizmos.compat.aeroclaims.PhysicsStaffAeroClaimsCompat.register();
         CTFeatureToggles.prepareDedicatedServerRegistration();
@@ -96,8 +105,6 @@ public final class CreateThrustersNeoForge {
         NeoForge.EVENT_BUS.addListener(PathfinderDebugRenderService::onServerStopped);
         NeoForge.EVENT_BUS.addListener(ScmDebugDumpService::onServerStopped);
         NeoForge.EVENT_BUS.addListener(ShippingRouteOverlayService::onServerStopped);
-        NeoForge.EVENT_BUS.addListener(ControllerGraphWebServer::onServerStarted);
-        NeoForge.EVENT_BUS.addListener(ControllerGraphWebServer::onServerStopped);
         NeoForge.EVENT_BUS.addListener(CTCommonEvents::warmWorkerRecipes);
         NeoForge.EVENT_BUS.addListener(PlayerMannequinCrafting::onAnvilUpdate);
         NeoForge.EVENT_BUS.addListener(SupporterHeadWanderingTraderTrades::addTrades);
@@ -109,6 +116,8 @@ public final class CreateThrustersNeoForge {
         modEventBus.addListener(PhotomancyBlueprintCompat::onCommonSetup);
         modEventBus.addListener(SchematicLinkCompatibility::onCommonSetup);
         modEventBus.addListener(CTCommonEvents::registerCapabilities);
+        modEventBus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST,
+                com.rieno.gadgetsandgizmos.content.SmartContainerConversions::registerCapabilities);
         modEventBus.addListener(CTCommonEvents::registerEntityAttributes);
         modEventBus.addListener(CTCommonEvents::registerPayloadHandlers);
         modEventBus.addListener(CTConfigs::onLoad);

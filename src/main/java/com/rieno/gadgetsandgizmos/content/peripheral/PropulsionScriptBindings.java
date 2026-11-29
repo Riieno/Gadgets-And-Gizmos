@@ -40,8 +40,8 @@ public final class PropulsionScriptBindings{
                 "setThrustOutput", "clearThrustOutput", "getMaxThrustOutputPn", "isCustomThrustOutputActive")) methods.bind(thruster, name, name);
         for(var alias : Map.of("getObstruction", "getUnobstructedBlocks", "getCurrentThrustPN", "getCurrentThrust", "getDisplayedThrustPN", "getDisplayedThrustPnForTooltip",
                 "getAirflowMs", "getDisplayedAirflowMsForTooltip").entrySet()) methods.bind(thruster, alias.getKey(), alias.getValue());
-        methods.bind("getCurrentThrustKN", args -> new Object[]{thruster.getCurrentThrust() / dev.propulsionteam.propulsionsimulated.PropulsionConfig.getThrustUnitsPerKnOrDefault()});
-        methods.bind("getDisplayedThrustKN", args -> new Object[]{thruster.getDisplayedThrustPnForTooltip() / dev.propulsionteam.propulsionsimulated.PropulsionConfig.getThrustUnitsPerKnOrDefault()});
+        methods.bind("getCurrentThrustKN", args -> new Object[]{thruster.getCurrentThrust() / com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.thrustUnits(thruster)});
+        methods.bind("getDisplayedThrustKN", args -> new Object[]{thruster.getDisplayedThrustPnForTooltip() / com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterAccess.thrustUnits(thruster)});
         methods.bind("setPower", args -> { throttle(thruster, number(args, 0) / 15.0); return new Object[0]; });
         methods.bind("setPowerNormalized", args -> { throttle(thruster, number(args, 0)); return new Object[0]; });
         methods.bind(thruster, "getPower", type.contains("vector") ? "getPower" : "getThrottle");
@@ -57,12 +57,12 @@ public final class PropulsionScriptBindings{
         methods.bind("setVectorY", args -> coordinates.call("set", List.of(coordinate(thruster, "getTargetVectorX"), clamp(number(args, 0)))));
         if(thruster instanceof PropulsionVectorThrusterAngleAccess angles){
             methods.bind("setVectorAngles", args -> {
-                double x = number(args, 0), y = number(args, 1), max = PropulsionVectorThrusterAngles.maxAngleDegrees();
+                double x = number(args, 0), y = number(args, 1), max = PropulsionVectorThrusterAngles.maxAngleDegrees(thruster);
                 if(Math.abs(x) > max || Math.abs(y) > max) throw new ScriptException("Vector angles exceed the supported range");
                 angles.createThrusters$setVectorAngles(x, y); return new Object[0];
             });
             methods.bind("getVectorAngles", args -> new Object[]{angles.createThrusters$getVectorAngles()});
-            methods.bind("getVectorAngleLimits", args -> new Object[]{Map.of("min", -PropulsionVectorThrusterAngles.maxAngleDegrees(), "max", PropulsionVectorThrusterAngles.maxAngleDegrees())});
+            methods.bind("getVectorAngleLimits", args -> new Object[]{Map.of("min", -PropulsionVectorThrusterAngles.maxAngleDegrees(thruster), "max", PropulsionVectorThrusterAngles.maxAngleDegrees(thruster))});
             methods.bind("clearVectorAngles", args -> { angles.createThrusters$clearVectorAngles(); return new Object[0]; });
         }
     }

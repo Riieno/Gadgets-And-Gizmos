@@ -128,9 +128,11 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
     private InteractionResult tryPlaceEmbedded(UseOnContext ctx) {
         Level level = ctx.getLevel();
         BlockPos pos = ctx.getClickedPos();
+        if(level.getBlockState(pos).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface
+                && !(this instanceof AdvancedContraptionControllerBlockItem)) return InteractionResult.PASS;
         BlockState supportState = level.getBlockState(pos);
         BlockEntity supportBlockEntity = level.getBlockEntity(pos);
-        UUID modulePlacerId = supportBlockEntity instanceof ShipControlModuleBlockEntity module
+        UUID modulePlacerId = supportBlockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity module
                 ? module.placerId() : null;
         EmbeddedCopycatBlockSnapshot.Snapshot backingSnapshot = supportBlockEntity == null
                 ? null
@@ -158,7 +160,8 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
         if (backingSnapshot != null && supportBlockEntity != null) {
             EmbeddedCopycatBlockSnapshot.clearConsumedItems(supportBlockEntity);
         }
-        InteractionResult res = place(placeContext);
+        InteractionResult res = com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityContentsDrops.preserve(
+                supportBlockEntity, () -> place(placeContext));
         if (res.consumesAction()) {
             BlockEntity placed = level.getBlockEntity(pos);
             if (placed instanceof AnalogueContraptionControllerBlockEntity controller) {
@@ -167,7 +170,7 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
                         backingSnapshot == null ? null : backingSnapshot.material(),
                         backingSnapshot == null ? null : backingSnapshot.blockEntityData());
                 if(controller instanceof AdvancedContraptionControllerBlockEntity advanced
-                        && supportState.getBlock() instanceof ShipControlModuleBlock){
+                        && supportState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount){
                     advanced.setShipPermissionModulePlacerId(modulePlacerId);
                 }
             }
@@ -280,7 +283,7 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
         }
         CompoundTag blockEntityTag = level == null
                 ? ((CustomData) stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY)).copyTag()
-                : PortableContraptionControllerItem.readControllerData(stack, level);
+                : ControllerItemData.readControllerData(stack, level);
         return storedTargets(blockEntityTag);
     }
 
@@ -298,7 +301,7 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
 
         CompoundTag blockEntityTag = level == null
                 ? ((CustomData) stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY)).copyTag()
-                : PortableContraptionControllerItem.readControllerData(stack, level);
+                : ControllerItemData.readControllerData(stack, level);
         List<ControllerDiscoveryNode> existingTargets = storedTargets(blockEntityTag);
         for (ControllerDiscoveryNode existing : existingTargets) {
             if (existing.nodeId().equals(target.nodeId())) {
@@ -310,7 +313,7 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
         storedTargetsTag.add(target.toTag());
         blockEntityTag.put(STORED_TARGETS_TAG, storedTargetsTag);
         if (level != null && !level.isClientSide) {
-            return PortableContraptionControllerItem.saveControllerDataToStackIfChanged(
+            return ControllerItemData.saveControllerDataToStackIfChanged(
                     stack,
                     blockEntityTag,
                     isAdvancedStack(stack),
@@ -342,7 +345,10 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
     public static boolean isAdvancedStack(ItemStack stack) {
         return !stack.isEmpty()
                 && (stack.getItem() instanceof AdvancedContraptionControllerBlockItem
-                || stack.getItem() instanceof PortableContraptionControllerItem portable && portable.isAdvanced());
+// Consumer integration: addon_AnalogueContraptionControllerBlockItem_1
+|| stack.getItem() instanceof PortableContraptionControllerItem portable && portable.isAdvanced()
+// End consumer integration: addon_AnalogueContraptionControllerBlockItem_1
+);
     }
 
     // Get the classify target

@@ -35,6 +35,7 @@ import com.rieno.gadgetsandgizmos.lib.worker.WorkerStatusSnapshot;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerTask;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerTaskQueue;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerWorkOrder;
+import com.rieno.gadgetsandgizmos.lib.worker.WorkerMoveTarget;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.rieno.gadgetsandgizmos.registry.CTItems;
 import com.simibubi.create.content.logistics.box.PackageStyles;
@@ -449,7 +450,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
     public boolean submit(UUID workerId, WorkerWorkOrder order) {
         WorkerRuntime runtime = workers.get(workerId);
         if (runtime == null || order == null
-                || !order.returningToStation() && !runtime.profile.job().accepts(order.task().resource().type())) {
+                || !order.ignoresJob() && !runtime.profile.job().accepts(order.task().resource().type())) {
             return false;
         }
         if (runtime.queue.contains(order.id())) return true;
@@ -470,7 +471,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
         if (anchor == null) return false;
         if (runtime.queue.contains(anchor.id())) return true;
         for (WorkerWorkOrder order : orders) {
-            if (order == null || !order.returningToStation()
+            if (order == null || !order.ignoresJob()
                     && !runtime.profile.job().accepts(order.task().resource().type())) return false;
         }
         if (!runtime.queue.enqueueAll(orders)) return false;
@@ -486,7 +487,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
     // Queue one order on the least loaded compatible worker
     public boolean submit(WorkerWorkOrder order) {
         if (order == null) return false;
-        WorkerResourceType type = order.returningToStation() ? null : order.task().resource().type();
+        WorkerResourceType type = order.ignoresJob() ? null : order.task().resource().type();
         for(WorkerStatusSnapshot worker : WorkerAssignmentRanker.ordered(workerSnapshots(), type, null)){
             if(submit(worker.workerId(), order)) return true;
         }
@@ -498,7 +499,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
         if (orders == null || orders.isEmpty()) return false;
         WorkerWorkOrder first = orders.getFirst();
         if (first == null) return false;
-        WorkerResourceType type = first.returningToStation() ? null : first.task().resource().type();
+        WorkerResourceType type = first.ignoresJob() ? null : first.task().resource().type();
         for(WorkerStatusSnapshot worker : WorkerAssignmentRanker.ordered(workerSnapshots(), type, null)){
             if(submit(worker.workerId(), orders)) return true;
         }
@@ -771,6 +772,11 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
             presentWorker(runtime, mannequin);
             return;
         }
+        if (order.movingTo()) {
+            moveToTarget(serverLevel, controller, runtime, mannequin, order);
+            presentWorker(runtime, mannequin);
+            return;
+        }
         if(runtime.hasCargo() && runtime.stage == Stage.IDLE && runtime.returningSurplus){
             routeSurplus(runtime, mannequin);
             presentWorker(runtime, mannequin);
@@ -870,6 +876,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
         restoreRecipeProgress(runtime);
         WorkerWorkOrder order = runtime.queue.current();
         if (order == null) return;
+        if(runtime.batchToken != null) releaseBatchCargo(runtime, mannequin);
         if(runtime.retryRecipe){
             List<WorkerWorkOrder> retry = controller.retryWorkerRecipe(order,
                     workerPlanningStock(runtime.profile.workerId()));
@@ -2563,6 +2570,7 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
                 sendData();
                 return;
             }
+            if(order.batchTransfer() && runtime.assignment.processor() == null) collectBatchCargo(runtime, order, mannequin);
             prefetchRecipeInputs(runtime, order, mannequin);
             mannequin.startWorkerInteraction();
             beginNavigation(runtime, runtime.assignment.processor() == null
@@ -2685,6 +2693,10 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
             sendData();
             return;
         }
+        if(runtime.stage == Stage.MOVING_TARGET && !runtime.hasCargo() && runtime.batchToken != null){
+            if(deliverBatchCargo(runtime, mannequin)) finishDelivery(runtime, order);
+            return;
+        }
         if(runtime.stage != Stage.MOVING_TARGET || !runtime.hasCargo()) return;
         long requested = order.recipePlan() != null || runtime.assignment.target() instanceof WorkerPlayerEndpoint
                 ? Math.min(runtime.deliveryAmount, order.task().remainingAmount()) : runtime.deliveryAmount;
@@ -2728,7 +2740,210 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
             return;
         }
         runtime.carried = null;
+        if(runtime.batchToken != null && !deliverBatchCargo(runtime, mannequin)) return;
         finishDelivery(runtime, order);
+    }
+
+    // Fill the remaining cargo space with the other resources this order collects from the same source
+    private void collectBatchCargo(WorkerRuntime runtime, WorkerWorkOrder order, PlayerMannequinEntity mannequin){
+        WorkerEndpoint source = runtime.assignment.source();
+        long budget = order.task().remainingAmount() - runtime.carried.amount();
+        UUID token = runtime.batchToken == null ? UUID.randomUUID() : runtime.batchToken;
+        for(WorkerResourceKey resource : order.batchResources()){
+            if(budget <= 0L) break;
+            if(resource.type() != WorkerResourceType.ITEM || resource.equals(runtime.carried.resource())) continue;
+            long amount = Math.min(budget, Math.min(source.available(resource), workerCargoItemSpace(mannequin, resource)));
+            if(amount <= 0L) continue;
+            WorkerResourcePacket packet = source.extract(resource, amount, false);
+            if(packet == null || packet.isEmpty()) continue;
+            List<ItemStack> stacks = cargoStacks(packet, token);
+            List<IItemHandler> handlers = workerCargoHandlers(mannequin);
+            if(stacks.isEmpty() || !canStoreCargo(handlers, stacks)){
+                source.insert(packet, false);
+                continue;
+            }
+            storeCargo(handlers, stacks);
+            budget -= packet.amount();
+            runtime.batchToken = token;
+        }
+    }
+
+    // Deliver every collected batch stack, returning false while any still waits for destination space
+    private boolean deliverBatchCargo(WorkerRuntime runtime, PlayerMannequinEntity mannequin){
+        UUID token = runtime.batchToken;
+        WorkerEndpoint target = runtime.assignment == null ? null : runtime.assignment.target();
+        if(token == null) return true;
+        if(target == null){
+            releaseBatchCargo(runtime, mannequin);
+            return true;
+        }
+        boolean waiting = false;
+        for(IItemHandler inventory : workerCargoHandlers(mannequin)){
+            for(int slot = 0; slot < inventory.getSlots(); slot++){
+                ItemStack stack = inventory.getStackInSlot(slot).copy();
+                if(!hasCargoToken(stack, token)) continue;
+                WorkerResourcePacket packet = stackPacket(withoutCargoToken(stack));
+                long accepted = target.insert(packet, true);
+                if(accepted > 0L){
+                    long inserted = target.insert(WorkerDelivery.requested(packet, accepted), false);
+                    if(inserted > 0L){
+                        inventory.extractItem(slot, (int) Math.min(inserted, stack.getCount()), false);
+                        runtime.fulfilledDelivery += inserted;
+                        mannequin.startWorkerInteraction();
+                    }
+                }
+                if(hasCargoToken(inventory.getStackInSlot(slot), token)) waiting = true;
+            }
+        }
+        setChanged();
+        if(waiting){
+            runtime.status = "Waiting for destination space";
+            return false;
+        }
+        runtime.batchToken = null;
+        return true;
+    }
+
+    // Hand any undelivered batch stacks back to the worker's normal inventory
+    private void releaseBatchCargo(WorkerRuntime runtime, PlayerMannequinEntity mannequin){
+        UUID token = runtime.batchToken;
+        runtime.batchToken = null;
+        if(token == null) return;
+        for(IItemHandler inventory : workerCargoHandlers(mannequin)){
+            if(!(inventory instanceof IItemHandlerModifiable modifiable)) continue;
+            for(int slot = 0; slot < inventory.getSlots(); slot++){
+                ItemStack stack = inventory.getStackInSlot(slot);
+                if(hasCargoToken(stack, token)) modifiable.setStackInSlot(slot, withoutCargoToken(stack));
+            }
+        }
+        ItemInventoryCapacity.compact(mannequin.workerInventory(), stack -> !hasWorkerCargoToken(stack));
+        setChanged();
+    }
+
+    // Copy a stack without the hidden cargo custody token
+    private static ItemStack withoutCargoToken(ItemStack stack){
+        ItemStack copy = stack.copy();
+        CompoundTag data = copy.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        data.remove(WORKER_CARGO_TOKEN_TAG);
+        if(data.isEmpty()) copy.remove(DataComponents.CUSTOM_DATA);
+        else copy.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        return copy;
+    }
+
+    // Describe a whole stack as one deliverable item packet
+    private WorkerResourcePacket stackPacket(ItemStack stack){
+        CompoundTag payload = new CompoundTag();
+        payload.put("Stack", stack.copyWithCount(1).saveOptional(level.registryAccess()));
+        return new WorkerResourcePacket(new WorkerResourceKey(WorkerResourceType.ITEM,
+                BuiltInRegistries.ITEM.getKey(stack.getItem())), stack.getCount(), payload);
+    }
+
+    // Walk to a Move To destination and complete the order on arrival or timeout
+    private void moveToTarget(ServerLevel serverLevel, AdvancedContraptionControllerBlockEntity controller,
+                              WorkerRuntime runtime, PlayerMannequinEntity mannequin, WorkerWorkOrder order){
+        WorkerMoveTarget target = order.moveTarget();
+        long now = serverLevel.getGameTime();
+        if(runtime.moveStartedTick <= 0L) runtime.moveStartedTick = now;
+        if(target.timeoutTicks() > 0L && now - runtime.moveStartedTick > target.timeoutTicks()){
+            finishMove(runtime, order, "Move To timed out");
+            return;
+        }
+        Vec3 current = mannequin.position();
+        if(runtime.moveDestination == null || target.follow()){
+            Vec3 resolved = moveDestination(serverLevel, controller, runtime, target, current);
+            if(resolved != null) runtime.moveDestination = resolved;
+        }
+        Vec3 destination = runtime.moveDestination;
+        if(destination == null){
+            runtime.navigation = null;
+            runtime.status = "Waiting for the Move To destination";
+            return;
+        }
+        double stop = target.stoppingDistance() * target.stoppingDistance();
+        if(current.distanceToSqr(destination) <= stop){
+            finishMove(runtime, order, "Arrived");
+            return;
+        }
+        if(runtime.navigation == null) runtime.navigation = WorkerPathing.liveNavigator(MAXIMUM_PATH_RANGE,
+                mannequin.hasWorkerFlight(), noEntryPredicate());
+        WorkerPathing.NavigationStep update = runtime.navigation.advance(serverLevel, current, destination,
+                PATH_BUDGET, MOVEMENT_SPEED);
+        if(update.unavailable()){
+            runtime.navigation = null;
+            runtime.status = "Waiting for a live path to the Move To destination";
+            return;
+        }
+        Vec3 next = update.position();
+        if(noEntryPredicate().test(BlockPos.containing(next))){
+            runtime.navigation = null;
+            runtime.status = "Waiting for a route around a no-entry area";
+            return;
+        }
+        Vec3 movement = next.subtract(current);
+        if(movement.lengthSqr() > 1.0E-9D){
+            mannequin.setYRot((float) Math.toDegrees(Math.atan2(-movement.x, movement.z)));
+            mannequin.setPos(next);
+            mannequin.setDeltaMovement(Vec3.ZERO);
+            mannequin.setOnGround(true);
+        }
+        runtime.lastPosition = mannequin.blockPosition();
+        runtime.status = "Moving to " + target.kind().id();
+        if(update.arrived() || next.distanceToSqr(destination) <= stop) finishMove(runtime, order, "Arrived");
+    }
+
+    // Resolve the live position a Move To order walks towards
+    private @Nullable Vec3 moveDestination(ServerLevel serverLevel, AdvancedContraptionControllerBlockEntity controller,
+                                           WorkerRuntime runtime, WorkerMoveTarget target, Vec3 origin){
+        return switch(target.kind()){
+            case POSITION -> target.position();
+            case HOME -> {
+                Vec3 entry = podEntryPosition(origin);
+                yield entry != null ? entry : Vec3.atBottomCenterOf(worldPosition.above());
+            }
+            case TARGET -> {
+                WorkerEndpoint endpoint = endpoint(endpoints(controller, runtime, true), target.id());
+                yield endpoint == null || !endpoint.isAvailable() ? null : interactionPosition(endpoint, origin);
+            }
+            case PLAYER -> {
+                var players = serverLevel.getServer().getPlayerList();
+                ServerPlayer player = target.id() != null ? players.getPlayer(target.id()) : players.getPlayerByName(target.name());
+                yield player == null || player.serverLevel() != serverLevel ? null : Vec3.atBottomCenterOf(player.blockPosition());
+            }
+            case ENTITY -> {
+                Entity entity = target.id() != null ? serverLevel.getEntity(target.id()) : null;
+                if(entity == null && !target.name().isEmpty()){
+                    String name = target.name();
+                    entity = serverLevel.getEntities((Entity) null, AABB.ofSize(origin, 128.0D, 128.0D, 128.0D),
+                                    candidate -> candidate.isAlive() && (candidate.hasCustomName()
+                                            && name.equalsIgnoreCase(candidate.getCustomName().getString())
+                                            || name.equalsIgnoreCase(BuiltInRegistries.ENTITY_TYPE.getKey(candidate.getType()).toString())))
+                            .stream().min(java.util.Comparator.comparingDouble(candidate -> candidate.position().distanceToSqr(origin)))
+                            .orElse(null);
+                }
+                yield entity == null || entity.level() != serverLevel ? null : Vec3.atBottomCenterOf(entity.blockPosition());
+            }
+        };
+    }
+
+    // Complete a Move To order, then return to a station when one is chained after it
+    private void finishMove(WorkerRuntime runtime, WorkerWorkOrder order, String status){
+        runtime.moveStartedTick = 0L;
+        runtime.moveDestination = null;
+        runtime.navigation = null;
+        WorkerTask completed = order.task().complete(order.task().remainingAmount());
+        if(order.returnsToStation()){
+            runtime.queue.recordCompleted(order.withTask(completed));
+            WorkerTask returnTask = new WorkerTask(order.id(), "Return to Pod", WorkerResourceKey.energy(),
+                    1L, 0L, order.task().priority(), true);
+            runtime.queue.updateCurrent(WorkerWorkOrder.returnToStation(order.id(), returnTask, order.returnStationId()));
+            resetRuntime(runtime, "Returning to Worker Pod");
+        }else{
+            runtime.queue.updateCurrent(order.withTask(completed));
+            runtime.queue.completeCurrent();
+            resetRuntime(runtime, runtime.queue.current() == null ? status : "Next task queued");
+        }
+        setChanged();
+        sendData();
     }
 
     // Route overproduction to matching stock or the next open SCM container
@@ -2770,7 +2985,8 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
         long completedAmount = order.recipePlan() != null ? runtime.fulfilledDelivery : order.processing()
                 ? completedProcessingInput(order, runtime) : runtime.fulfilledDelivery;
         clearRecipeProgress(runtime);
-        WorkerTask completed = order.task().complete(completedAmount);
+        WorkerTask completed = order.task().complete(order.batchTransfer()
+                ? order.task().remainingAmount() : completedAmount);
         if(completedAmount == 0L && order.recipePlan() != null){
             runtime.retryRecipe = true;
             resetRuntime(runtime, "Retrying assembly after " + runtime.failedAssemblyAttempts + " failed attempt(s)");
@@ -4438,6 +4654,10 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
         private @Nullable WorkerDispatcher.WorkAssignment assignment;
         private @Nullable WorkerResourcePacket carried;
         private @Nullable UUID cargoToken;
+        // Custody token for the extra resources a batch transfer collected
+        private @Nullable UUID batchToken;
+        private long moveStartedTick;
+        private @Nullable Vec3 moveDestination;
         private @Nullable UUID cancelAfterDelivery;
         private @Nullable UUID cargoSourceEndpoint;
         private @Nullable UUID cargoProcessorEndpoint;
@@ -4513,6 +4733,8 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
             if (configuration != null) tag.put("Configuration", configuration.toTag());
             if (hasCargo()) tag.put("Cargo", carried.toTag());
             if (cargoToken != null) tag.putUUID("CargoToken", cargoToken);
+            if (batchToken != null) tag.putUUID("BatchToken", batchToken);
+            tag.putLong("MoveStarted", moveStartedTick);
             if (cancelAfterDelivery != null) tag.putUUID("CancelAfterDelivery", cancelAfterDelivery);
             if (cargoSourceEndpoint != null) tag.putUUID("CargoSource", cargoSourceEndpoint);
             if (cargoProcessorEndpoint != null) tag.putUUID("CargoProcessor", cargoProcessorEndpoint);
@@ -4573,6 +4795,8 @@ public class WorkerPodBlockEntity extends SmartBlockEntity {
                     ? WorkerResourcePacket.fromTag(tag.getCompound("Cargo")) : null;
             if (runtime.carried != null && runtime.carried.isEmpty()) runtime.carried = null;
             runtime.cargoToken = tag.hasUUID("CargoToken") ? tag.getUUID("CargoToken") : null;
+            runtime.batchToken = tag.hasUUID("BatchToken") ? tag.getUUID("BatchToken") : null;
+            runtime.moveStartedTick = Math.max(0L, tag.getLong("MoveStarted"));
             runtime.cancelAfterDelivery = tag.hasUUID("CancelAfterDelivery")
                     ? tag.getUUID("CancelAfterDelivery") : null;
             runtime.cargoSourceEndpoint = tag.hasUUID("CargoSource") ? tag.getUUID("CargoSource") : null;

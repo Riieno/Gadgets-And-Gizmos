@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.content.advanced;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.control.hardware.HardwareControllerBindings;
 import com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphVariableTypes;
@@ -77,6 +76,7 @@ public final class AdvancedGraphNodeFactory {
     }
 
     public static CompoundTag createDefaultData(String type, Context context) {
+        if(AdvancedGraphCatalog.isNodeDisabled(type)) return new CompoundTag();
         Context safeContext = context == null ? Context.EMPTY : context;
         CompoundTag data = new CompoundTag();
         if("createthrusters:convert_angle".equals(type)){
@@ -616,11 +616,11 @@ public final class AdvancedGraphNodeFactory {
         }
         if ("acc_display_mode".equals(type)) {
             CompoundTag defaults = data.getCompound("Defaults");
-            defaults.put("mode", graphDefault("string", AccDisplayBlockEntity.DISPLAY_MODE_AUTO));
+            defaults.put("mode", graphDefault("string", com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.AUTO));
             data.put("Defaults", defaults);
             CompoundTag inputOptions = data.getCompound("InputOptions");
             ListTag opts = new ListTag();
-            AccDisplayBlockEntity.DISPLAY_MODES.forEach(
+            com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.MODES.forEach(
                     mode -> opts.add(StringTag.valueOf(mode)));
             inputOptions.put("mode", opts);
             data.put("InputOptions", inputOptions);
@@ -770,7 +770,7 @@ public final class AdvancedGraphNodeFactory {
                 defaults.put("amount_mode", graphDefault("string", "up_to"));
                 defaults.put("retry", graphDefault("boolean", true));
                 defaults.put("timeout", graphDefault("number", 0.0D));
-                putOptions(options, "amount_mode", List.of("exact", "up_to"));
+                putOptions(options, "amount_mode", List.of("exact", "up_to", "no_limit"));
             }
             case "worker_move_fluid" -> {
                 defaults.put("amount", graphDefault("number", 27000.0D));
@@ -809,10 +809,13 @@ public final class AdvancedGraphNodeFactory {
             }
             case "worker_move_to" -> {
                 defaults.put("target_mode", graphDefault("string", "target"));
+                defaults.put("player", graphDefault("string", ""));
+                defaults.put("entity", graphDefault("string", ""));
+                defaults.put("position", graphDefault("string", ""));
                 defaults.put("stopping_distance", graphDefault("number", 1.5D));
                 defaults.put("follow_moving_target", graphDefault("boolean", true));
                 defaults.put("timeout", graphDefault("number", 0.0D));
-                putOptions(options, "target_mode", List.of("target", "entity", "position", "home"));
+                putOptions(options, "target_mode", List.of("target", "player", "entity", "position", "home"));
             }
             case "request_worker_task" -> {
                 defaults.put("task", graphDefault("string", "Worker Task"));

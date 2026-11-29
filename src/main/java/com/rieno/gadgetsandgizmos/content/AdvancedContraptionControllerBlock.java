@@ -23,7 +23,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 // Give the advanced controller its embedded shape, runtime block entity and server ticker
-public class AdvancedContraptionControllerBlock extends AnalogueContraptionControllerBlock {
+public class AdvancedContraptionControllerBlock extends AnalogueContraptionControllerBlock implements com.rieno.gadgetsandgizmos.lib.control.ControlComputerMount {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================

@@ -9,6 +9,8 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
+import com.rieno.gadgetsandgizmos.lib.create.encasing.CasingAppearance;
+import com.rieno.gadgetsandgizmos.lib.create.encasing.CreateCasingApi;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.kinetics.LinkedKineticBlockEntity;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
@@ -33,6 +35,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -46,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 // Drive a gantry cable while keeping its remote wheel loaded without joining both ships structurally
 public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
-        implements BlockEntitySubLevelActor {
+        implements BlockEntitySubLevelActor, CasingAppearance {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -58,6 +61,7 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
     private static final long LINK_RESOLVE_RETRY_TICKS = 20L;
     public static final int MAX_BELTS = 8;
     private static final long ASSEMBLY_TRANSFER_TIMEOUT_TICKS = 40L;
+    private static final String CASING_KEY = "CasingAppearance";
     private static final Map<BeltWheelMoveKey, BeltWheelMoveTarget> ASSEMBLY_TRANSFER_TARGETS =
             new ConcurrentHashMap<>();
     private static final Map<BeltWheelMoveTransition, BeltWheelMoveKey> ASSEMBLY_TRANSFER_KEYS =
@@ -84,6 +88,9 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
     private final List<BeltLink> additionalLinks = new ArrayList<>();
     // Tracks whether receives from linked wheel is set
     private boolean receivesFromLinkedWheel;
+    // Selected casing block shown instead of the default Andesite casing
+    @Nullable
+    private ResourceLocation casingAppearance;
     // Cached linked wheel
     @Nullable
     private transient PhysicsGantryBeltWheelBlockEntity cachedLinkedWheel;
@@ -172,6 +179,40 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
             if (other != null && other.references(worldPosition, ownSubLevel)) wheels.add(other);
         }
         return wheels;
+    }
+
+    // Get the selected casing look
+    @Override
+    public @Nullable ResourceLocation getCasingAppearance(){
+        return casingAppearance;
+    }
+
+    // Set the casing look and send it to clients
+    @Override
+    public void setCasingAppearance(@Nullable ResourceLocation id){
+        if(Objects.equals(casingAppearance, id)) return;
+        casingAppearance = id;
+        if(level == null) return;
+        if(level.isClientSide){
+            refreshCasingModel();
+            return;
+        }
+        setChanged();
+        sendData();
+    }
+
+    // Pass the casing look to the block model
+    @Override
+    public ModelData getModelData(){
+        return casingAppearance == null ? ModelData.EMPTY
+                : ModelData.builder().with(CasingAppearance.MODEL_PROPERTY, casingAppearance).build();
+    }
+
+    // Rebuild the block model after the casing look changes
+    private void refreshCasingModel(){
+        if(level == null) return;
+        requestModelDataUpdate();
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
     }
 
     // Check if this has linked target
@@ -614,7 +655,7 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
         super.writeSafe(tag, provider);
         CompoundTag saved = new CompoundTag();
         write(saved, provider, false);
-        for(String key : List.of("LinkedPos", "LinkedSubLevelId", "ReturnsBeltOnBreak", "AdditionalLinks", "ReceivesFromLinkedWheel")){
+        for(String key : List.of("LinkedPos", "LinkedSubLevelId", "ReturnsBeltOnBreak", "AdditionalLinks", "ReceivesFromLinkedWheel", CASING_KEY)){
             Tag val = saved.get(key);
             if(val != null) tag.put(key, val.copy());
         }
@@ -675,6 +716,7 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
             tag.put("AssemblyTransferAdditionalLinks", transferLinks);
         }
         tag.putBoolean("ReceivesFromLinkedWheel", receivesFromLinkedWheel);
+        if(casingAppearance != null) tag.putString(CASING_KEY, casingAppearance.toString());
     }
 
     // Read the physics gantry belt wheel
@@ -737,6 +779,10 @@ public class PhysicsGantryBeltWheelBlockEntity extends LinkedKineticBlockEntity
         assemblyTransferInProgress = false;
         assemblyTransferExpiresAtTick = 0L;
         receivesFromLinkedWheel = tag.getBoolean("ReceivesFromLinkedWheel");
+        ResourceLocation prevCasing = casingAppearance;
+        ResourceLocation casingId = ResourceLocation.tryParse(tag.getString(CASING_KEY));
+        casingAppearance = CreateCasingApi.resolveCasingAppearance(casingId) != null ? casingId : null;
+        if (clientPacket && !Objects.equals(prevCasing, casingAppearance)) refreshCasingModel();
         if (!clientPacket && tag.contains("GeneratedLinkSpeed")) {
             rebuildKineticNetworkOnLoad();
         }

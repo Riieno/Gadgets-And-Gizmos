@@ -1,10 +1,6 @@
 package com.rieno.gadgetsandgizmos.content.advanced;
 
 import com.rieno.gadgetsandgizmos.lib.display.WidgetCanvasProjection;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AccDisplaySurfaceLayout;
-import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphTargetSelection;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -31,23 +27,24 @@ public final class AdvancedDisplayWidgets{
         CompoundTag binding = GraphTargetSelection.resolveBinding(node.data().getCompound("TargetData"),
                 target == null ? null : target.type(), target == null ? null : target.payload());
         if(!binding.contains("BlockPos")) return appearance;
-        var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(level, node, ControllerDiscoveryNode.fromTag(binding));
-        if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof AccDisplayBlockEntity block)) return appearance;
+        var resolved = com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(level, node, com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode.fromTag(binding));
+if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity block)) return appearance;
+
         return canvasAppearance(node.data(), true, block.networkRoot());
     }
 
     // Share appearance defaults without requiring a loaded display target
-    public static CompoundTag canvasAppearance(CompoundTag data, boolean display, @Nullable AccDisplayBlockEntity block){
+    public static CompoundTag canvasAppearance(CompoundTag data, boolean display, @Nullable com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity block){
         CompoundTag appearance = new CompoundTag();
         appearance.putBoolean("Display", display);
         appearance.putInt("Columns", block == null ? Math.max(1, (int)Math.round(
                 (WidgetCanvasProjection.canvasWidth(data) + 24) / 96.0D)) : Math.max(1, block.networkWidth()));
         appearance.putInt("Rows", block == null ? Math.max(1, (int)Math.round(
                 (WidgetCanvasProjection.canvasHeight(data) + 24) / 96.0D)) : Math.max(1, block.networkHeight()));
-        appearance.putBoolean("HalfHeight", block != null && AccDisplaySurfaceLayout.visiblePixelsPerRow(block.getBlockState())
-                < AccDisplayBlockEntity.PIXELS_PER_BLOCK);
+        appearance.putBoolean("HalfHeight", block != null && com.rieno.gadgetsandgizmos.content.AccDisplaySurfaceLayout.visiblePixelsPerRow(block.getBlockState())
+                < com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
         appearance.putInt("TaskbarHeight", block != null && block.displayFrame().getList("Sources", Tag.TAG_COMPOUND).size() > 1
-                ? AccDisplayBlockEntity.TASKBAR_PIXELS : 0);
+                ? com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.TASKBAR_PIXELS : 0);
         return appearance;
     }
 
@@ -129,8 +126,8 @@ public final class AdvancedDisplayWidgets{
     private static void addProjectionDefaults(String type, CompoundTag data, CompoundTag defaults){
         if(!"acc_hologram_widget".equals(type)) return;
         put(defaults, "offset_x", 0); put(defaults, "offset_y", 0); put(defaults, "offset_z", 0.25);
-        put(defaults, "size_x", Math.max(1, data.getInt("WidgetWidth")) / (double)com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.PIXELS_PER_BLOCK);
-        put(defaults, "size_y", Math.max(1, data.getInt("WidgetHeight")) / (double)com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.PIXELS_PER_BLOCK);
+        put(defaults, "size_x", Math.max(1, data.getInt("WidgetWidth")) / (double)com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
+        put(defaults, "size_y", Math.max(1, data.getInt("WidgetHeight")) / (double)com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
         put(defaults, "projection_rotation", 0);
         CompoundTag labels = data.getCompound(AdvancedGraphCatalog.INPUT_LABELS_TAG);
         labels.putString("offset_x", "Offset Right (blocks)");

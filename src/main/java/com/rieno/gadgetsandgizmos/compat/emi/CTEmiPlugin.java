@@ -258,7 +258,7 @@ public class CTEmiPlugin implements EmiPlugin {
     }
 
     // Create the ghost drag handler
-    private static <T extends com.simibubi.create.foundation.gui.menu.AbstractSimiContainerScreen<? extends GhostItemMenu<?>>> EmiDragDropHandler<T> createGhostDragHandler() {
+    private static <T extends com.simibubi.create.foundation.gui.menu.AbstractSimiContainerScreen<? extends net.minecraft.world.inventory.AbstractContainerMenu>> EmiDragDropHandler<T> createGhostDragHandler() {
         return new EmiDragDropHandler.SlotBased<>(
                 screen -> screen.getMenu().slots.stream().skip(36).filter(Slot::isActive).toList(),
                 CTEmiPlugin::acceptIngredient);
@@ -316,7 +316,7 @@ public class CTEmiPlugin implements EmiPlugin {
     }
 
     // Accept the ingredient
-    private static <T extends com.simibubi.create.foundation.gui.menu.AbstractSimiContainerScreen<? extends GhostItemMenu<?>>> void acceptIngredient(T screen, Slot slot, EmiIngredient ingredient) {
+    private static <T extends com.simibubi.create.foundation.gui.menu.AbstractSimiContainerScreen<? extends net.minecraft.world.inventory.AbstractContainerMenu>> void acceptIngredient(T screen, Slot slot, EmiIngredient ingredient) {
         try {
             ItemStack stack = ingredient.getEmiStacks().stream()
                     .filter(emiStack -> !emiStack.isEmpty())
@@ -329,7 +329,11 @@ public class CTEmiPlugin implements EmiPlugin {
             }
 
             stack.setCount(1);
-            GhostItemMenu<?> menu = screen.getMenu();
+            if(screen.getMenu() instanceof com.rieno.gadgetsandgizmos.lib.inventory.GhostInventoryMenu<?>){
+                com.rieno.gadgetsandgizmos.lib.inventory.GhostSlotSelection.accept(screen.getMenu(), slot, stack);
+                return;
+            }
+            if(!(screen.getMenu() instanceof GhostItemMenu<?> menu)) return;
             int slotIndex = menu.slots.indexOf(slot) - 36;
             if (slotIndex < 0 || slotIndex >= menu.ghostInventory.getSlots()) {
                 return;

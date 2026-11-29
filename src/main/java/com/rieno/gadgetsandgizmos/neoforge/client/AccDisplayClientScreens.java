@@ -16,6 +16,8 @@ import com.rieno.gadgetsandgizmos.lib.display.HudStyleCatalog;
 import com.rieno.gadgetsandgizmos.lib.display.DropdownOptions;
 import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayTextInputOpenPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayTextInputPayload;
+import com.rieno.gadgetsandgizmos.content.AccDisplayBlock;
+import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayAttackPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
@@ -85,6 +87,18 @@ public final class AccDisplayClientScreens {
                         mc.getWindow().getGuiScaledHeight() / 2, w, h),
                 key -> PacketDistributor.sendToServer(new AccDisplayDropdownSelectPayload(
                         payload.target(), payload.nodeId(), payload.interactionId(), key))));
+    }
+
+    // Consume the front-face attack even when the projected GUI has no control at the pointer
+    public static boolean attack(BlockHitResult hit){
+        var mc = Minecraft.getInstance();
+        if(mc.level == null || mc.player == null) return false;
+        var display = AccDisplayBlock.findDisplay(mc.level, hit.getBlockPos());
+        if(display == null || hit.getDirection() != display.getBlockState().getValue(AccDisplayBlock.FACING)) return false;
+        if(!AccDisplayGuiProjection.interact(display, hit, 0))
+            PacketDistributor.sendToServer(new AccDisplayAttackPayload(MenuConfigTarget.of(display.getBlockPos(),
+                    SimulatedHelper.getContainingSubLevelId(display))));
+        return true;
     }
 
     // Handle projected display interaction

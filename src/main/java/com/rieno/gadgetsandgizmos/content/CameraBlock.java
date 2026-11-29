@@ -14,7 +14,9 @@ import com.rieno.gadgetsandgizmos.lib.view.RemoteViewSessions;
 import com.rieno.gadgetsandgizmos.lib.view.ViewReference;
 import com.rieno.gadgetsandgizmos.lib.view.ViewRig;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import com.simibubi.create.foundation.block.IBE;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,7 +41,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 // Mount a camera on any block face and expose its live view
-public final class CameraBlock extends DirectionalBlock implements IBE<CameraBlockEntity>{
+public final class CameraBlock extends DirectionalBlock implements EntityBlock{
     private static final MapCodec<CameraBlock> CODEC = simpleCodec(CameraBlock::new);
     private static final VoxelShape BASE = box(2, 0, 2, 14, 2, 14);
     private static final VoxelShape STAND = Shapes.or(box(12, 2, 6.5, 13, 10, 9.5),
@@ -100,11 +102,17 @@ public final class CameraBlock extends DirectionalBlock implements IBE<CameraBlo
         builder.add(FACING);
     }
     // Resolve the camera block entity class
-    @Override
     public Class<CameraBlockEntity> getBlockEntityClass(){ return CameraBlockEntity.class; }
     // Resolve the camera block entity registration
-    @Override
     public BlockEntityType<? extends CameraBlockEntity> getBlockEntityType(){ return CTBlockEntities.CAMERA.get(); }
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state){ return new CameraBlockEntity(pos, state); }
+
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type){
+        return type == CTBlockEntities.CAMERA.get() ? (world, pos, current, be) -> ((CameraBlockEntity)be).tick() : null;
+    }
+
     // Enter the view through direct physical interaction
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,

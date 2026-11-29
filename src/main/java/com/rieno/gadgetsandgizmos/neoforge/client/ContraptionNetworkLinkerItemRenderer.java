@@ -13,10 +13,6 @@ import com.mojang.math.Axis;
 import com.rieno.gadgetsandgizmos.lib.client.render.RenderVisibilityGate;
 import com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerData;
-import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerItem;
-import com.simibubi.create.foundation.item.render.CustomRenderedItemModel;
-import com.simibubi.create.foundation.item.render.CustomRenderedItemModelRenderer;
-import com.simibubi.create.foundation.item.render.PartialItemModelRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -33,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 // Draw the Contraption Network Linker item
-public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemModelRenderer {
+public class ContraptionNetworkLinkerItemRenderer extends net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -46,7 +42,6 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
     private static final int INPUT_MODE_TEXT_COLOR = 0xFF3373F2;
     private static final int OUTPUT_MODE_TEXT_COLOR = 0xFFF23D47;
     private static final int WORKER_MODE_TEXT_COLOR = 0xFF33E652;
-    private static final int TABLE_COLUMN_COUNT = 3;
     private static final int TABLE_BLOCK_ROWS = 5;
     private static final int TABLE_LINE_COUNT = TABLE_BLOCK_ROWS + 3;
     private static final float MODE_TABLE_GAP_LINES = 1.0f;
@@ -77,17 +72,21 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Draw the contraption network linker item
-    @Override
-    protected void render(ItemStack stack, CustomRenderedItemModel model, PartialItemModelRenderer renderer,
-                          ItemDisplayContext ctx, PoseStack poseStack, MultiBufferSource buffer,
-                          int light, int overlay) {
-        if (ctx == ItemDisplayContext.GUI) {
-            renderer.render(model.getOriginalModel(), light);
-        } else {
-            ContraptionNetworkLinkerItem.renderWithoutFoil(() -> renderer.render(model.getOriginalModel(), light));
-        }
+    public ContraptionNetworkLinkerItemRenderer(){
+        super(Minecraft.getInstance().getBlockEntityRenderDispatcher(), Minecraft.getInstance().getEntityModels());
+    }
 
-        if(ctx != ItemDisplayContext.GUI && !ViewSceneRenderer.isCapturing()
+    @Override
+    public void renderByItem(ItemStack stack, ItemDisplayContext ctx, PoseStack poseStack,
+                             MultiBufferSource buffer, int light, int overlay){
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        var model = com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.original(id);
+        com.rieno.gadgetsandgizmos.lib.client.render.ModelParts.renderInventoryFoil(model, stack, ctx, poseStack,
+                buffer, light, overlay);
+        poseStack.pushPose();
+        poseStack.translate(0.5, 0.5, 0.5);
+        try{
+        if(ctx != ItemDisplayContext.GUI && net.neoforged.fml.ModList.get().isLoaded("sable") && !ViewSceneRenderer.isCapturing()
                 && !visibility.shouldRender(stack, ctx, poseStack, buffer, SCREEN_BOUNDS)) return;
         List<ContraptionNetworkLinkerData.LinkedTarget> targets = ContraptionNetworkLinkerData.readClientTargets(stack);
         int linkedBlocks = linkedBlockCount(targets);
@@ -96,6 +95,7 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
         renderScannerDisplay(targets, linkedBlocks, ContraptionNetworkLinkerData.getClientEditMode(stack),
                 poseStack, buffer);
         poseStack.popPose();
+        }finally{ poseStack.popPose(); }
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -120,13 +120,15 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
                                              ContraptionNetworkLinkerData.LinkMode activeMode, PoseStack poseStack,
                                              MultiBufferSource buffer) {
         Font font = Minecraft.getInstance().font;
-        List<List<String>> targetColumns = targetColumns(targets);
-        List<String> headers = tableHeaders();
+        List<ContraptionNetworkLinkerData.LinkMode> modes = java.util.Arrays.stream(TABLE_MODES)
+                .filter(ContraptionNetworkLinkerData.LinkMode::isAvailable).toList();
+        List<List<String>> targetColumns = targetColumns(targets, modes);
+        List<String> headers = tableHeaders(modes);
         String activeModeText = Component.translatable("item.createthrusters.contraption_network_linker.mode",
                 Component.translatable(activeMode.translationKey())).getString();
         float maxWidth = (SCREEN_RIGHT - SCREEN_LEFT) * SCREEN_TEXT_WIDTH_PAD;
         float maxHeight = (SCREEN_BOTTOM - SCREEN_TOP) * SCREEN_TEXT_HEIGHT_PAD;
-        float columnWidth = maxWidth / TABLE_COLUMN_COUNT;
+        float columnWidth = maxWidth / modes.size();
         float scale = Math.min(columnWidth / widestHeaderWidth(font, headers),
                 Math.min(maxWidth / Math.max(1, font.width(activeModeText)),
                         maxHeight / (font.lineHeight * (TABLE_LINE_COUNT + MODE_TABLE_GAP_LINES))));
@@ -143,9 +145,9 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
 
         Matrix4f pose = poseStack.last().pose();
         drawCenteredScreenText(font, activeModeText, 0.0f, topLine, modeTextColor(activeMode), pose, buffer);
-        for (int columnIndex = 0; columnIndex < TABLE_COLUMN_COUNT; columnIndex++) {
+        for (int columnIndex = 0; columnIndex < modes.size(); columnIndex++) {
             float x = (-maxWidth * 0.5f + columnWidth * (columnIndex + 0.5f)) / scale;
-            ContraptionNetworkLinkerData.LinkMode mode = TABLE_MODES[columnIndex];
+            ContraptionNetworkLinkerData.LinkMode mode = modes.get(columnIndex);
             drawCenteredScreenText(font, headers.get(columnIndex), x, tableTopLine,
                     modeTextColor(mode), pose, buffer);
             List<String> labels = targetColumns.get(columnIndex);
@@ -161,9 +163,10 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
     }
 
     // Get the target labels for each table column
-    private static List<List<String>> targetColumns(List<ContraptionNetworkLinkerData.LinkedTarget> targets) {
+    private static List<List<String>> targetColumns(List<ContraptionNetworkLinkerData.LinkedTarget> targets,
+            List<ContraptionNetworkLinkerData.LinkMode> modes) {
         List<List<String>> columns = new ArrayList<>();
-        for (ContraptionNetworkLinkerData.LinkMode mode : TABLE_MODES) {
+        for (ContraptionNetworkLinkerData.LinkMode mode : modes) {
             Set<String> seenBlocks = new LinkedHashSet<>();
             List<String> labels = new ArrayList<>();
             for (ContraptionNetworkLinkerData.LinkedTarget target : targets) {
@@ -179,9 +182,9 @@ public class ContraptionNetworkLinkerItemRenderer extends CustomRenderedItemMode
     }
 
     // Get the table headers
-    private static List<String> tableHeaders() {
+    private static List<String> tableHeaders(List<ContraptionNetworkLinkerData.LinkMode> modes) {
         List<String> headers = new ArrayList<>();
-        for (ContraptionNetworkLinkerData.LinkMode mode : TABLE_MODES) {
+        for (ContraptionNetworkLinkerData.LinkMode mode : modes) {
             headers.add(Component.translatable(mode.translationKey()).getString());
         }
         return headers;

@@ -1,0 +1,10 @@
+{
+  "comparator_output": 14,
+  "description": {
+    "translate": "jukebox_song.createthrusters.alveoli_alveolar"
+  },
+  "length_in_seconds": 375.51385487528347,
+  "sound_event": {
+    "sound_id": "createthrusters:music_disc.alveoli_alveolar"
+  }
+}

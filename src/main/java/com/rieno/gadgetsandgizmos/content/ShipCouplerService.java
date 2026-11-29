@@ -8,43 +8,21 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
-import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
-import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnection;
-import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnectionProvider;
-import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi;
-import com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyCache;
-import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
-import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
-import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
-import java.lang.ref.WeakReference;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.WeakHashMap;
-
+// Consumer integration: addon_ShipCouplerService_1
 // Give redstone, graphs and schedules one stable way to couple or release carriage endpoints
 public final class ShipCouplerService {
     /*--------------------------------------------------------##---------------------------------------------------------
+// End consumer integration: addon_ShipCouplerService_1
 
+    // Consumer integration: addon_ShipCouplerService_2
     =======================================================================================================================
                                                            Constants
     =======================================================================================================================
@@ -58,11 +36,12 @@ public final class ShipCouplerService {
     private static final int MAX_TOPOLOGY_ROOTS_PER_LEVEL = 128;
     private static final String LEGACY_REQUEST_KEY = "legacy";
     private static final int EXACT_ENDPOINT_SELECTOR = Integer.MIN_VALUE;
-    private static final WeakHashMap<AdvancedContraptionControllerBlockEntity,
-            Map<String, CommandSession>>
-            COMMAND_SESSIONS = new WeakHashMap<>();
-    private static final WeakHashMap<ServerLevel, LevelState> LOADED_COUPLERS =
-            new WeakHashMap<>();
+    private static final java.util.WeakHashMap<AdvancedContraptionControllerBlockEntity,
+            java.util.Map<String, CommandSession>>
+            COMMAND_SESSIONS = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<net.minecraft.server.level.ServerLevel, LevelState> LOADED_COUPLERS =
+            new java.util.WeakHashMap<>();
+    // End consumer integration: addon_ShipCouplerService_2
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -100,23 +79,26 @@ public final class ShipCouplerService {
     // Get the command
     public static Result command(AdvancedContraptionControllerBlockEntity controller,
                                  boolean attach, int selector) {
+        // Consumer integration: addon_ShipCouplerService_3
         return command(controller, LEGACY_REQUEST_KEY, attach, selector);
+        // End consumer integration: addon_ShipCouplerService_3
     }
 
     // Get the command
     public static Result command(AdvancedContraptionControllerBlockEntity controller,
                                  String requestKey, boolean attach, int selector) {
+        // Consumer integration: addon_ShipCouplerService_4
         if (controller == null || controller.getLevel() == null) {
             return Result.FAILED;
         }
         String key = normalizeRequestKey(requestKey);
         synchronized (COMMAND_SESSIONS) {
             long gameTime = controller.getLevel().getGameTime();
-            Map<String, CommandSession> sessions = sessions(controller, gameTime);
+            java.util.Map<String, CommandSession> sessions = sessions(controller, gameTime);
             CommandSession session = sessions.get(key);
             if (session == null || session.attach() != attach
                     || session.selector() != selector) {
-                List<ShipCouplerBlockEntity.EndpointKey> endpoints =
+                List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints =
                         selectEndpoints(controller, selector);
                 if (endpoints.isEmpty()) {
                     sessions.remove(key);
@@ -128,23 +110,25 @@ public final class ShipCouplerService {
             }
             return command(controller, sessions, key, session, gameTime);
         }
+        // End consumer integration: addon_ShipCouplerService_4
     }
 
     // Get the command
     public static Result command(AdvancedContraptionControllerBlockEntity controller,
                                  String requestKey, boolean attach,
-                                 List<ShipCouplerBlockEntity.EndpointKey> endpoints) {
+                                 List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints) {
+        // Consumer integration: addon_ShipCouplerService_5
         if (controller == null || controller.getLevel() == null) {
             return Result.FAILED;
         }
-        List<ShipCouplerBlockEntity.EndpointKey> selected = normalizedEndpoints(endpoints);
+        List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> selected = normalizedEndpoints(endpoints);
         if (selected.isEmpty()) {
             return Result.NO_TARGET;
         }
         String key = normalizeRequestKey(requestKey);
         synchronized (COMMAND_SESSIONS) {
             long gameTime = controller.getLevel().getGameTime();
-            Map<String, CommandSession> sessions = sessions(controller, gameTime);
+            java.util.Map<String, CommandSession> sessions = sessions(controller, gameTime);
             CommandSession session = sessions.get(key);
             if (session == null || session.attach() != attach
                     || !session.endpoints().equals(selected)) {
@@ -153,11 +137,13 @@ public final class ShipCouplerService {
             }
             return command(controller, sessions, key, session, gameTime);
         }
+        // End consumer integration: addon_ShipCouplerService_5
     }
 
     // Select the endpoints
-    public static List<ShipCouplerBlockEntity.EndpointKey> selectEndpoints(
+    public static List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> selectEndpoints(
             AdvancedContraptionControllerBlockEntity controller, int selector) {
+        // Consumer integration: addon_ShipCouplerService_6
         List<ShipCouplerBlockEntity> available = couplers(controller);
         if (available.isEmpty() || selector < -1 || selector >= available.size()) {
             return List.of();
@@ -168,13 +154,14 @@ public final class ShipCouplerService {
                 .map(ShipCouplerBlockEntity::endpointKey)
                 .filter(Objects::nonNull)
                 .toList();
+        // End consumer integration: addon_ShipCouplerService_6
     }
 
     // Write the endpoint keys
     public static ListTag writeEndpointKeys(
-            Collection<ShipCouplerBlockEntity.EndpointKey> endpoints) {
+            Collection<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints) {
         ListTag encoded = new ListTag();
-        for (ShipCouplerBlockEntity.EndpointKey endpoint : normalizedEndpoints(endpoints)) {
+        for (com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint : normalizedEndpoints(endpoints)) {
             CompoundTag entry = new CompoundTag();
             entry.putUUID("SubLevel", endpoint.subLevelId());
             entry.put("Position", NbtUtils.writeBlockPos(endpoint.position()));
@@ -184,11 +171,11 @@ public final class ShipCouplerService {
     }
 
     // Read the endpoint keys
-    public static List<ShipCouplerBlockEntity.EndpointKey> readEndpointKeys(ListTag encoded) {
+    public static List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> readEndpointKeys(ListTag encoded) {
         if (encoded == null || encoded.isEmpty()) {
             return List.of();
         }
-        LinkedHashSet<ShipCouplerBlockEntity.EndpointKey> endpoints = new LinkedHashSet<>();
+        LinkedHashSet<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints = new LinkedHashSet<>();
         for (int idx = 0; idx < encoded.size(); idx++) {
             CompoundTag entry = encoded.getCompound(idx);
             if (!entry.hasUUID("SubLevel") || !entry.contains("Position")) {
@@ -196,19 +183,20 @@ public final class ShipCouplerService {
             }
             BlockPos pos = NbtUtils.readBlockPos(entry, "Position").orElse(null);
             if (pos != null) {
-                endpoints.add(new ShipCouplerBlockEntity.EndpointKey(
+                endpoints.add(new com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint(
                         entry.getUUID("SubLevel"), pos));
             }
         }
         return List.copyOf(endpoints);
     }
 
+    // Consumer integration: addon_ShipCouplerService_7
     // Get the command
     private static Result command(
             AdvancedContraptionControllerBlockEntity controller,
-            Map<String, CommandSession> sessions, String requestKey,
+            java.util.Map<String, CommandSession> sessions, String requestKey,
             CommandSession requested, long gameTime) {
-        for (Map.Entry<String, CommandSession> entry : sessions.entrySet()) {
+        for (java.util.Map.Entry<String, CommandSession> entry : sessions.entrySet()) {
             CommandSession other = entry.getValue();
             if (!entry.getKey().equals(requestKey)
                     && other.attach() != requested.attach()
@@ -257,10 +245,10 @@ public final class ShipCouplerService {
     }
 
     // Get the sessions
-    private static Map<String, CommandSession> sessions(
+    private static java.util.Map<String, CommandSession> sessions(
             AdvancedContraptionControllerBlockEntity controller, long gameTime) {
-        Map<String, CommandSession> sessions = COMMAND_SESSIONS.computeIfAbsent(
-                controller, ignored -> new LinkedHashMap<>());
+        java.util.Map<String, CommandSession> sessions = COMMAND_SESSIONS.computeIfAbsent(
+                controller, ignored -> new java.util.LinkedHashMap<>());
         sessions.entrySet().removeIf(entry -> {
             CommandSession session = entry.getValue();
             return gameTime < session.lastPollTick()
@@ -274,7 +262,7 @@ public final class ShipCouplerService {
     // Remove the empty sessions
     private static void removeEmptySessions(
             AdvancedContraptionControllerBlockEntity controller,
-            Map<String, CommandSession> sessions) {
+            java.util.Map<String, CommandSession> sessions) {
         if (sessions.isEmpty()) {
             COMMAND_SESSIONS.remove(controller);
         }
@@ -282,11 +270,11 @@ public final class ShipCouplerService {
 
     // Check if the endpoint sets overlap
     private static boolean overlaps(
-            List<ShipCouplerBlockEntity.EndpointKey> first,
-            List<ShipCouplerBlockEntity.EndpointKey> second) {
-        Set<ShipCouplerBlockEntity.EndpointKey> smaller = first.size() <= second.size()
-                ? Set.copyOf(first) : Set.copyOf(second);
-        List<ShipCouplerBlockEntity.EndpointKey> larger = first.size() <= second.size()
+            List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> first,
+            List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> second) {
+        java.util.Set<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> smaller = first.size() <= second.size()
+                ? java.util.Set.copyOf(first) : java.util.Set.copyOf(second);
+        List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> larger = first.size() <= second.size()
                 ? second : first;
         return larger.stream().anyMatch(smaller::contains);
     }
@@ -297,19 +285,21 @@ public final class ShipCouplerService {
                 ? LEGACY_REQUEST_KEY : requestKey;
     }
 
+    // End consumer integration: addon_ShipCouplerService_7
     // Get the normalized endpoints
-    private static List<ShipCouplerBlockEntity.EndpointKey> normalizedEndpoints(
-            Collection<ShipCouplerBlockEntity.EndpointKey> endpoints) {
+    private static List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> normalizedEndpoints(
+            Collection<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints) {
         if (endpoints == null || endpoints.isEmpty()) {
             return List.of();
         }
-        LinkedHashSet<ShipCouplerBlockEntity.EndpointKey> normalized = new LinkedHashSet<>();
+        LinkedHashSet<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> normalized = new LinkedHashSet<>();
         endpoints.stream().filter(Objects::nonNull).forEach(normalized::add);
         return List.copyOf(normalized);
     }
 
     // Get the status
     public static Status status(AdvancedContraptionControllerBlockEntity controller) {
+        // Consumer integration: addon_ShipCouplerService_8
         List<ShipCouplerBlockEntity> available = couplers(controller);
         int coupled = (int) available.stream().filter(ShipCouplerBlockEntity::isCoupled).count();
         int carriageCount = attachedCarriageCount(controller);
@@ -353,25 +343,25 @@ public final class ShipCouplerService {
 
     // Get the couplers
     public static List<ShipCouplerBlockEntity> couplers(
-            @Nullable AdvancedContraptionControllerBlockEntity controller) {
-        ServerSubLevel root = controller == null ? null : containingSubLevel(controller);
+            @org.jetbrains.annotations.Nullable AdvancedContraptionControllerBlockEntity controller) {
+        dev.ryanhcode.sable.sublevel.ServerSubLevel root = controller == null ? null : containingSubLevel(controller);
         if (root == null) {
             return List.of();
         }
-        SableAssemblyTopologyApi.Topology topology = topology(root);
-        Set<UUID> bodyIds = topology.available()
-                ? topology.loadedBodyIds() : Set.of(root.getUniqueId());
-        Map<ShipCouplerBlockEntity.EndpointKey, ShipCouplerBlockEntity> reachable =
-                new LinkedHashMap<>();
+        com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology = topology(root);
+        java.util.Set<java.util.UUID> bodyIds = topology.available()
+                ? topology.loadedBodyIds() : java.util.Set.of(root.getUniqueId());
+        java.util.Map<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint, ShipCouplerBlockEntity> reachable =
+                new java.util.LinkedHashMap<>();
         for (ShipCouplerBlockEntity coupler : loadedCouplers(root.getLevel())) {
-            ShipCouplerBlockEntity.EndpointKey key = coupler.endpointKey();
+            com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint key = coupler.endpointKey();
             if (key != null && bodyIds.contains(key.subLevelId())) {
                 reachable.put(key, coupler);
             }
         }
         return reachable.values().stream()
                 .filter(coupler -> ownsLogicalEndpoint(coupler, reachable, topology))
-                .sorted(Comparator
+                .sorted(java.util.Comparator
                         .comparingInt((ShipCouplerBlockEntity coupler) ->
                                 carriageDepth(topology, coupler.endpointKey()))
                         .thenComparingInt(coupler -> bodyDepth(topology, coupler.endpointKey()))
@@ -382,10 +372,10 @@ public final class ShipCouplerService {
     // Check if this owns logical endpoint
     private static boolean ownsLogicalEndpoint(
             ShipCouplerBlockEntity coupler,
-            Map<ShipCouplerBlockEntity.EndpointKey, ShipCouplerBlockEntity> reachable,
-            SableAssemblyTopologyApi.Topology topology) {
-        ShipCouplerBlockEntity.EndpointKey ownKey = coupler.endpointKey();
-        ShipCouplerBlockEntity.EndpointKey partnerKey = partnerKey(coupler);
+            java.util.Map<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint, ShipCouplerBlockEntity> reachable,
+            com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology) {
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint ownKey = coupler.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint partnerKey = partnerKey(coupler);
         if (ownKey == null || partnerKey == null) {
             return ownKey != null;
         }
@@ -405,29 +395,29 @@ public final class ShipCouplerService {
     }
 
     // Get the partner key
-    private static @Nullable ShipCouplerBlockEntity.EndpointKey partnerKey(
+    private static @org.jetbrains.annotations.Nullable com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint partnerKey(
             ShipCouplerBlockEntity coupler) {
         return coupler.partnerSubLevelId() == null || coupler.partnerPosition() == null
-                ? null : new ShipCouplerBlockEntity.EndpointKey(
+                ? null : new com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint(
                         coupler.partnerSubLevelId(), coupler.partnerPosition());
     }
 
     // Get the carriage depth
     private static int carriageDepth(
-            SableAssemblyTopologyApi.Topology topology,
-            @Nullable ShipCouplerBlockEntity.EndpointKey endpoint) {
+            com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology,
+            @org.jetbrains.annotations.Nullable com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint) {
         if (endpoint == null) {
             return Integer.MAX_VALUE;
         }
         return topology.carriage(endpoint.subLevelId())
-                .map(SableAssemblyTopologyApi.CarriagePartition::depth)
+                .map(com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.CarriagePartition::depth)
                 .orElse(0);
     }
 
     // Get the body depth
     private static int bodyDepth(
-            SableAssemblyTopologyApi.Topology topology,
-            @Nullable ShipCouplerBlockEntity.EndpointKey endpoint) {
+            com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology,
+            @org.jetbrains.annotations.Nullable com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint) {
         if (endpoint == null) {
             return Integer.MAX_VALUE;
         }
@@ -436,50 +426,50 @@ public final class ShipCouplerService {
 
     // Get the attached carriage count
     private static int attachedCarriageCount(
-            @Nullable AdvancedContraptionControllerBlockEntity controller) {
-        ServerSubLevel root = controller == null ? null : containingSubLevel(controller);
+            @org.jetbrains.annotations.Nullable AdvancedContraptionControllerBlockEntity controller) {
+        dev.ryanhcode.sable.sublevel.ServerSubLevel root = controller == null ? null : containingSubLevel(controller);
         if (root == null) {
             return 0;
         }
-        SableAssemblyTopologyApi.Topology topology = topology(root);
+        com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology = topology(root);
         return topology.available() ? Math.max(0, topology.carriagePartitions().size() - 1) : 0;
     }
 
     // Find the mutual candidate
-    static @Nullable ShipCouplerBlockEntity findMutualCandidate(ShipCouplerBlockEntity origin) {
+    static @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity findMutualCandidate(ShipCouplerBlockEntity origin) {
         List<ShipCouplerBlockEntity> couplers = loadedCouplers(origin.getLevel());
         ShipCouplerBlockEntity best = bestCandidate(origin, couplers);
         if (best == null || bestCandidate(best, couplers) != origin) {
             return null;
         }
-        ShipCouplerBlockEntity.EndpointKey originKey = origin.endpointKey();
-        ShipCouplerBlockEntity.EndpointKey bestKey = best.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint originKey = origin.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint bestKey = best.endpointKey();
         return originKey != null && bestKey != null && originKey.compareTo(bestKey) < 0 ? best : null;
     }
 
     // Find the mutual magnetic candidate
-    static @Nullable ShipCouplerBlockEntity findMutualMagneticCandidate(ShipCouplerBlockEntity origin) {
+    static @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity findMutualMagneticCandidate(ShipCouplerBlockEntity origin) {
         List<ShipCouplerBlockEntity> couplers = loadedCouplers(origin.getLevel());
         ShipCouplerBlockEntity best = bestMagneticCandidate(origin, couplers);
         if (best == null || bestMagneticCandidate(best, couplers) != origin) {
             return null;
         }
-        ShipCouplerBlockEntity.EndpointKey originKey = origin.endpointKey();
-        ShipCouplerBlockEntity.EndpointKey bestKey = best.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint originKey = origin.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint bestKey = best.endpointKey();
         return originKey != null && bestKey != null && originKey.compareTo(bestKey) < 0 ? best : null;
     }
 
     // Resolve the partner
-    static @Nullable ShipCouplerBlockEntity resolvePartner(ShipCouplerBlockEntity origin, boolean requestLoad) {
+    static @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity resolvePartner(ShipCouplerBlockEntity origin, boolean requestLoad) {
         if (origin.getLevel() == null || origin.partnerSubLevelId() == null || origin.partnerPosition() == null) {
             return null;
         }
-        Level level = origin.getLevel();
+        net.minecraft.world.level.Level level = origin.getLevel();
         if (requestLoad) {
-            SubLevelBlockEntityCollector.ensureTargetLoaded(
+            com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                     level, origin.partnerSubLevelId(), origin.partnerPosition());
         }
-        BlockEntity target = SimulatedHelper.findLoadedBlockEntityExact(
+        net.minecraft.world.level.block.entity.BlockEntity target = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(
                 level, origin.partnerSubLevelId(), origin.partnerPosition());
         if (target instanceof ShipCouplerBlockEntity coupler && !coupler.isRemoved()) {
             registerLoaded(coupler);
@@ -493,46 +483,46 @@ public final class ShipCouplerService {
         return origin.getLevel() != null
                 && origin.partnerSubLevelId() != null
                 && origin.partnerPosition() != null
-                && SubLevelBlockEntityCollector.isTargetLoaded(
+                && com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                         origin.getLevel(), origin.partnerSubLevelId(), origin.partnerPosition());
     }
 
     // Get the best candidate
-    private static @Nullable ShipCouplerBlockEntity bestCandidate(
+    private static @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity bestCandidate(
             ShipCouplerBlockEntity origin, List<ShipCouplerBlockEntity> couplers) {
         return couplers.stream()
                 .filter(candidate -> candidate != origin)
                 .filter(origin::canPairWith)
-                .min(Comparator
+                .min(java.util.Comparator
                         .comparingDouble(origin::tipDistanceSquared)
                         .thenComparing(ShipCouplerBlockEntity::endpointKey,
-                                Comparator.nullsLast(Comparator.naturalOrder())))
+                                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                 .orElse(null);
     }
 
     // Get the best magnetic candidate
-    private static @Nullable ShipCouplerBlockEntity bestMagneticCandidate(
+    private static @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity bestMagneticCandidate(
             ShipCouplerBlockEntity origin, List<ShipCouplerBlockEntity> couplers) {
         return couplers.stream()
                 .filter(candidate -> candidate != origin)
                 .filter(origin::canMagneticallyCaptureWith)
-                .min(Comparator
+                .min(java.util.Comparator
                         .comparingDouble(origin::tipDistanceSquared)
                         .thenComparing(ShipCouplerBlockEntity::endpointKey,
-                                Comparator.nullsLast(Comparator.naturalOrder())))
+                                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
                 .orElse(null);
     }
 
     // Get the loaded couplers
-    private static List<ShipCouplerBlockEntity> loadedCouplers(@Nullable Level level) {
+    private static List<ShipCouplerBlockEntity> loadedCouplers(@org.jetbrains.annotations.Nullable net.minecraft.world.level.Level level) {
         if (level == null || level.isClientSide) {
             return List.of();
         }
-        ServerLevel root = resolveServerLevel(level);
+        net.minecraft.server.level.ServerLevel root = resolveServerLevel(level);
         if (root == null) {
             return List.of();
         }
-        List<ShipCouplerBlockEntity> res = new ArrayList<>();
+        List<ShipCouplerBlockEntity> res = new java.util.ArrayList<>();
         synchronized (LOADED_COUPLERS) {
             LevelState state = LOADED_COUPLERS.get(root);
             if (state == null) {
@@ -559,8 +549,8 @@ public final class ShipCouplerService {
             if (state.loadedByEndpoint.size() != initialMembership) {
                 state.membershipChanged();
             }
-            res.sort(Comparator.comparing(ShipCouplerBlockEntity::endpointKey,
-                    Comparator.nullsLast(Comparator.naturalOrder())));
+            res.sort(java.util.Comparator.comparing(ShipCouplerBlockEntity::endpointKey,
+                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
             state.sortedSnapshot = List.copyOf(res);
             state.snapshotRevision = state.membershipRevision;
             state.lastSnapshotTick = gameTime;
@@ -570,13 +560,13 @@ public final class ShipCouplerService {
     }
 
     // Register the loaded
-    static void registerLoaded(@Nullable ShipCouplerBlockEntity coupler) {
+    static void registerLoaded(@org.jetbrains.annotations.Nullable ShipCouplerBlockEntity coupler) {
         if (coupler == null || coupler.isRemoved() || coupler.getLevel() == null
                 || coupler.getLevel().isClientSide) {
             return;
         }
-        ServerLevel root = resolveServerLevel(coupler.getLevel());
-        ShipCouplerBlockEntity.EndpointKey endpoint = coupler.endpointKey();
+        net.minecraft.server.level.ServerLevel root = resolveServerLevel(coupler.getLevel());
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint = coupler.endpointKey();
         if (root == null || endpoint == null) {
             return;
         }
@@ -584,15 +574,15 @@ public final class ShipCouplerService {
             LevelState state = LOADED_COUPLERS.computeIfAbsent(root,
                     ignored -> new LevelState());
             state.pruneTopologyCaches(root.getGameTime());
-            ShipCouplerBlockEntity.EndpointKey prev = state.endpointByCoupler.get(coupler);
-            WeakReference<ShipCouplerBlockEntity> current =
+            com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint prev = state.endpointByCoupler.get(coupler);
+            java.lang.ref.WeakReference<ShipCouplerBlockEntity> current =
                     state.loadedByEndpoint.get(endpoint);
             if (endpoint.equals(prev) && current != null && current.get() == coupler) {
                 return;
             }
             state.endpointByCoupler.put(coupler, endpoint);
             if (prev != null && !prev.equals(endpoint)) {
-                WeakReference<ShipCouplerBlockEntity> old = state.loadedByEndpoint.get(prev);
+                java.lang.ref.WeakReference<ShipCouplerBlockEntity> old = state.loadedByEndpoint.get(prev);
                 if (old != null && old.get() == coupler) {
                     state.loadedByEndpoint.remove(prev);
                 }
@@ -601,24 +591,24 @@ public final class ShipCouplerService {
             if (replaced != null && replaced != coupler) {
                 state.endpointByCoupler.remove(replaced);
             }
-            state.loadedByEndpoint.put(endpoint, new WeakReference<>(coupler));
+            state.loadedByEndpoint.put(endpoint, new java.lang.ref.WeakReference<>(coupler));
             state.membershipChanged();
         }
     }
 
     // Remove the loaded
-    static void unregisterLoaded(@Nullable ShipCouplerBlockEntity coupler) {
+    static void unregisterLoaded(@org.jetbrains.annotations.Nullable ShipCouplerBlockEntity coupler) {
         if (coupler == null) {
             return;
         }
         synchronized (LOADED_COUPLERS) {
             for (LevelState state : LOADED_COUPLERS.values()) {
-                ShipCouplerBlockEntity.EndpointKey endpoint =
+                com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint =
                         state.endpointByCoupler.remove(coupler);
                 if (endpoint == null) {
                     continue;
                 }
-                WeakReference<ShipCouplerBlockEntity> current =
+                java.lang.ref.WeakReference<ShipCouplerBlockEntity> current =
                         state.loadedByEndpoint.get(endpoint);
                 if (current != null
                         && (current.get() == null || current.get() == coupler)) {
@@ -630,7 +620,7 @@ public final class ShipCouplerService {
     }
 
     // Clear the loaded couplers
-    static void clearLoadedCouplers(ServerLevel level) {
+    static void clearLoadedCouplers(net.minecraft.server.level.ServerLevel level) {
         synchronized (LOADED_COUPLERS) {
             LevelState removed = LOADED_COUPLERS.remove(level);
             if (removed != null) {
@@ -640,11 +630,11 @@ public final class ShipCouplerService {
     }
 
     // Clear the loaded couplers
-    static void clearLoadedCouplers(MinecraftServer server) {
+    static void clearLoadedCouplers(net.minecraft.server.MinecraftServer server) {
         synchronized (LOADED_COUPLERS) {
             var iterator = LOADED_COUPLERS.entrySet().iterator();
             while (iterator.hasNext()) {
-                Map.Entry<ServerLevel, LevelState> entry = iterator.next();
+                java.util.Map.Entry<net.minecraft.server.level.ServerLevel, LevelState> entry = iterator.next();
                 if (entry.getKey().getServer() == server) {
                     entry.getValue().clear();
                     iterator.remove();
@@ -654,12 +644,12 @@ public final class ShipCouplerService {
     }
 
     // Prune the topology caches
-    static void pruneTopologyCaches(MinecraftServer server) {
+    static void pruneTopologyCaches(net.minecraft.server.MinecraftServer server) {
         if (server == null) {
             return;
         }
         synchronized (LOADED_COUPLERS) {
-            for (Map.Entry<ServerLevel, LevelState> entry : LOADED_COUPLERS.entrySet()) {
+            for (java.util.Map.Entry<net.minecraft.server.level.ServerLevel, LevelState> entry : LOADED_COUPLERS.entrySet()) {
                 if (entry.getKey().getServer() == server) {
                     entry.getValue().pruneTopologyCaches(entry.getKey().getGameTime());
                 }
@@ -669,8 +659,8 @@ public final class ShipCouplerService {
 
     // Check if the registry entry is loaded
     private static boolean isLoadedRegistryEntry(
-            ServerLevel root, ShipCouplerBlockEntity.EndpointKey endpoint,
-            @Nullable ShipCouplerBlockEntity coupler) {
+            net.minecraft.server.level.ServerLevel root, com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint,
+            @org.jetbrains.annotations.Nullable ShipCouplerBlockEntity coupler) {
         if (coupler == null || coupler.isRemoved() || coupler.getLevel() == null
                 || resolveServerLevel(coupler.getLevel()) != root
                 || !endpoint.equals(coupler.endpointKey())
@@ -681,29 +671,29 @@ public final class ShipCouplerService {
     }
 
     // Resolve the server level
-    private static @Nullable ServerLevel resolveServerLevel(Level level) {
-        return SableLevelApi.serverLevel(level);
+    private static @org.jetbrains.annotations.Nullable net.minecraft.server.level.ServerLevel resolveServerLevel(net.minecraft.world.level.Level level) {
+        return com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(level);
     }
 
     // Resolve the endpoints
     private static EndpointResolution resolveEndpoints(
             AdvancedContraptionControllerBlockEntity controller,
-            List<ShipCouplerBlockEntity.EndpointKey> endpoints) {
+            List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints) {
         if (controller.getLevel() == null) {
             return new EndpointResolution(List.of(), false, true);
         }
-        List<ShipCouplerBlockEntity> res = new ArrayList<>();
+        List<ShipCouplerBlockEntity> res = new java.util.ArrayList<>();
         boolean allLoaded = true;
         boolean invalidTarget = false;
-        for (ShipCouplerBlockEntity.EndpointKey endpoint : endpoints) {
-            SubLevelBlockEntityCollector.ensureTargetLoaded(
+        for (com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpoint : endpoints) {
+            com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
                     controller.getLevel(), endpoint.subLevelId(), endpoint.position());
-            BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
+            net.minecraft.world.level.block.entity.BlockEntity blockEntity = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(
                     controller.getLevel(), endpoint.subLevelId(), endpoint.position());
             if (blockEntity instanceof ShipCouplerBlockEntity coupler && !coupler.isRemoved()) {
                 registerLoaded(coupler);
                 res.add(coupler);
-            } else if (SubLevelBlockEntityCollector.isTargetLoaded(
+            } else if (com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                     controller.getLevel(), endpoint.subLevelId(), endpoint.position())) {
                 invalidTarget = true;
             } else {
@@ -714,23 +704,23 @@ public final class ShipCouplerService {
     }
 
     // Get the containing sublevel
-    private static @Nullable ServerSubLevel containingSubLevel(BlockEntity blockEntity) {
+    private static @org.jetbrains.annotations.Nullable dev.ryanhcode.sable.sublevel.ServerSubLevel containingSubLevel(net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
         if (blockEntity == null) {
             return null;
         }
         try {
-            Object containing = Sable.HELPER.getContaining(blockEntity);
-            return containing instanceof ServerSubLevel body && !body.isRemoved() ? body : null;
+            Object containing = dev.ryanhcode.sable.Sable.HELPER.getContaining(blockEntity);
+            return containing instanceof dev.ryanhcode.sable.sublevel.ServerSubLevel body && !body.isRemoved() ? body : null;
         } catch (RuntimeException | LinkageError ignored) {
             return null;
         }
     }
 
     // Get the ship coupler topology
-    static SableAssemblyTopologyApi.Topology topology(ServerSubLevel root) {
-        SableAssemblyTopologyCache cache;
+    static com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyApi.Topology topology(dev.ryanhcode.sable.sublevel.ServerSubLevel root) {
+        com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyCache cache;
         synchronized (LOADED_COUPLERS) {
-            ServerLevel level = root.getLevel();
+            net.minecraft.server.level.ServerLevel level = root.getLevel();
             LevelState state = LOADED_COUPLERS.computeIfAbsent(level,
                     ignored -> new LevelState());
             cache = state.topologyCache(root, level.getGameTime());
@@ -739,8 +729,8 @@ public final class ShipCouplerService {
     }
 
     // Include the topology actor
-    private static boolean includeTopologyActor(ServerSubLevel owner, BlockEntitySubLevelActor actor) {
-        if (actor instanceof SableAssemblyConnectionProvider) {
+    private static boolean includeTopologyActor(dev.ryanhcode.sable.sublevel.ServerSubLevel owner, dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor actor) {
+        if (actor instanceof com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnectionProvider) {
             return true;
         }
         return !(actor instanceof AnalogueContraptionControllerBlockEntity)
@@ -753,16 +743,16 @@ public final class ShipCouplerService {
     }
 
     // Get the classify topology actor
-    private static SableAssemblyConnection.Kind classifyTopologyActor(
-            ServerSubLevel owner, BlockEntitySubLevelActor actor, ServerSubLevel target) {
+    private static com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnection.Kind classifyTopologyActor(
+            dev.ryanhcode.sable.sublevel.ServerSubLevel owner, dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor actor, dev.ryanhcode.sable.sublevel.ServerSubLevel target) {
         return actor instanceof ShipCouplerBlockEntity
-                ? SableAssemblyConnection.Kind.CARRIAGE_COUPLER
-                : SableAssemblyConnection.Kind.STRUCTURAL;
+                ? com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnection.Kind.CARRIAGE_COUPLER
+                : com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyConnection.Kind.STRUCTURAL;
     }
 
     // Store the command session
     private record CommandSession(boolean attach, int selector,
-                                  List<ShipCouplerBlockEntity.EndpointKey> endpoints,
+                                  List<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpoints,
                                   long lastPollTick, boolean completed) {
         // Initialize the command session
         private CommandSession {
@@ -792,16 +782,16 @@ public final class ShipCouplerService {
     // Store level state
     private static final class LevelState {
         // Loaded indexed by endpoint
-        private final Map<ShipCouplerBlockEntity.EndpointKey,
-                WeakReference<ShipCouplerBlockEntity>> loadedByEndpoint =
-                new LinkedHashMap<>();
+        private final java.util.Map<com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint,
+                java.lang.ref.WeakReference<ShipCouplerBlockEntity>> loadedByEndpoint =
+                new java.util.LinkedHashMap<>();
         // Endpoint indexed by coupler
-        private final WeakHashMap<ShipCouplerBlockEntity,
-                ShipCouplerBlockEntity.EndpointKey> endpointByCoupler =
-                new WeakHashMap<>();
+        private final java.util.WeakHashMap<ShipCouplerBlockEntity,
+                com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint> endpointByCoupler =
+                new java.util.WeakHashMap<>();
         // Topology indexed by root
-        private final LinkedHashMap<UUID, RootTopologyCache> topologyByRoot =
-                new LinkedHashMap<>(16, 0.75F, true);
+        private final java.util.LinkedHashMap<java.util.UUID, RootTopologyCache> topologyByRoot =
+                new java.util.LinkedHashMap<>(16, 0.75F, true);
         // Current membership revision
         private long membershipRevision;
         // Current snapshot revision
@@ -825,18 +815,18 @@ public final class ShipCouplerService {
         }
 
         // Get the level topology cache
-        private SableAssemblyTopologyCache topologyCache(
-                ServerSubLevel root, long gameTime) {
+        private com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyCache topologyCache(
+                dev.ryanhcode.sable.sublevel.ServerSubLevel root, long gameTime) {
             pruneTopologyCaches(gameTime);
-            UUID rootId = root.getUniqueId();
+            java.util.UUID rootId = root.getUniqueId();
             RootTopologyCache entry = topologyByRoot.get(rootId);
             if (entry == null || entry.root().get() != root) {
                 if (entry != null) {
                     entry.cache().invalidate();
                 }
                 entry = new RootTopologyCache(
-                        new WeakReference<>(root),
-                        new SableAssemblyTopologyCache(
+                        new java.lang.ref.WeakReference<>(root),
+                        new com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyCache(
                                 ShipCouplerService::includeTopologyActor,
                                 ShipCouplerService::classifyTopologyActor),
                         gameTime);
@@ -859,7 +849,7 @@ public final class ShipCouplerService {
             var iterator = topologyByRoot.entrySet().iterator();
             while (iterator.hasNext()) {
                 RootTopologyCache entry = iterator.next().getValue();
-                ServerSubLevel root = entry.root().get();
+                dev.ryanhcode.sable.sublevel.ServerSubLevel root = entry.root().get();
                 boolean idle = entry.lastAccessTick() != Long.MIN_VALUE
                         && gameTime >= entry.lastAccessTick()
                         && gameTime - entry.lastAccessTick() >= TOPOLOGY_CACHE_IDLE_TICKS;
@@ -895,12 +885,13 @@ public final class ShipCouplerService {
 
     // Store the root topology cache
     private record RootTopologyCache(
-            WeakReference<ServerSubLevel> root,
-            SableAssemblyTopologyCache cache,
+            java.lang.ref.WeakReference<dev.ryanhcode.sable.sublevel.ServerSubLevel> root,
+            com.rieno.gadgetsandgizmos.lib.physics.SableAssemblyTopologyCache cache,
             long lastAccessTick) {
         // Update the topology cache access time
         private RootTopologyCache accessedAt(long gameTime) {
             return new RootTopologyCache(root, cache, gameTime);
         }
+        // End consumer integration: addon_ShipCouplerService_8
     }
 }

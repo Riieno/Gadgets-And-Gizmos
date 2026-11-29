@@ -40,6 +40,12 @@ public final class CTSoundEvents {
             register("music_disc.twisted_alive");
     public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_DISC_UNPLUG_THE_EARTH =
             register("music_disc.unplug_the_earth");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_DISC_ALVEOLI_ALVEOLAR =
+            register("music_disc.alveoli_alveolar");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_DISC_DREGS_DAGGERS =
+            register("music_disc.dregs_daggers");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MUSIC_DISC_2232 =
+            register("music_disc.2232");
 
     /*--------------------------------------------------------##---------------------------------------------------------
 

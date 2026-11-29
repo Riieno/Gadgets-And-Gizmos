@@ -30,6 +30,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 import net.neoforged.bus.api.SubscribeEvent;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -38,7 +39,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 // Route the display's projected controls without allocating another scene or framebuffer
-@EventBusSubscriber(modid = "createthrusters", value = Dist.CLIENT)
+@OptionalSubscriber(modid = "createthrusters", value = Dist.CLIENT)
 public final class AccDisplayCameraProjection{
     /*--------------------------------------------------------##---------------------------------------------------------
 

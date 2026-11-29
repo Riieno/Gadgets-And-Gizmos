@@ -135,7 +135,7 @@ public class AndesiteCableBlock extends Block implements EntityBlock, IWrenchabl
     // Check if the shared cable face should be skipped
     @Override
     protected boolean skipRendering(BlockState state, BlockState adjacentBlockState, Direction side) {
-        if (adjacentBlockState.getBlock() instanceof AndesiteCableBlock && state.getValue(property(side))) {
+        if (adjacentBlockState.is(this) && state.getValue(property(side))) {
             return true;
         }
         return super.skipRendering(state, adjacentBlockState, side);
@@ -150,16 +150,21 @@ public class AndesiteCableBlock extends Block implements EntityBlock, IWrenchabl
     }
 
     // Check if this can connect to the target
-    private boolean canConnectTo(LevelAccessor level, BlockPos pos, Direction dir) {
+    protected boolean canConnectTo(LevelAccessor level, BlockPos pos, Direction dir) {
         BlockPos neighborPos = pos.relative(dir);
         BlockState neighborState = level.getBlockState(neighborPos);
-        if (neighborState.getBlock() instanceof AndesiteCableBlock) {
-            return true;
+        if (neighborState.getBlock() instanceof AndesiteCableBlock cable) {
+            return cable.acceptsCableConnection(level, neighborPos, neighborState, dir.getOpposite());
         }
         if (level instanceof Level world) {
             return world.getCapability(Capabilities.EnergyStorage.BLOCK, neighborPos, dir.getOpposite()) != null;
         }
         return false;
+    }
+
+    // Let cable-like blocks refuse a join on one side, such as a separated pipe face
+    protected boolean acceptsCableConnection(LevelAccessor level, BlockPos pos, BlockState state, Direction side) {
+        return true;
     }
 
     // Get the property

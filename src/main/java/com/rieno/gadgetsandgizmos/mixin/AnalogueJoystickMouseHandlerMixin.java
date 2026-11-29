@@ -8,7 +8,6 @@ package com.rieno.gadgetsandgizmos.mixin;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.neoforge.client.AnalogueContraptionControllerClientHandler;
 import com.rieno.gadgetsandgizmos.neoforge.client.AnalogueJoystickClientHandler;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.MouseHandler;
@@ -47,11 +46,7 @@ public class AnalogueJoystickMouseHandlerMixin {
             return;
         }
 
-        if (AnalogueContraptionControllerClientHandler.onMouseMove(
-                yaw, pitch * (double) invertY)) {
-            ci.cancel();
-            return;
-        }
+
 
         if (AnalogueJoystickClientHandler.onMouseMove(
                 yaw, pitch * (double) invertY)) {

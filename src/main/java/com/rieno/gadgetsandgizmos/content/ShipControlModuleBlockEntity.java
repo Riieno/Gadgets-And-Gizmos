@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 // Keep the SCM placer's identity when the module moves into a sublevel
-public final class ShipControlModuleBlockEntity extends BlockEntity {
+public final class ShipControlModuleBlockEntity extends BlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ControlModuleIdentity {
     private @Nullable UUID placerId;
 
     public ShipControlModuleBlockEntity(BlockPos pos, BlockState state){

@@ -1,5 +1,5 @@
 {
-  "selector": "createthrusters:ship_control_module",
+  "selector": "#createthrusters:ship_control_module_mass",
   "properties": {
     "sable:mass": 0.001
   }

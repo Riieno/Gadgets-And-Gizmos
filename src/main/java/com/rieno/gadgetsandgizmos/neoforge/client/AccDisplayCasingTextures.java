@@ -10,13 +10,9 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.content.AccDisplayBlock;
-import com.rieno.gadgetsandgizmos.lib.client.create.AtlasConnectedTextureBehaviour;
-import com.rieno.gadgetsandgizmos.lib.client.create.AtlasConnectedTextureBehaviour.Orientation;
-import com.rieno.gadgetsandgizmos.lib.client.create.AtlasConnectedTextureBehaviour.Patch;
-import com.rieno.gadgetsandgizmos.lib.client.create.AtlasConnectedTextureBehaviour.Region;
-import com.simibubi.create.foundation.block.connected.AllCTTypes;
-import com.simibubi.create.foundation.block.connected.CTSpriteShifter;
-import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceAtlas;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceAtlas.Patch;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceAtlas.Region;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
@@ -51,10 +47,10 @@ final class AccDisplayCasingTextures{
     private AccDisplayCasingTextures(){}
 
     // Bind the perimeter context while leaving back plates on their original tiled UVs
-    static List<ConnectedTextureBehaviour> create(){
-        return List.of(new AtlasConnectedTextureBehaviour(
-                CTSpriteShifter.getCT(AllCTTypes.VERTICAL, texture("advanced_display_edge_face"), texture("advanced_display_side")),
-                Orientation.PERIMETER, AccDisplayCasingTextures::edgePatches));
+    static List<ConnectedSurfaceAtlas> create(){
+        return List.of(new ConnectedSurfaceAtlas(
+                texture("advanced_display_edge_face"), texture("advanced_display_side"),
+                ConnectedSurfaceAtlas.Pattern.PERIMETER, AccDisplayCasingTextures::edgePatches));
     }
 
     // Select a strip by physical depth and keep its end caps out of connected middle sections

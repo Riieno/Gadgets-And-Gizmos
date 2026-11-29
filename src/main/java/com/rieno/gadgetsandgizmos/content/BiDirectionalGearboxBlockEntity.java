@@ -16,6 +16,8 @@ import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.kinetics.KineticGraphHelper;
 import com.rieno.gadgetsandgizmos.lib.kinetics.HeldAngleKineticGraph;
 import com.rieno.gadgetsandgizmos.lib.kinetics.ServoMotionController;
+import com.rieno.gadgetsandgizmos.lib.control.AlternatingValueLoop;
+import com.rieno.gadgetsandgizmos.lib.kinetics.KineticStressCapacity;
 import com.rieno.gadgetsandgizmos.lib.kinetics.ServoMotionController.ServoMotionConfig;
 import com.rieno.gadgetsandgizmos.lib.kinetics.SingleFaceRotationConfiguration;
 import com.rieno.gadgetsandgizmos.lib.virtualkinetics.VirtualKineticBlockEntity;
@@ -72,6 +74,7 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     private static final float SERVO_ACTIVE_STRESS_CAPACITY = 1024.0f;
+    private static final float PERPETUAL_ENGINE_RPM = 32.0F;
     private static final float SERVO_MAX_RPM = 32.0f;
     private static final float SERVO_RPM_PER_DEGREE_ERROR = 0.35f;
     private static final float SERVO_DEGREES_PER_TICK_PER_RPM = 0.3f;
@@ -162,6 +165,8 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
     private double maxServoAngleWest = Double.NaN;
     // Current rotation sync token
     private int rotationSyncToken;
+    // When a perpetual engine forms or stops, its chained network is rebuilt once the faces settle
+    private long perpetualRefreshAt = Long.MIN_VALUE;
     // Last orientation payload
     private OrientationPayload lastOrientationPayload;
     // Last orientation payload tick
@@ -310,10 +315,24 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         } else {
             clearAngleOutputs();
         }
+        if (perpetualRefreshAt != Long.MIN_VALUE && level.getGameTime() >= perpetualRefreshAt) {
+            perpetualRefreshAt = Long.MIN_VALUE;
+            refreshPerpetualNetwork();
+        }
 
         if (hadSource != gyroSourcePresent || level.getGameTime() % 5 == 0) {
             sendData();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
+    }
+
+    // Servo motion while an engine forms can leave stale speeds across chained engines, so rebuild them like a reload
+    private void refreshPerpetualNetwork() {
+        for (var host : com.rieno.gadgetsandgizmos.lib.virtualkinetics.VirtualKineticGraph.connectedHosts(virtualServoSources, 4096)) {
+            if (!(host instanceof BiDirectionalGearboxBlockEntity gearbox) || !gearbox.angleControlActive) continue;
+            for (ServoFaceController controller : gearbox.servoControllers) {
+                controller.resetLoadedKinetics();
+            }
         }
     }
 
@@ -1776,6 +1795,11 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         // Shared held-angle output graph
         private final HeldAngleKineticGraph heldAngleGraph = new HeldAngleKineticGraph();
 
+        // Track actual face targets independently of their control source and connected blocks
+        // Angle sources drift slightly between swings, so allow half a degree and two ticks of jitter
+        private final AlternatingValueLoop targetLoop = new AlternatingValueLoop(4, 0.5D, 2L);
+        private boolean perpetualEngine;
+
         // Motion
         private final ServoMotionController motion = new ServoMotionController(new ServoMotionConfig(
             SERVO_MAX_RPM,
@@ -1810,6 +1834,7 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
 
         // Update the generated source
         private void tickGeneratedSource() {
+            generatedSource.applyPendingFlip();
             generatedSource.tick();
         }
 
@@ -1876,6 +1901,8 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
 
         // Stop the servo face
         private void stop(Level level) {
+            targetLoop.clear();
+            perpetualEngine = false;
             stopMotion();
             heldAngleGraph.clear(level, BiDirectionalGearboxBlockEntity.this::syncAngleDrivenBlockEntity);
             clearCachedTargets();
@@ -1892,6 +1919,12 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         private void apply(Level level, Set<BlockPos> heldAngleTargets, Set<BlockPos> legacyAcceptorTargets) {
             KineticBlockEntity seedTarget = getFaceSeedTarget(face);
             float targetAngle = (float) getFaceAngle(face);
+            boolean wasPerpetualEngine = perpetualEngine;
+            perpetualEngine = targetLoop.observe(level.getGameTime(), targetAngle);
+            if (perpetualEngine != wasPerpetualEngine) perpetualRefreshAt = level.getGameTime() + 10;
+            if(perpetualEngine && (!wasPerpetualEngine || level.getGameTime() % 20 == 0)){
+                PerpetualEngineAdvancement.detected(BiDirectionalGearboxBlockEntity.this);
+            }
 
             if (seedTarget == null || heldAngleTargets.contains(seedTarget.getBlockPos())) {
                 motion.snapTo(targetAngle);
@@ -1912,7 +1945,8 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
                             || target == BiDirectionalGearboxBlockEntity.this
                             || target == eastWestLane
                             || isMechanicalCrafter(target),
-                    BiDirectionalGearboxBlockEntity.this::syncAngleDrivenBlockEntity);
+                    BiDirectionalGearboxBlockEntity.this::syncAngleDrivenBlockEntity,
+                    !CTConfigs.COMMON.enablePerpetualEngine.get());
 
             refreshTargetCache(level, seedTarget, legacyAcceptorTargets);
             if (hasClaimedTargetConflict(legacyAcceptorTargets)) {
@@ -2165,6 +2199,10 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         private final int virtualSlot;
         // Rotation configuration
         private final IRotate rotationConfiguration;
+        // Direction a driven perpetual face adopted from the network it joined
+        private float perpetualDirection;
+        // Set when this face starts its own network against a chained network turning the other way
+        private boolean flipPending;
 
         // Initialize the servo generated source
         private ServoGeneratedSource(BlockPos parentPos, BlockState state, ServoFaceController controller, int virtualSlot) {
@@ -2187,14 +2225,64 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         // Get the generated speed
         @Override
         public float getGeneratedSpeed() {
+            if(parent.angleControlActive && controller.perpetualEngine && CTConfigs.COMMON.enablePerpetualEngine.get()){
+                // Connected faces add their output in the direction of the network driving them, and keep it while detached
+                if(hasSource() && speed != 0.0F) perpetualDirection = Math.signum(speed);
+                return PERPETUAL_ENGINE_RPM * perpetualDirection();
+            }
+            perpetualDirection = 0.0F;
             return controller.getOutputSpeed();
+        }
+
+        // A face turning against the network driving it stops supplying it instead of breaking the gearbox
+        @Override
+        public void applyNewSpeed(float prevSpeed, float speed) {
+            if(opposesDrivingNetwork(prevSpeed, speed) && Math.abs(prevSpeed) >= Math.abs(speed)) return;
+            super.applyNewSpeed(prevSpeed, speed);
+        }
+
+        private float perpetualDirection() {
+            return perpetualDirection != 0.0F ? perpetualDirection : Math.signum(parent.getFaceOutputMultiplier(controller.face));
+        }
+
+        // Skip conflicting connections so they never break the gearbox; a perpetual face meeting a chained
+        // network turning the other way flips to join it instead of leaving the network split
+        @Override
+        public boolean ct$absorbKineticConflict() {
+            if(parent.angleControlActive && controller.perpetualEngine && !hasSource() && speed != 0.0F){
+                var neighbour = parent.getFaceSeedTarget(controller.face);
+                float other = neighbour == null ? 0.0F : neighbour.getTheoreticalSpeed();
+                if(other != 0.0F && Math.signum(other) != Math.signum(speed)) flipPending = true;
+            }
+            return true;
+        }
+
+        // Rejoin the neighbouring network in its direction after a conflict
+        private void applyPendingFlip() {
+            if(!flipPending) return;
+            flipPending = false;
+            perpetualDirection = -perpetualDirection();
+            resetLoadedKinetics();
+        }
+
+        // Check whether the generated direction opposes the network currently driving this face
+        private boolean opposesDrivingNetwork(float networkSpeed, float generatedSpeed) {
+            return hasSource() && networkSpeed != 0.0F && generatedSpeed != 0.0F
+                    && Math.signum(networkSpeed) != Math.signum(generatedSpeed);
         }
 
         // Calculate the added stress capacity
         @Override
         public float calculateAddedStressCapacity() {
-
-            return Math.abs(controller.getOutputSpeed()) > 1.0E-3f ? SERVO_ACTIVE_STRESS_CAPACITY : 0.0f;
+            float capacity = 0.0F;
+            if(parent.angleControlActive && CTConfigs.COMMON.enablePerpetualEngine.get()){
+                capacity = controller.perpetualEngine
+                        ? KineticStressCapacity.forTotal(CTConfigs.COMMON.perpetualEngineSuOutput.get().floatValue(), getGeneratedSpeed())
+                        : Math.abs(controller.getOutputSpeed()) > 1.0E-3F ? SERVO_ACTIVE_STRESS_CAPACITY : 0.0F;
+                if(opposesDrivingNetwork(speed, getGeneratedSpeed())) capacity = 0.0F;
+            }
+            lastCapacityProvided = capacity;
+            return capacity;
         }
 
         // Create the network id

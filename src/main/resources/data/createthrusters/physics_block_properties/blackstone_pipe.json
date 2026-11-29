@@ -1,0 +1,6 @@
+{
+  "selector": "createthrusters:blackstone_pipe",
+  "properties": {
+    "sable:mass": 0.5
+  }
+}

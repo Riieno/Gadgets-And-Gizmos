@@ -53,6 +53,7 @@ final class AccDisplayControllerRegistry {
         if (server == null || level.isClientSide) {
             return;
         }
+        com.rieno.gadgetsandgizmos.lib.control.ControlComputers.register(controller);
         CONTROLLERS.computeIfAbsent(server,
                 ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(controller);
     }
@@ -91,6 +92,7 @@ final class AccDisplayControllerRegistry {
 
     // Mark the display targets dirty
     static void markDisplayTargetsDirty(Level level) {
+        com.rieno.gadgetsandgizmos.lib.control.ControlComputers.displaysChanged(level);
         MinecraftServer server = level == null ? null : level.getServer();
         if (server == null || level.isClientSide) {
             return;
@@ -109,6 +111,7 @@ final class AccDisplayControllerRegistry {
 
     // Mark the display frames dirty
     static void markDisplayFramesDirty(Level level) {
+        com.rieno.gadgetsandgizmos.lib.control.ControlComputers.displaysChanged(level);
         MinecraftServer server = level == null ? null : level.getServer();
         if (server == null || level.isClientSide) {
             return;
@@ -136,6 +139,7 @@ final class AccDisplayControllerRegistry {
 
     // Remove the ACC display controller
     static synchronized void unregister(AdvancedContraptionControllerBlockEntity controller) {
+        com.rieno.gadgetsandgizmos.lib.control.ControlComputers.unregister(controller);
         Level level = controller == null ? null : controller.getLevel();
         MinecraftServer server = level == null ? null : level.getServer();
         if (server == null) {

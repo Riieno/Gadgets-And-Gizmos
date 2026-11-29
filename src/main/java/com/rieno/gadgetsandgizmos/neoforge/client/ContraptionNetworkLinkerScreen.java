@@ -11,11 +11,10 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerData;
 import com.rieno.gadgetsandgizmos.lib.client.render.GuiTextureRegion;
 import com.rieno.gadgetsandgizmos.lib.client.ui.LayeredItemRenderer;
-import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.graph.render.GraphTextLayout;
 import com.rieno.gadgetsandgizmos.neoforge.network.ContraptionNetworkLinkerSyncPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
-import net.createmod.catnip.gui.AbstractSimiScreen;
+import com.rieno.gadgetsandgizmos.lib.client.ui.WindowScreen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -37,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 // Edit Contraption Network Linker settings
-public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
+public class ContraptionNetworkLinkerScreen extends WindowScreen {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -150,7 +149,7 @@ public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
         this.controllerSave = java.util.Objects.requireNonNull(controllerSave);
         this.targets.addAll(ContraptionNetworkLinkerData.readTargets(stored));
         this.areas.addAll(ContraptionNetworkLinkerData.readAreas(stored));
-        this.editMode = ContraptionNetworkLinkerData.LinkMode.byId(stored.getString("EditMode"));
+        this.editMode = ContraptionNetworkLinkerData.LinkMode.byId(stored.getString("EditMode")).available();
         setWindowSize(BG_W, BG_H);
     }
 
@@ -459,7 +458,7 @@ public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
         ResourceLocation id = ResourceLocation.tryParse(target.blockId());
         if(id == null) return ItemStack.EMPTY;
         if(id.equals(CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.getId()) && !target.faces().isEmpty()){
-            var level = SubLevelBlockEntityCollector.resolveTargetLevel(minecraft.level, target.subLevelId());
+            var level = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(minecraft.level, target.subLevelId());
             if(level == null) return ItemStack.EMPTY;
             BlockPos support = target.blockPos().relative(target.faces().getFirst().face().getOpposite());
             if(!level.isLoaded(support)) return ItemStack.EMPTY;
@@ -480,9 +479,10 @@ public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
         selectedFace = row.faceIndex;
         selectedArea = row.areaIndex;
         if (selectedTarget >= 0 && selectedTarget < targets.size()) {
-            editMode = targets.get(selectedTarget).mode();
+            editMode = targets.get(selectedTarget).mode().available();
         }
-        if(selectedArea >= 0) editMode = ContraptionNetworkLinkerData.LinkMode.SCM;
+        if(selectedArea >= 0 && ContraptionNetworkLinkerData.LinkMode.SCM.isAvailable())
+            editMode = ContraptionNetworkLinkerData.LinkMode.SCM;
         refreshModeButtons();
     }
 
@@ -581,6 +581,7 @@ public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
 
     // Add the target tab
     private void addTargetTab(ContraptionNetworkLinkerData.LinkMode mode, int idx, int atlasTop){
+        if(!mode.isAvailable()) return;
         GuiTextureRegion highlight = FILTER_HIGHLIGHTS[idx];
         CTScaledButton button = addRenderableWidget(new CTScaledButton(scalableGui,
                 leftPos + atlasX(197), topPos + atlasY(atlasTop), atlasX(223) - atlasX(197),
@@ -621,13 +622,14 @@ public class ContraptionNetworkLinkerScreen extends AbstractSimiScreen {
 
     // Select the tab
     private void selectTab(ContraptionNetworkLinkerData.LinkMode mode) {
+        if(!mode.isAvailable()) return;
         applyFieldEdits();
         setFocused(null);
         if(controllerSave != null && selectedTarget >= 0 && selectedTarget < targets.size()){
             var target = targets.get(selectedTarget);
             targets.set(selectedTarget, new ContraptionNetworkLinkerData.LinkedTarget(target.blockPos(), target.subLevelId(),
                     target.blockId(), target.label(), mode, target.scope(), target.faces()));
-            editMode = targets.get(selectedTarget).mode();
+            editMode = targets.get(selectedTarget).mode().available();
             selectedTarget = -1;
             selectedFace = -1;
             scroll = 0;

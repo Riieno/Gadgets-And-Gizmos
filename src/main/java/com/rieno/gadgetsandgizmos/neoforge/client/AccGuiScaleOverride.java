@@ -60,6 +60,7 @@ final class AccGuiScaleOverride {
     }
 
     private static boolean isAccEditor(Screen screen) {
+        screen = com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialSandboxScreen.visible(screen);
         return screen instanceof AdvancedContraptionControllerScreen
                 || screen instanceof FunctionPlotterScreen;
     }

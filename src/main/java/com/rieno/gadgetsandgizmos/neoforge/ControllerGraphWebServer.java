@@ -61,7 +61,7 @@ public final class ControllerGraphWebServer {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    public static final int DEFAULT_PORT = 48574;
+    public static final int DEFAULT_PORT = com.rieno.gadgetsandgizmos.CreateThrusters.GRAPH_EDITOR_PORT;
     public static final int MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
     private static final int MAX_PENDING_REMOTE_IMPORTS = 32;

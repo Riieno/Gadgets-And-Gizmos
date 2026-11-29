@@ -14,16 +14,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 // Keep native HUD telemetry in the same signed frame as its projection
 @Pseudo
 @Mixin(targets = "ace.flight.block.HudProjectorBlockEntity", remap = false)
 public abstract class FlightControlHudStateMixin{
-    @Redirect(method = "refreshDisplayedAttitude", at = @At(value = "INVOKE", target =
+    @WrapOperation(method = "refreshDisplayedAttitude", at = @At(value = "INVOKE", target =
             "Lace/flight/physics/AttitudeTargetUtil;pitchYawRoll(Ljava/lang/Object;Lace/flight/control/FlightControllerState;)Lace/flight/physics/AttitudeTargetUtil$AttitudeAngles;"))
     private static AttitudeTargetUtil.AttitudeAngles createThrusters$craftAttitude(Object nativeBody,
-            FlightControllerState nativeFrame, Level level, BlockPos pos, BlockState state,
+            FlightControllerState nativeFrame, Operation<AttitudeTargetUtil.AttitudeAngles> original,
+            Level level, BlockPos pos, BlockState state,
             HudProjectorBlockEntity hud, Object knownBody, RigidBodyHandle handle, double dt,
             boolean sync) throws Exception{
         if(FlightControlIntegration.componentHost(hud) instanceof AdvancedContraptionControllerBlockEntity host){
@@ -33,6 +35,6 @@ public abstract class FlightControlHudStateMixin{
                 return new AttitudeTargetUtil.AttitudeAngles(attitude.pitch(), attitude.yaw(), attitude.roll());
             }
         }
-        return AttitudeTargetUtil.pitchYawRoll(nativeBody, nativeFrame);
+        return original.call(nativeBody, nativeFrame);
     }
 }

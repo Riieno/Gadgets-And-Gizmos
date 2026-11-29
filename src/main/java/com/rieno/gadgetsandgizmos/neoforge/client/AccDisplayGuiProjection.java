@@ -8,6 +8,9 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.control.ControlDisplay;
+import com.rieno.gadgetsandgizmos.lib.client.render.ControlScreenProjection;
+import com.rieno.gadgetsandgizmos.lib.client.render.ControlScreenProjections;
 import com.rieno.gadgetsandgizmos.lib.client.render.HologramRenderScope;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.rieno.gadgetsandgizmos.CreateThrusters;
@@ -21,8 +24,6 @@ import com.rieno.gadgetsandgizmos.content.NotationDraftStore;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphValidator;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphVersionHistory;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
-import com.rieno.gadgetsandgizmos.lib.client.render.FramebufferGuiRenderer;
-import com.rieno.gadgetsandgizmos.lib.display.DisplayFrameSchedule;
 import com.rieno.gadgetsandgizmos.lib.display.DisplayRasterSize;
 import com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceProjection;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget;
@@ -32,18 +33,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -64,13 +62,8 @@ public final class AccDisplayGuiProjection {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final long FRAME_INTERVAL_MILLIS = 50L;
-    private static final int MAX_TEXTURE_WIDTH = 768;
-    private static final int MAX_TEXTURE_HEIGHT = 512;
-    private static final long SESSION_TIMEOUT_MILLIS = 30_000L;
-    private static final float PROJECTED_CONTENT_Z = -0.20F;
     private static final AtomicInteger TEXTURE_IDS = new AtomicInteger();
-    private static final Map<AccDisplayBlockEntity, Session> SESSIONS = new IdentityHashMap<>();
+    private static final Map<ControlDisplay, Session> SESSIONS = new IdentityHashMap<>();
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -82,7 +75,7 @@ public final class AccDisplayGuiProjection {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Active interaction
-    private static Session activeInteraction;
+    private static ControlScreenProjection activeInteraction;
     // Active mouse x
     private static double activeMouseX;
     // Active mouse y
@@ -119,48 +112,13 @@ public final class AccDisplayGuiProjection {
     // Draw the ACC display gui projection
     public static boolean render(AccDisplayBlockEntity display, String mode,
                                  int width, int height, float partialTick,
-                                 PoseStack poseStack, MultiBufferSource buffers) {
+                                 PoseStack poseStack, MultiBufferSource buffers){
         if(HologramRenderScope.isActive()) return false;
-        Minecraft minecraft = Minecraft.getInstance();
-        if (display == null || minecraft.level == null || minecraft.player == null) {
-            return false;
-        }
-        Session session = session(display);
-        if (!session.prepare(display, mode)) {
-            return false;
-        }
-        long now = Util.getMillis();
-        session.lastUse = now;
-        boolean plotterMode = "plotter".equals(mode);
-        boolean live = !plotterMode || activeInteraction == session
-                || plotterMode && session.plotter != null && session.plotter.projectionNeedsLiveFrames();
-        boolean dirty = session.lastFrame == 0L || plotterMode && session.plotter != null
-                && session.plotter.projectionFrameSignature() != session.lastPlotterSignature;
-        if (DisplayFrameSchedule.shouldRender(session.projection != null && session.projection.isReady(),
-                !mode.equals(session.lastRenderedMode), dirty, live,
-                now, session.lastFrame, FRAME_INTERVAL_MILLIS)) {
-            session.renderFrame(mode, partialTick);
-            session.lastFrame = now;
-            session.lastRenderedMode = mode;
-            if (plotterMode && session.plotter != null) {
-                session.lastPlotterSignature = session.plotter.projectionFrameSignature();
-            }
-        }
-        if (session.projection == null || !session.projection.isReady() || session.texture == null) {
-            return false;
-        }
-        var vertices = buffers.getBuffer(RenderType.text(session.texture));
-        Matrix4f matrix = poseStack.last().pose();
-        vertices.addVertex(matrix, 0.0F, 0.0F, PROJECTED_CONTENT_Z).setColor(0xFFFFFFFF).setUv(0.0F, 1.0F)
-                .setLight(0x00F000F0);
-        vertices.addVertex(matrix, 0.0F, height, PROJECTED_CONTENT_Z).setColor(0xFFFFFFFF).setUv(0.0F, 0.0F)
-                .setLight(0x00F000F0);
-        vertices.addVertex(matrix, width, height, PROJECTED_CONTENT_Z).setColor(0xFFFFFFFF).setUv(1.0F, 0.0F)
-                .setLight(0x00F000F0);
-        vertices.addVertex(matrix, width, 0.0F, PROJECTED_CONTENT_Z).setColor(0xFFFFFFFF).setUv(1.0F, 1.0F)
-                .setLight(0x00F000F0);
-        purge(now);
-        return true;
+        var panel = session(display);
+        if(panel == null) return false;
+        boolean rendered = panel.render(mode, width, height, partialTick, poseStack, buffers);
+        purge(Util.getMillis());
+        return rendered;
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -188,11 +146,13 @@ public final class AccDisplayGuiProjection {
             ScreenPoint point = contentPoint(root, screenPoint(root, clicked, hit));
             if(point != null && CameraWidgetClient.interactWorld(root, root.widgetAt(point.x, point.y), mouseButton)) return true;
         }
+// Consumer integration: display_AccDisplayGuiProjection_1
         if ("diagnostic_tablet".equals(root.displayFrame().getString("ActiveSource"))) {
             ScreenPoint point = contentPoint(root, screenPoint(root, clicked, hit));
             return point != null && DiagnosticTabletGuiProjection.interactAccDisplay(
                     root.diagnosticTabletSource(), point.x, point.y);
         }
+// End consumer integration: display_AccDisplayGuiProjection_1
         if (root.isComputerCraftDisplaySource()) {
             if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.isShiftKeyDown()) {
                 toggleComputerInteraction(root);
@@ -211,15 +171,15 @@ public final class AccDisplayGuiProjection {
         if (!"graph".equals(mode) && !"plotter".equals(mode)) {
             return false;
         }
-        Session session = session(root);
-        if (!session.prepare(root, mode)) {
+        ControlScreenProjection session = session(root);
+        if (session == null || !session.prepare(mode)) {
             return false;
         }
         ScreenPoint point = screenPoint(root, clicked, hit);
         point = contentPoint(root, point);
         if (point == null) return false;
-        double mouseX = point.x * session.guiWidth;
-        double mouseY = point.y * session.guiHeight;
+        double mouseX = point.x * session.width();
+        double mouseY = point.y * session.height();
         if (activeInteraction != null) {
             releaseActiveInteraction(activeInteraction);
         }
@@ -228,6 +188,7 @@ public final class AccDisplayGuiProjection {
             return true;
         }
         if (handled) {
+            ControlScreenProjections.capture(session, mouseX, mouseY, mouseButton);
             activeInteraction = session;
             activeMouseX = mouseX;
             activeMouseY = mouseY;
@@ -247,12 +208,13 @@ public final class AccDisplayGuiProjection {
                 cameraPoint == null ? null : cameraHit.root.widgetAt(cameraPoint.x, cameraPoint.y), false);
         long now = Util.getMillis();
         for (Session visible : new ArrayList<>(SESSIONS.values())) {
-            if(now - visible.lastUse <= 250L && com.rieno.gadgetsandgizmos.lib.client.render.ClientRenderDistance.within(visible.display, 192D)){
+            if(visible.recent(now) && com.rieno.gadgetsandgizmos.lib.client.render.ClientRenderDistance.within(visible.display().displayBlockEntity(), 192D)){
                 visible.tick();
             }
         }
         purge(now);
-        Session session = activeInteraction;
+        ControlScreenProjection session = activeInteraction;
+        if(session != null && !ControlScreenProjections.isCaptured(session)){ activeInteraction = null; session = null; }
         if (session == null) {
             tickComputerInteraction();
             return;
@@ -266,7 +228,7 @@ public final class AccDisplayGuiProjection {
             return;
         }
         DisplayHit displayHit = currentDisplayHit();
-        if (displayHit == null || displayHit.root != session.display) {
+        if (displayHit == null || displayHit.root != session.display()) {
             releaseActiveInteraction(session);
             return;
         }
@@ -276,12 +238,13 @@ public final class AccDisplayGuiProjection {
             releaseActiveInteraction(session);
             return;
         }
-        double mouseX = point.x * session.guiWidth;
-        double mouseY = point.y * session.guiHeight;
+        double mouseX = point.x * session.width();
+        double mouseY = point.y * session.height();
         session.mouseDragged(mouseX, mouseY, activeMouseButton,
                 mouseX - activeMouseX, mouseY - activeMouseY);
         activeMouseX = mouseX;
         activeMouseY = mouseY;
+        session.pointer(mouseX, mouseY, activeMouseButton);
         tickComputerInteraction();
     }
 
@@ -417,8 +380,9 @@ public final class AccDisplayGuiProjection {
     }
 
     // Release the active interaction
-    private static void releaseActiveInteraction(Session session) {
+    private static void releaseActiveInteraction(ControlScreenProjection session) {
         session.mouseReleased(activeMouseX, activeMouseY, activeMouseButton);
+        ControlScreenProjections.release(session);
         activeInteraction = null;
         activeMouseButton = GLFW.GLFW_MOUSE_BUTTON_LEFT;
     }
@@ -438,15 +402,15 @@ public final class AccDisplayGuiProjection {
         if (!"graph".equals(mode) && !"plotter".equals(mode)) {
             return;
         }
-        Session session = session(displayHit.root);
-        if (!session.prepare(displayHit.root, mode)) {
+        ControlScreenProjection session = session(displayHit.root);
+        if (session == null || !session.prepare(mode)) {
             return;
         }
         ScreenPoint point = screenPoint(displayHit.root, displayHit.clicked, displayHit.hit);
         point = contentPoint(displayHit.root, point);
         if (point == null) return;
-        if (session.mouseScrolled(mode, point.x * session.guiWidth,
-                point.y * session.guiHeight, evt.getScrollDeltaX(), evt.getScrollDeltaY())) {
+        if (session.mouseScrolled(mode, point.x * session.width(),
+                point.y * session.height(), evt.getScrollDeltaX(), evt.getScrollDeltaY())) {
             evt.setCanceled(true);
         }
     }
@@ -461,7 +425,7 @@ public final class AccDisplayGuiProjection {
                     && session.controllerTarget.pos().equals(pos)
                     && Objects.equals(session.controllerTarget.subLevelId(), subLevelId)) {
                 session.plotter.applyServerData(action, success, msg, drafts, draft, scmModel);
-                session.lastFrame = 0L;
+                session.invalidate();
             }
         }
     }
@@ -561,14 +525,19 @@ public final class AccDisplayGuiProjection {
     }
 
     // Get the session
-    private static Session session(AccDisplayBlockEntity display) {
+    private static ControlScreenProjection session(AccDisplayBlockEntity display){
+        return ControlScreenProjections.get(display);
+    }
+
+    // Keep packet responses with the mod which owns the controller and its screens
+    static ControlScreenProjection ownedSession(ControlDisplay display){
         return SESSIONS.computeIfAbsent(display, Session::new);
     }
 
     // Keep a distant display's existing texture without ticking or rasterizing its editor
     static void retain(AccDisplayBlockEntity display){
-        Session session = SESSIONS.get(display);
-        if(session != null) session.lastUse = Util.getMillis();
+        ControlScreenProjection session = ControlScreenProjections.get(display);
+        if(session != null) session.touch();
     }
 
     // Purge the ACC display gui projection
@@ -577,11 +546,10 @@ public final class AccDisplayGuiProjection {
             return;
         }
         lastPurge = now;
-        List<AccDisplayBlockEntity> stale = SESSIONS.entrySet().stream()
-                .filter(entry -> entry.getKey().isRemoved()
-                        || now - entry.getValue().lastUse > SESSION_TIMEOUT_MILLIS)
+        List<ControlDisplay> stale = SESSIONS.entrySet().stream()
+                .filter(entry -> entry.getValue().expired(now))
                 .map(Map.Entry::getKey).toList();
-        for (AccDisplayBlockEntity display : stale) {
+        for (ControlDisplay display : stale) {
             Session removed = SESSIONS.remove(display);
             if (removed != null) {
                 removed.close();
@@ -615,8 +583,8 @@ public final class AccDisplayGuiProjection {
                         root.getBlockPos(), clicked.getBlockPos(), root.screenRight(),
                         SimulatedHelper.toBlockLocalHitPosition(clicked, hit),
                         root.networkWidth(), root.networkHeight(),
-                        AccDisplayBlockEntity.PIXELS_PER_BLOCK,
-                        AccDisplayBlockEntity.BORDER_PIXELS,
+                        com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK,
+                        com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS,
                         AccDisplaySurfaceLayout.visiblePixelsPerRow(
                                 root.getBlockState()),
                         AccDisplaySurfaceLayout.srcTopPixels(
@@ -652,9 +620,7 @@ public final class AccDisplayGuiProjection {
     }
 
     // Track the active session
-    private static final class Session {
-        // Display
-        private final AccDisplayBlockEntity display;
+    private static final class Session extends ControlScreenProjection {
         // Current graph
         private AdvancedContraptionControllerScreen graph;
         private com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument lastGraphSource;
@@ -662,30 +628,15 @@ public final class AccDisplayGuiProjection {
         private FunctionPlotterScreen plotter;
         // Current controller target
         private MenuConfigTarget controllerTarget;
-        // Current session target
-        private FramebufferGuiRenderer projection;
-        // Current texture
-        private ResourceLocation texture;
-        // Current GUI width
-        private int guiWidth;
-        // Current GUI height
-        private int guiHeight;
-        // Last frame
-        private long lastFrame;
-        private String lastRenderedMode = "";
-        private int lastPlotterSignature;
-        // Last use
-        private long lastUse;
-
         // Initialize the session
-        private Session(AccDisplayBlockEntity display) {
-            this.display = display;
+        private Session(ControlDisplay display) {
+            super(display, CreateThrusters.MOD_ID);
         }
 
         // Prepare the session
-        private boolean prepare(AccDisplayBlockEntity requestedDisplay, String mode) {
+        @Override public boolean prepare(String mode) {
             Minecraft minecraft = Minecraft.getInstance();
-            CompoundTag frame = requestedDisplay.displayFrame();
+            CompoundTag frame = display.displayFrame();
             if (minecraft.level == null || minecraft.player == null
                     || !frame.contains("ControllerPos")) {
                 return false;
@@ -708,12 +659,12 @@ public final class AccDisplayGuiProjection {
                 graph = new AdvancedContraptionControllerScreen(menu,
                         minecraft.player.getInventory(), Component.translatable("createthrusters.display_target.advanced_contraption_controller"));
                 graph.configureForProjection();
-                DisplayRasterSize guiSize = guiSize(minecraft, 320, 240);
+                DisplayRasterSize guiSize = guiSize();
                 guiWidth = guiSize.width();
                 guiHeight = guiSize.height();
                 graph.init(minecraft, guiWidth, guiHeight);
             }
-            DisplayRasterSize nextSize = guiSize(minecraft, guiWidth, guiHeight);
+            DisplayRasterSize nextSize = guiSize();
             int nextWidth = nextSize.width();
             int nextHeight = nextSize.height();
             if (nextWidth != guiWidth || nextHeight != guiHeight) {
@@ -725,7 +676,7 @@ public final class AccDisplayGuiProjection {
                 }
                 lastFrame = 0L;
             }
-            var displayGraph = requestedDisplay.graph();
+            var displayGraph = projectedGraph();
             if (displayGraph != lastGraphSource) {
                 graph.updateProjectionGraph(displayGraph);
                 lastGraphSource = displayGraph;
@@ -738,42 +689,36 @@ public final class AccDisplayGuiProjection {
             return true;
         }
 
-        // Size the projected editor independently of the player's GUI scale
-        private static DisplayRasterSize guiSize(Minecraft minecraft, int fallbackWidth, int fallbackHeight) {
-            int width = minecraft.getWindow().getWidth();
-            int height = minecraft.getWindow().getHeight();
-            return DisplayRasterSize.fit(width > 1 ? width : Math.max(2, fallbackWidth),
-                    height > 1 ? height : Math.max(2, fallbackHeight),
-                    MAX_TEXTURE_WIDTH, MAX_TEXTURE_HEIGHT);
+        // Cache the controller owner's decoded graph for a foreign display
+        private net.minecraft.nbt.CompoundTag parsedGraphTag;
+        private com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument parsedGraph;
+
+        // Decode a foreign display frame using the controller owner's graph types
+        private com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument projectedGraph(){
+            if(display instanceof AccDisplayBlockEntity local) return local.graph();
+            var tag = display.displayFrame().getCompound("Graph");
+            if(parsedGraph == null || parsedGraphTag != tag){
+                parsedGraphTag = tag;
+                parsedGraph = com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument.fromTag(tag);
+            }
+            return parsedGraph;
         }
 
         // Draw the projected screen with private buffers and framebuffer-relative clipping
-        private void renderFrame(String mode, float partialTick){
-            Minecraft minecraft = Minecraft.getInstance();
-            int windowWidth = minecraft.getWindow().getWidth();
-            int windowHeight = minecraft.getWindow().getHeight();
-            if(windowWidth <= 0 || windowHeight <= 0) return;
-            DisplayRasterSize raster = DisplayRasterSize.fit(
-                    windowWidth, windowHeight, MAX_TEXTURE_WIDTH, MAX_TEXTURE_HEIGHT);
-            if(projection == null){
-                texture = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID,
-                        "acc_display_projection/" + TEXTURE_IDS.incrementAndGet());
-                projection = new FramebufferGuiRenderer(texture);
-            }
-            int mouseX = activeInteraction == this ? (int) Math.round(activeMouseX) : -10000;
-            int mouseY = activeInteraction == this ? (int) Math.round(activeMouseY) : -10000;
-            projection.render(raster.width(), raster.height(), guiWidth, guiHeight, graphics -> {
-                if("plotter".equals(mode) && plotter != null){
-                    plotter.renderProjection(graphics, mouseX, mouseY, partialTick,
-                            raster.width(), raster.height());
-                }else{
-                    graph.renderProjection(graphics, mouseX, mouseY, partialTick);
-                }
-            });
+        @Override protected void renderGui(net.minecraft.client.gui.GuiGraphics graphics, String mode,
+                int mouseX, int mouseY, float partialTick, int width, int height){
+            if("plotter".equals(mode) && plotter != null) plotter.renderProjection(graphics, mouseX, mouseY, partialTick, width, height);
+            else graph.renderProjection(graphics, mouseX, mouseY, partialTick);
+        }
+        @Override protected boolean live(String mode){
+            return !"plotter".equals(mode) || plotter != null && plotter.projectionNeedsLiveFrames();
+        }
+        @Override protected long signature(String mode){
+            return "plotter".equals(mode) && plotter != null ? plotter.projectionFrameSignature() : 0L;
         }
 
         // Handle mouse clicked
-        private boolean mouseClicked(String mode, double mouseX, double mouseY,
+        @Override public boolean mouseClicked(String mode, double mouseX, double mouseY,
                                      int mouseButton) {
             boolean handled = "plotter".equals(mode) && plotter != null
                     ? plotter.mouseClicked(mouseX, mouseY, mouseButton)
@@ -784,7 +729,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Check if this is open focused text input
-        private boolean openFocusedTextInput(String mode) {
+        @Override public boolean openFocusedTextInput(String mode) {
             Screen projected = "plotter".equals(mode) && plotter != null ? plotter : graph;
             if (!(projected.getFocused() instanceof EditBox editBox)) {
                 return false;
@@ -805,7 +750,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Update the session
-        private void tick() {
+        @Override public void tick() {
             String mode = display.displayFrame().getString("Mode");
             if ("plotter".equals(mode) && plotter != null) {
                 plotter.tick();
@@ -815,7 +760,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Handle mouse dragged
-        private void mouseDragged(double mouseX, double mouseY, int mouseButton,
+        @Override public void mouseDragged(double mouseX, double mouseY, int mouseButton,
                                   double deltaX, double deltaY) {
             String mode = display.displayFrame().getString("Mode");
             if ("plotter".equals(mode) && plotter != null) {
@@ -827,7 +772,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Handle mouse released
-        private void mouseReleased(double mouseX, double mouseY, int mouseButton) {
+        @Override public void mouseReleased(double mouseX, double mouseY, int mouseButton) {
             String mode = display.displayFrame().getString("Mode");
             if ("plotter".equals(mode) && plotter != null) {
                 plotter.mouseReleased(mouseX, mouseY, mouseButton);
@@ -838,7 +783,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Handle mouse scrolled
-        private boolean mouseScrolled(String mode, double mouseX, double mouseY,
+        @Override public boolean mouseScrolled(String mode, double mouseX, double mouseY,
                                       double scrollX, double scrollY) {
             boolean handled = "plotter".equals(mode) && plotter != null
                     ? plotter.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
@@ -850,7 +795,7 @@ public final class AccDisplayGuiProjection {
         }
 
         // Close the screens
-        private void closeScreens() {
+        @Override protected void closeScreens() {
             if (plotter != null) {
                 plotter.removed();
                 plotter = null;
@@ -861,15 +806,6 @@ public final class AccDisplayGuiProjection {
             }
         }
 
-        // Release the projected screen and its owned render surface
-        private void close(){
-            closeScreens();
-            if(projection != null){
-                projection.close();
-                projection = null;
-                texture = null;
-            }
-        }
     }
 
     // Store the screen point

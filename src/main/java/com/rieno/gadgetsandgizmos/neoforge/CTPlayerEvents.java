@@ -124,8 +124,7 @@ public final class CTPlayerEvents {
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
-            CTCommonEvents.syncFeatureTogglesToPlayer(serverPlayer);
-            CTCommonEvents.syncGraphV2ThemeToPlayer(serverPlayer);
+            AccPlayerEvents.onPlayerLoggedIn(event);
             com.rieno.gadgetsandgizmos.content.DiagnosticTabletAppStoreConfig.syncIcons(serverPlayer);
         }
     }
@@ -135,9 +134,8 @@ public final class CTPlayerEvents {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             PortableContraptionControllerRuntime.stopAll(serverPlayer);
-            ShippingRouteOverlayService.forget(serverPlayer.getUUID());
         }
-        ContraptionNetworkLinkerSnapshotPayload.clearServerState(event.getEntity().getUUID());
+        AccPlayerEvents.onPlayerLoggedOut(event);
         ARMOR_STAND_POSE_GUI_PREFERENCES.remove(event.getEntity().getUUID());
     }
 
@@ -225,6 +223,14 @@ public final class CTPlayerEvents {
             event.setCanceled(true);
             return;
         }
+        // Converted Smart Containers cycle their mounted tablet with the wrench; sneaking keeps Create's pickup
+        if(!event.getEntity().isShiftKeyDown()
+                && CREATE_WRENCH.equals(BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()))
+                && com.rieno.gadgetsandgizmos.content.SmartContainerTablets.wrenchConverted(event.getLevel(), event.getPos(), event.getEntity())){
+            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+            event.setCanceled(true);
+            return;
+        }
         if (tryHandlePlacedTabletInteraction(event)) {
             return;
         }
@@ -299,31 +305,6 @@ public final class CTPlayerEvents {
         BlockEntity rotatedBE = event.getLevel().getBlockEntity(rotatePos);
         if (rotatedBE instanceof ThrusterBlockEntity thruster) {
             thruster.updateSignal();
-        }
-        event.setCanceled(true);
-    }
-
-    // Reserve empty-hand front clicks for display controls
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START
-                || !event.getEntity().getMainHandItem().isEmpty()) {
-            return;
-        }
-        AccDisplayBlockEntity display = AccDisplayBlock.findDisplay(
-                event.getLevel(), event.getPos());
-        if (display == null || event.getFace() != display.getBlockState().getValue(AccDisplayBlock.FACING)) {
-            return;
-        }
-        net.minecraft.world.phys.HitResult picked = event.getEntity().pick(6.0D, 1.0F, false);
-        if (picked instanceof BlockHitResult hit) {
-            if (event.getLevel().isClientSide()) {
-                invokeAccDisplayClient("interactProjection",
-                        new Class<?>[]{AccDisplayBlockEntity.class, BlockHitResult.class, int.class},
-                        display, hit, 0);
-            } else {
-                display.interact(event.getEntity(), hit, 0);
-            }
         }
         event.setCanceled(true);
     }
@@ -503,18 +484,7 @@ public final class CTPlayerEvents {
 
     // Try to handle linker face capture
     private static boolean tryHandleLinkerFaceCapture(PlayerInteractEvent.RightClickBlock evt) {
-        ItemStack held = evt.getItemStack();
-        if (!linkerOwnsInteraction(evt.getEntity() != null,
-                held.getItem() instanceof ContraptionNetworkLinkerItem)) {
-            return false;
-        }
-        ContraptionNetworkLinkerItem linkerItem = (ContraptionNetworkLinkerItem) held.getItem();
-
-        UseOnContext useContext = new UseOnContext(evt.getEntity(), evt.getHand(), evt.getHitVec());
-        InteractionResult res = linkerItem.useOn(useContext);
-        evt.setCancellationResult(res == InteractionResult.PASS ? InteractionResult.SUCCESS : res);
-        evt.setCanceled(true);
-        return true;
+        return AccPlayerEvents.tryHandleLinkerFaceCapture(evt);
     }
 
     // Try to handle tablet targeting
@@ -556,7 +526,7 @@ public final class CTPlayerEvents {
     // Check if the main hand owns the tablet interaction
     private static boolean mainHandOwnsTabletInteraction(ItemStack stack) {
         return isNonStandardTablet(stack)
-                || stack.getItem() instanceof ContraptionNetworkLinkerItem
+                || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker
                 || (CTItems.POWERED_ZIPLINE != null && stack.is(CTItems.POWERED_ZIPLINE.get()));
     }
 
@@ -722,43 +692,7 @@ public final class CTPlayerEvents {
 
     // Try to handle sneak name tag rename
     private static boolean tryHandleSneakNameTagRename(PlayerInteractEvent.RightClickBlock evt) {
-        if (evt.getEntity() == null) {
-            return false;
-        }
-        ItemStack held = evt.getItemStack();
-        if (!(held.getItem() instanceof NameTagItem) || !held.has(DataComponents.CUSTOM_NAME)) {
-            return false;
-        }
-
-        BlockPos pos = evt.getPos();
-        BlockEntity be = evt.getLevel().getBlockEntity(pos);
-        if (be == null) {
-            return false;
-        }
-
-        ControllerDiscoveryKind discoveryKind = resolveRenameDiscoveryKind(be);
-        if (discoveryKind == null) {
-            return false;
-        }
-        if (discoveryKind != ControllerDiscoveryKind.REDSTONE_LINK
-            && discoveryKind != ControllerDiscoveryKind.WHEEL_MOUNT
-            && !evt.getEntity().isCrouching()) {
-            return false;
-        }
-
-        Component customName = held.get(DataComponents.CUSTOM_NAME);
-        String name = customName != null ? customName.getString() : null;
-        if (!applyBlockEntityName(be, name)) {
-            return false;
-        }
-
-        if (!evt.getEntity().isCreative()) {
-            held.shrink(1);
-        }
-        evt.getEntity().displayClientMessage(Component.translatable("createthrusters.text.renamed_to_1_s", (name == null ? "" : name)), true);
-        evt.setCancellationResult(InteractionResult.SUCCESS);
-        evt.setCanceled(true);
-        return true;
+        return AccPlayerEvents.tryHandleSneakNameTagRename(evt);
     }
 
     // Resolve the rename discovery kind
@@ -772,37 +706,7 @@ public final class CTPlayerEvents {
 
     // Apply the block entity name
     private static boolean applyBlockEntityName(BlockEntity be, String name) {
-        String normalized = (name != null && !name.isBlank()) ? name.strip() : null;
-        if (be instanceof INamedBlockEntity named) {
-            named.setCustomName(normalized);
-            be.setChanged();
-            be.getLevel().sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
-            return true;
-        }
-        try {
-            be.getClass().getMethod("setCustomName", String.class).invoke(be, normalized);
-            be.setChanged();
-            be.getLevel().sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
-            return true;
-        } catch (ReflectiveOperationException ignored) {
-        }
-        try {
-            be.getClass().getMethod("setCustomName", Component.class)
-                    .invoke(be, normalized == null ? Component.empty() : Component.literal(normalized));
-            be.setChanged();
-            be.getLevel().sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
-            return true;
-        } catch (ReflectiveOperationException ignored) {
-        }
-
-        if (normalized == null) {
-            be.getPersistentData().remove(ControllerDiscoveryService.CUSTOM_LABEL_PERSISTENT_KEY);
-        } else {
-            be.getPersistentData().putString(ControllerDiscoveryService.CUSTOM_LABEL_PERSISTENT_KEY, normalized);
-        }
-        be.setChanged();
-        be.getLevel().sendBlockUpdated(be.getBlockPos(), be.getBlockState(), be.getBlockState(), 3);
-        return true;
+        return com.rieno.gadgetsandgizmos.lib.discovery.BlockEntityNames.apply(be, name);
     }
 
     // Check if this is a disabled mod item

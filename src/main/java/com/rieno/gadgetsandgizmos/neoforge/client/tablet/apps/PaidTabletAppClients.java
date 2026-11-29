@@ -14,5 +14,6 @@ public final class PaidTabletAppClients{
         TabletAppClientRegistry.register(PaidTabletApps.MANIFEST.id(), new Manifest());
         TabletAppClientRegistry.register(PaidTabletApps.BLOCKMATES.id(), new Blockmates());
         TabletAppClientRegistry.register(PaidTabletApps.CCTV.id(), new Cctv());
+        TabletAppClientRegistry.register(com.rieno.gadgetsandgizmos.content.tablet.SmartConversionApp.APP.id(), new SmartConversion());
     }
 }

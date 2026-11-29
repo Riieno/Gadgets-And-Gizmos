@@ -58,17 +58,20 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Check if this is a target
     public static boolean isTarget(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return target instanceof SpeedControllerBlockEntity;
     }
 
     // Check if this is a target
     public static boolean isTarget(AdvancedGraphDocument.Node node) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return node != null && BLOCK_ID.equalsIgnoreCase(
                 node.data().getCompound("TargetData").getString("BlockId"));
     }
 
     // Get the readable data
     public static Map<String, String> readableData(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         return isTarget(target)
                 ? Map.of(SPEED_PORT, "number", DIRECTION_PORT, "string")
                 : Map.of();
@@ -76,6 +79,7 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Read the create rotation speed controller graph compat
     public static @Nullable AdvancedGraphDocument.Value read(Object target, String port) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return null;
         if (!(target instanceof SpeedControllerBlockEntity controller)) {
             return null;
         }
@@ -84,6 +88,7 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Get the writable data
     public static Map<String, String> writableData(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         return target instanceof SpeedControllerBlockEntity
                 ? Map.of(SPEED_PORT, "number", DIRECTION_PORT, "string")
                 : Map.of();
@@ -91,6 +96,7 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Get the writable options
     public static CompoundTag writableOptions(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return new CompoundTag();
         CompoundTag opts = new CompoundTag();
         if (!(target instanceof SpeedControllerBlockEntity)) {
             return opts;
@@ -104,12 +110,14 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Check if this compatibility handler owns the target port
     public static boolean handles(Object target, String port) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return isTarget(target)
                 && (SPEED_PORT.equals(port) || DIRECTION_PORT.equals(port));
     }
 
     // Get the ports requiring write
     public static Set<String> portsRequiringWrite(AdvancedGraphDocument.Node node, Set<String> activePorts) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Set.of();
         if (!isTarget(node) || activePorts == null || activePorts.isEmpty()) {
             return Set.of();
         }
@@ -121,6 +129,7 @@ public final class CreateRotationSpeedControllerGraphCompat {
 
     // Check if this has active write port
     public static boolean hasActiveWritePort(Object target, Set<String> activePorts) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return isTarget(target) && activePorts != null
                 && (activePorts.contains(SPEED_PORT) || activePorts.contains(DIRECTION_PORT));
     }
@@ -128,6 +137,7 @@ public final class CreateRotationSpeedControllerGraphCompat {
     // Write the create rotation speed controller graph compat
     public static boolean write(Object target, Set<String> activePorts,
                                 Function<String, AdvancedGraphDocument.Value> values) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         if (!(target instanceof SpeedControllerBlockEntity controller) || controller.targetSpeed == null) {
             return false;
         }

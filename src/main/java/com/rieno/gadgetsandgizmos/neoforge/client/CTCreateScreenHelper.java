@@ -1,4 +1,5 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
+// Consumer integration: addon_CTCreateScreenHelper_1
 
 /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -7,20 +8,23 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 =======================================================================================================================
 
 ------------------------------------------------------------##-----------------------------------------------------*/
+// End consumer integration: addon_CTCreateScreenHelper_1
 
-import com.mojang.math.Axis;
-import com.simibubi.create.foundation.gui.AllGuiTextures;
-import com.simibubi.create.foundation.gui.AllIcons;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+// Consumer integration: addon_CTCreateScreenHelper_2
 // Draw the reusable Create-style panels, slots, buttons and sliders used by addon screens
 public final class CTCreateScreenHelper {
+// End consumer integration: addon_CTCreateScreenHelper_2
 
+    // Consumer integration: addon_CTCreateScreenHelper_3
     /*--------------------------------------------------------##---------------------------------------------------------
+    // End consumer integration: addon_CTCreateScreenHelper_3
 
+    // Consumer integration: addon_CTCreateScreenHelper_4
     =======================================================================================================================
                                                            Constants
     =======================================================================================================================
@@ -339,7 +343,7 @@ public final class CTCreateScreenHelper {
                                                       int sourceWidth, int sourceHeight) {
         graphics.pose().pushPose();
         graphics.pose().translate(x + height, y, 0.0F);
-        graphics.pose().mulPose(Axis.ZP.rotationDegrees(90.0F));
+        graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(90.0F));
         blitTntSprite(graphics, 0, 0, width, height, sourceX, sourceY, sourceWidth, sourceHeight);
         graphics.pose().popPose();
     }
@@ -445,23 +449,22 @@ public final class CTCreateScreenHelper {
         graphics.fill(x, y, x + width, y + height, INSET_BORDER);
         graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, fill);
     }
+    // End consumer integration: addon_CTCreateScreenHelper_4
 
     // Draw the text button
     public static void renderTextButton(GuiGraphics graphics, Font font, int x, int y,
                                         int width, int height, Component text,
                                         boolean hovered, boolean active, boolean green) {
-
-                renderTextButton(graphics, font, x, y, width, height, text, hovered, active, green, 0xF3EEE4, 0x6A6A6A, true);
-        }
+        com.rieno.gadgetsandgizmos.lib.client.ui.ControllerPanels.renderTextButton(graphics, font, x, y, width, height, text, hovered, active, green);
+    }
 
         // Draw the text button
         public static void renderTextButton(GuiGraphics graphics, Font font, int x, int y,
                                                                                 int width, int height, Component text,
                                                                                 boolean hovered, boolean active, boolean green,
                                                                                 int activeTextColor, int inactiveTextColor) {
-                renderTextButton(graphics, font, x, y, width, height, text, hovered, active, green,
-                                activeTextColor, inactiveTextColor, true);
-        }
+        com.rieno.gadgetsandgizmos.lib.client.ui.ControllerPanels.renderTextButton(graphics, font, x, y, width, height, text, hovered, active, green, activeTextColor, inactiveTextColor);
+    }
 
         // Draw the text button
         public static void renderTextButton(GuiGraphics graphics, Font font, int x, int y,
@@ -469,36 +472,17 @@ public final class CTCreateScreenHelper {
                                                                                 boolean hovered, boolean active, boolean green,
                                                                                 int activeTextColor, int inactiveTextColor,
                                                                                 boolean darkenWhenInactive) {
-
-                if (!active && darkenWhenInactive) {
-            graphics.fill(x, y, x + width, y + height, 0xAA160A05);
-        }
-
-        graphics.blit(SPRITE_MAP_TEX, x, y, BTN_L_SRC_W, height,
-                BTN_L_SRC_X, BTN_SRC_Y, BTN_L_SRC_W, BTN_SRC_H, SPRITE_MAP_W, SPRITE_MAP_H);
-
-        int midLeft  = x + BTN_L_SRC_W;
-        int midRight = x + width - BTN_R_SRC_W;
-        if (midRight > midLeft) {
-            graphics.blit(SPRITE_MAP_TEX, midLeft, y, midRight - midLeft, height,
-                    BTN_M_SRC_X, BTN_SRC_Y, 1, BTN_SRC_H, SPRITE_MAP_W, SPRITE_MAP_H);
-        }
-
-        graphics.blit(SPRITE_MAP_TEX, x + width - BTN_R_SRC_W, y, BTN_R_SRC_W, height,
-                BTN_R_SRC_X, BTN_SRC_Y, BTN_R_SRC_W, BTN_SRC_H, SPRITE_MAP_W, SPRITE_MAP_H);
-
-        if (hovered) graphics.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0x22FFFFFF);
-        int col = active ? activeTextColor : inactiveTextColor;
-        graphics.drawCenteredString(font, text, x + width / 2, y + (height - 8) / 2, col);
+        com.rieno.gadgetsandgizmos.lib.client.ui.ControllerPanels.renderTextButton(graphics, font, x, y, width, height, text, hovered, active, green, activeTextColor, inactiveTextColor, darkenWhenInactive);
     }
+        // Consumer integration: addon_CTCreateScreenHelper_5
 
         // Draw the icon button
-        public static void renderIconButton(GuiGraphics graphics, int x, int y, AllIcons icon,
+        public static void renderIconButton(GuiGraphics graphics, int x, int y, com.simibubi.create.foundation.gui.AllIcons icon,
                                                                                 boolean hovered, boolean active, boolean green) {
-                AllGuiTextures texture = !active ? AllGuiTextures.BUTTON_DISABLED
-                                : hovered ? AllGuiTextures.BUTTON_HOVER
-                                : green ? AllGuiTextures.BUTTON_GREEN
-                                : AllGuiTextures.BUTTON;
+                com.simibubi.create.foundation.gui.AllGuiTextures texture = !active ? com.simibubi.create.foundation.gui.AllGuiTextures.BUTTON_DISABLED
+                                : hovered ? com.simibubi.create.foundation.gui.AllGuiTextures.BUTTON_HOVER
+                                : green ? com.simibubi.create.foundation.gui.AllGuiTextures.BUTTON_GREEN
+                                : com.simibubi.create.foundation.gui.AllGuiTextures.BUTTON;
                 texture.render(graphics, x, y);
                 icon.render(graphics, x + 1, y + 1);
         }
@@ -518,4 +502,5 @@ public final class CTCreateScreenHelper {
                 graphics.fill(x - 1, y - 1, x + 17, y + 17, border);
                 graphics.fill(x, y, x + 16, y + 16, fill);
         }
+        // End consumer integration: addon_CTCreateScreenHelper_5
 }

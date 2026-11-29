@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "createthrusters:item/compute_module_upgrades/minidisk_color",
+    "layer1": "createthrusters:item/compute_module_upgrades/minidisk_frame"
+  }
+}

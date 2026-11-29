@@ -64,6 +64,9 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         if(MixinCompatibility.isModLoaded("create_flight_control")){
+            com.rieno.gadgetsandgizmos.lib.compat.MixinMethodCompatibility.registerPrivateStaticHandler(
+                    "com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsInputHandler",
+                    "ace.flight.neoforge.mixin.compat.ToolGunValueSettingsMixin", "cfc$preferBearingToolGun");
             MixinArrayCloneCompatibility.register("com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity",
                     "ace.flight.neoforge.mixin.compat.GadgetsThrusterFCCMixin");
         }
@@ -86,6 +89,16 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
     // Check if this should apply mixin
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if(mixinClassName.endsWith(".ComputeModuleCreateContractsMixin") || mixinClassName.endsWith(".ComputeModuleBlockCreateContractsMixin"))
+            return MixinCompatibility.isModLoaded("create");
+        if(mixinClassName.endsWith(".ComputeModuleBlockSableContractsMixin")) return MixinCompatibility.isModLoaded("sable");
+        // Consumer integration: native_peripheral_owner
+        // End consumer integration: native_peripheral_owner
+        if(!com.rieno.gadgetsandgizmos.lib.compat.OptionalModules.isAvailable(mixinClassName, "/META-INF/createthrusters/modules.properties")) return false;
+        if(mixinClassName.endsWith(".ControllerCreateContractsMixin") || mixinClassName.endsWith(".DirectionalBlockCreateContractsMixin"))
+            return MixinCompatibility.isModLoaded("create");
+        if(mixinClassName.endsWith(".ControllerSableContractsMixin") || mixinClassName.endsWith(".ControllerBlockSableContractsMixin"))
+            return MixinCompatibility.isModLoaded("sable");
         if(mixinClassName.endsWith(".LetItWalkFlightControlMixin")) return MixinCompatibility.canApply(targetClassName, "let_it_walk");
         String targetMod = optionalTargetMod(targetClassName);
         if(targetMod != null && !MixinCompatibility.canApply(targetClassName, targetMod)) return false;
@@ -168,12 +181,16 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
             return loaded;
         }
 
-        if ("com.rieno.gadgetsandgizmos.mixin.AeroworksConsoleControllerCompatMixin".equals(mixinClassName)) {
+        if ("com.rieno.gadgetsandgizmos.mixin.AeroworksConsoleControllerCompatMixin".equals(mixinClassName)
+                || "com.rieno.gadgetsandgizmos.mixin.AeroworksConsoleDeskControllerCompatMixin".equals(mixinClassName)) {
             boolean loaded = MixinCompatibility.isModLoaded("aeroworks");
             String version = getLoadedModVersion("aeroworks");
+            // Aeroworks 1.5 moved the console into its own package beside the new control stands
+            boolean current = mixinClassName.endsWith(".AeroworksConsoleDeskControllerCompatMixin");
             boolean apply = loaded && version != null
-                    && compareVersions(version, "1.3.0") >= 0
-                    && compareVersions(version, "1.4.0") < 0;
+                    && compareVersions(version, current ? "1.5.0" : "1.3.0") >= 0
+                    && (current || compareVersions(version, "1.5.0") < 0)
+                    && MixinCompatibility.canApply(targetClassName, "aeroworks");
             if (apply && CT_LOGGED_AEROWORKS_COMPAT.compareAndSet(false, true)) {
                 CT_LOGGER.info("[G&G][Compat] Enabled Aeroworks controller compatibility");
             }
@@ -193,6 +210,11 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
         }
 
         // -----------------------------------------------------PROPULSION------------------------------------------------------
+        if(mixinClassName.endsWith(".PropulsionQueuedPlumeStateMixin") || mixinClassName.endsWith(".PropulsionQueuedPlumeRenderMixin")){
+            return MixinCompatibility.canApply(targetClassName, "createpropulsion")
+                    && MixinCompatibility.hasMethod("dev.propulsionteam.propulsionsimulated.client.render.plume.PlumeRenderer", "draw",
+                    "(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Ldev/propulsionteam/propulsionsimulated/client/render/plume/PlumeRenderParams;FLnet/minecraft/world/phys/Vec3;Lorg/joml/Quaternionf;)V");
+        }
         if (isPropulsionVectorAngleMixin(mixinClassName)) {
             boolean loaded = MixinCompatibility.isModLoaded("createpropulsion");
             if (loaded && CT_LOGGED_PROPULSION_VECTOR_ANGLES.compareAndSet(false, true)) {

@@ -20,7 +20,6 @@ import com.rieno.gadgetsandgizmos.compat.create.CreateFantasizingGraphCompat;
 import com.rieno.gadgetsandgizmos.compat.create.CreateRotationSpeedControllerGraphCompat;
 import com.rieno.gadgetsandgizmos.compat.create.NavigationTableGraphCompat;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.control.math.PidControllerMath;
 import com.rieno.gadgetsandgizmos.lib.control.math.AdrcControllerMath;
 import com.rieno.gadgetsandgizmos.lib.control.math.AdrcControllerNthOrderMath;
@@ -63,7 +62,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -115,7 +113,7 @@ public final class GraphRuntime {
     private final AdvancedContraptionControllerBlockEntity controller;
     // Tracks whether simulation only is set
     private final boolean simulationOnly;
-    private final Map<String, com.rieno.gadgetsandgizmos.lib.control.RedstoneLinkReceiver> simulationReceivers = new HashMap<>();
+    private final Map<String, com.rieno.gadgetsandgizmos.lib.control.WirelessSignalReceiver> simulationReceivers = new HashMap<>();
     private final Map<String, Double> simulationInputValues = new HashMap<>();
     private final Map<String, Double> simulationBindingValues = new HashMap<>();
     private final Set<String> inactiveDraftStatuses = new HashSet<>();
@@ -139,6 +137,7 @@ public final class GraphRuntime {
     private final Set<String> publishedVariables = new HashSet<>();
     // Submitted UI outputs available to ordinary graph evaluation
     private final GraphInteractionOutputs<AdvancedGraphDocument.Value> interactionOutputs = new GraphInteractionOutputs<>();
+    private final com.rieno.gadgetsandgizmos.lib.graph.HudTextInputReset textInputResets = new com.rieno.gadgetsandgizmos.lib.graph.HudTextInputReset();
     // Tracked live inputs
     private final Map<String, AdvancedGraphDocument.Value> liveInputs = new LinkedHashMap<>();
     // Tracked live outputs
@@ -245,6 +244,13 @@ public final class GraphRuntime {
     private int passiveSampleCursor;
     // Tracks whether shutdown is prepared
     private boolean shutdownPrepared;
+    private boolean computeHardwareBlocked;
+    // Average execution load used for the CPU budget, independent of the opt-in profiler
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter loadMeter = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter();
+    // Keeps node timing active for the CPU budget without an editor watching or the profiler setting
+    private boolean budgetProfiling;
+    private AdvancedGraphDocument loadGraph;
+    private int loadRevision;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -332,7 +338,7 @@ public final class GraphRuntime {
     }
 
     public void releaseGraphProfiling(){
-        if(profileObservers > 0 && --profileObservers == 0) graphProfiler = null;
+        if(profileObservers > 0 && --profileObservers == 0 && !budgetProfiling) graphProfiler = null;
     }
 
     public com.rieno.gadgetsandgizmos.lib.graph.GraphProfile graphProfile(){
@@ -340,7 +346,7 @@ public final class GraphRuntime {
     }
 
     private void resetGraphProfiler(){
-        if(profileObservers == 0){ graphProfiler = null; return; }
+        if(profileObservers == 0 && !budgetProfiling){ graphProfiler = null; return; }
         String[] ids = new String[compiledProgram.nodeCount()];
         for(var node : compiledProgram.nodes().values()){
             String function = node.data().getString(AdvancedGraphFunctions.RUNTIME_FUNCTION_ID);
@@ -524,7 +530,7 @@ public final class GraphRuntime {
                 case "wireless_frequency_input" -> {
                     wireless.add(node.id());
                     var receiver = simulationReceivers.computeIfAbsent(node.id(), key ->
-                            new com.rieno.gadgetsandgizmos.lib.control.RedstoneLinkReceiver(controller::getBlockPos));
+                            new com.rieno.gadgetsandgizmos.lib.control.WirelessSignalReceiver(controller::getBlockPos));
                     receiver.bind(com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()),
                             controller.graphInputFrequency(node.source(), "FrequencyFirst"),
                             controller.graphInputFrequency(node.source(), "FrequencySecond"));
@@ -832,7 +838,8 @@ public final class GraphRuntime {
 
     // Check if this has pending work
     public boolean hasPendingWork() {
-        return graphReadyPending || eventScheduler.hasWork() || !activeCurveSweeps.isEmpty() || luaScripts != null;
+        return graphReadyPending || eventScheduler.hasWork() || !activeCurveSweeps.isEmpty() || luaScripts != null
+                || textInputResets.hasRunning();
     }
 
     // Check if this needs regular tick
@@ -852,7 +859,7 @@ public final class GraphRuntime {
 
     // Check if this needs simulation tick
     public boolean needsSimulationTick(AdvancedGraphDocument graph) {
-        return programFor(graph).hasAutomaticEventNodes();
+        return textInputResets.hasRunning() || programFor(graph).hasAutomaticEventNodes();
     }
 
     // Check if this needs binding polling
@@ -878,6 +885,36 @@ public final class GraphRuntime {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
+    // Get the steady measured node and Lua load once the graph has warmed up
+    public long computeLoadNanos(){ return loadMeter.settledNanos(); }
+
+    // Stop outputs and Lua sessions once when the graph's load exceeds the available CPU budget
+    public boolean checkComputeRequirements(AdvancedGraphDocument graph){
+        if(controller != null && controller.getLevel() != null && !controller.getLevel().isClientSide){
+            programFor(graph);
+            var budget = controller.getComputeBudget();
+            boolean cpuRequired = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().cpu();
+            if(cpuRequired != budgetProfiling){
+                budgetProfiling = cpuRequired;
+                if(cpuRequired ? graphProfiler == null : profileObservers == 0) resetGraphProfiler();
+            }
+            long load = budget.load(computeLoadNanos());
+            if(!budget.cpuAllows(load)){
+                if(!computeHardwareBlocked){
+                    if(!simulationOnly) controller.resetComputeGraphOutputs();
+                    clearForGraphSave(graph);
+                    computeHardwareBlocked = true;
+                }
+                diagnostics.clear();
+                diagnostics.add(new AdvancedGraphValidator.Diagnostic("error", "compute_upgrade", "Not enough CPU: "
+                        + budget.report().cpuPercent(load) + "% load", ""));
+                return false;
+            }
+            if(computeHardwareBlocked){ diagnostics.clear(); computeHardwareBlocked = false; }
+        }
+        return true;
+    }
+
     // Update the graph
     public void tick(AdvancedGraphDocument graph) {
         tick(graph, true);
@@ -885,9 +922,7 @@ public final class GraphRuntime {
 
     // Update the graph
     public void tick(AdvancedGraphDocument graph, boolean sampleUnconnectedPassiveOutputs) {
-        if (shutdownPrepared) {
-            return;
-        }
+        if(shutdownPrepared || !checkComputeRequirements(graph)) return;
         invalidatePreviewFrame();
         CompiledProgram program = programFor(graph);
         long gameTime = gameTime();
@@ -897,8 +932,24 @@ public final class GraphRuntime {
             tickProgram(program, gameTime, sampleUnconnectedPassiveOutputs);
         }finally{
             profilingTick = false;
+            long scripts = drainScriptLoad(sample, program);
             if(sample != null) sample.endTick();
+            // Budget instruction time and the weighted Lua session time, not the runtime's bookkeeping
+            loadMeter.sample((sample == null ? 0 : sample.lastNodeNanos())
+                    + com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.scriptLoad(scripts));
         }
+    }
+
+    // Drain each Lua session's measured time and show it on its node in the profiler
+    private long drainScriptLoad(com.rieno.gadgetsandgizmos.lib.graph.GraphProfiler sample, CompiledProgram program){
+        if(luaScripts == null) return 0;
+        long[] total = {0};
+        luaScripts.drainLoadNanos((id, nanos) -> {
+            total[0] += nanos;
+            NodeInstruction node = sample == null || program != compiledProgram ? null : program.node(id);
+            if(node != null) sample.record(node.index(), nanos);
+        });
+        return total[0];
     }
 
     // Keep editor preview sampling outside the compiled execution measurement
@@ -924,6 +975,7 @@ public final class GraphRuntime {
         while (eventScheduler.hasImmediate() && processed++ < MAX_EVENTS_PER_TICK) {
             execute(program, eventScheduler.poll(), executionFrame);
         }
+        updateTextInputResets(program);
         pollShipControlCommands(program);
         Frame samplingFrame = null;
         if(!program.mouseNodes.isEmpty() && !simulationOnly){
@@ -1013,6 +1065,7 @@ public final class GraphRuntime {
 
     // Clear the graph
     public void clear() {
+        computeHardwareBlocked = false;
         if(luaScripts != null){ luaScripts.close(); luaScripts = null; }
         if(!simulationOnly && controller != null && compiledProgram != null){
             for(var node : compiledProgram.shipCommandNodes()){
@@ -1020,7 +1073,7 @@ public final class GraphRuntime {
                         AdvancedGraphDocument.Value.bool(false)).asBoolean()) controller.stopShipControlFollowing(node.id());
             }
         }
-        simulationReceivers.values().forEach(com.rieno.gadgetsandgizmos.lib.control.RedstoneLinkReceiver::close);
+        simulationReceivers.values().forEach(com.rieno.gadgetsandgizmos.lib.control.WirelessSignalReceiver::close);
         simulationReceivers.clear();
         simulationInputValues.clear();
         simulationBindingValues.clear();
@@ -1033,6 +1086,7 @@ public final class GraphRuntime {
         activeCurveSweeps.clear();
         state.clear();
         interactionOutputs.clear();
+        textInputResets.clear();
         bindingStates.clear();
         bindingPlayers.clear();
         changedBindingPlayers.clear();
@@ -1107,6 +1161,7 @@ public final class GraphRuntime {
             submittedOutputs.put(key, entry);
         });
         snapshot.put("InteractionOutputs", submittedOutputs);
+        snapshot.put("TextInputResets", textInputResets.save());
         CompoundTag pulses = new CompoundTag();
         executionPulses.forEach(pulses::putLong);
         snapshot.put("ExecutionPulses", pulses);
@@ -1176,6 +1231,8 @@ public final class GraphRuntime {
         outputChanges.reset();
         hudSample.invalidate();
         interactionOutputs.clear();
+        textInputResets.clear();
+        textInputResets.load(snapshot.getCompound("TextInputResets"));
         CompoundTag submittedOutputs = snapshot.getCompound("InteractionOutputs");
         for(String key : submittedOutputs.getAllKeys()){
             CompoundTag entry = submittedOutputs.getCompound(key);
@@ -1613,6 +1670,13 @@ public final class GraphRuntime {
         AdvancedGraphDocument expanded = AdvancedGraphFunctions.expandForRuntime(graph);
         compiledProgram = CompiledProgram.compile(graph, expanded);
         resetGraphProfiler();
+        // Measure a changed graph again; recompiling the same graph keeps a blocked load until the budget grows
+        if(loadGraph != graph || loadRevision != graph.revision()){
+            loadGraph = graph;
+            loadRevision = graph.revision();
+            loadMeter.reset();
+            computeHardwareBlocked = false;
+        }
         restoreSharedVariables();
         reconcileBindingSources();
         bindingPlayers.keySet().retainAll(compiledProgram.polledBindings());
@@ -1783,6 +1847,33 @@ public final class GraphRuntime {
         functionPreviewFingerprint = 0;
         functionPreviewProgram = null;
         functionPreviewFrame = null;
+    }
+
+    // Clear timed text submissions as data changes without following their execution ports
+    private void updateTextInputResets(CompiledProgram program){
+        if(textInputResets.isEmpty()) return;
+        if(program.hudNodes().length == 0){ textInputResets.clear(); return; }
+        Frame frame = new Frame(program);
+        int[] operations = frame.resetOperations();
+        for(NodeInstruction node : program.hudNodes()){
+            for(Tag raw : node.data().getList("WidgetElements", Tag.TAG_COMPOUND)){
+                CompoundTag elm = (CompoundTag)raw;
+                if(!"text_input".equals(elm.getString("Type"))) continue;
+                String port = elm.getString("ValuePort");
+                if(port.isBlank()) continue;
+                boolean reset = AdvancedHudElementBinding.bool(elm, "Reset", elm.getBoolean("Reset"),
+                        key -> frame.value(node, key, operations));
+                double seconds = AdvancedHudElementBinding.number(elm, "ResetTime",
+                        elm.contains("ResetTime") ? elm.getDouble("ResetTime") : 1,
+                        key -> frame.value(node, key, operations));
+                if(!textInputResets.update(node.portKey(port), reset, seconds, gameTime())) continue;
+                AdvancedGraphDocument.Value unset = new AdvancedGraphDocument.Value("any", new CompoundTag());
+                state.put(node.id() + ":hud:" + port, unset);
+                interactionOutputs.submit(node.portKey(port), unset, null);
+                frame.seedStateOutput(node, port, unset);
+            }
+        }
+        textInputResets.retainKeys(this::isInteractiveOutput);
     }
 
     // Update the HUD inputs
@@ -2389,6 +2480,7 @@ public final class GraphRuntime {
                 state.put(node.id() + ":hud:" + valuePort, interactionValue);
                 interactionOutputs.submit(node.portKey(valuePort), interactionValue, currentEventPlayerId);
                 frame.seedOutput(node, valuePort, interactionValue);
+                if("text_input".equals(elm.getString("Type"))) textInputResets.submitted(node.portKey(valuePort), gameTime());
             }
             if (changed && !execPort.isBlank()) {
                 followExec(frame, node, execPort, operations);
@@ -2815,7 +2907,7 @@ public final class GraphRuntime {
                 boolean success = simulationOnly || controller != null
                         && controller.setGraphDisplayMode(node.source(), requestedMode);
                 String actualMode = simulationOnly || controller == null
-                        ? AccDisplayBlockEntity.normalizeDisplayMode(requestedMode)
+                        ? com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.normalize(requestedMode)
                         : controller.getGraphTargetData(node.source(), "display_mode").asString();
                 frame.seedOutput(node, "mode", AdvancedGraphDocument.Value.string(actualMode));
                 frame.seedOutput(node, "success", AdvancedGraphDocument.Value.bool(success));
@@ -3246,6 +3338,10 @@ public final class GraphRuntime {
                     var option = key == null ? null : DropdownOptions.find(
                             AdvancedHudDropdown.options(elm, input -> frame.value(node, input, operations)), key.asString());
                     yield option == null ? new AdvancedGraphDocument.Value("any", new CompoundTag()) : fromLibraryValue(option.value());
+                }
+                if(com.rieno.gadgetsandgizmos.lib.graph.HudInteractionPorts.isValueType(node.data(), port, "text_input")){
+                    AdvancedGraphDocument.Value unset = new AdvancedGraphDocument.Value("any", new CompoundTag());
+                    yield interactionOutputs.valueOrDefault(node.portKey(port), state.getOrDefault(node.id() + ":hud:" + port, unset));
                 }
                 String type = AdvancedGraphCatalog.outputs(node.source()).get(port);
                 AdvancedGraphDocument.Value fallback = "boolean".equals(type)
@@ -3772,8 +3868,8 @@ public final class GraphRuntime {
     // Keep optional CC classes outside the graph runtime's class-loading path until requested
     private void submitLuaScript(Frame frame, NodeInstruction node, boolean force){
         if(controller == null || controller.getLevel() == null || controller.getLevel().isClientSide) return;
-        if(luaScripts == null) luaScripts = new ScriptSessions(id ->
-                net.neoforged.fml.ModList.get().isLoaded("computercraft")
+        if(luaScripts == null) luaScripts = new ScriptSessions(controller.getLevel().getServer(), id ->
+                com.rieno.gadgetsandgizmos.lib.config.LuaRuntimeConfig.useComputerCraft()
                         ? new com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftLuaComputer(controller, id)
                         : AccLuaHost.create(controller, id));
         if(controller.isLuaFunctionDeleted(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE))){ luaScripts.remove(node.id()); return; }
@@ -3843,7 +3939,7 @@ public final class GraphRuntime {
     private AdvancedGraphDocument.Value executeLibraryNode(
             Frame frame, NodeInstruction node, String requestedPort, int[] operations
     ) {
-        GraphNodeExecutor executor = GraphApi.runtimes().get(node.type());
+        GraphNodeExecutor executor = GraphApi.runtimes("createthrusters").get(node.type());
         AdvancedGraphDocument.Value fallback = requestedPort == null
                 ? AdvancedGraphDocument.Value.number(0)
                 : state.getOrDefault(node.id() + ":" + requestedPort,
@@ -6469,6 +6565,9 @@ public final class GraphRuntime {
                     AdvancedGraphDocument.Value.list(new CompoundTag());
             case "collision_scan_range" ->
                     AdvancedGraphDocument.Value.number(collisionDetectionDistance);
+            case "lidar_detected" -> AdvancedGraphDocument.Value.bool(false);
+            case "lidar_nearest_type", "lidar_nearest_id", "lidar_nearest_name" ->
+                    AdvancedGraphDocument.Value.string("");
             default -> AdvancedGraphDocument.Value.number(0.0D);
         };
     }

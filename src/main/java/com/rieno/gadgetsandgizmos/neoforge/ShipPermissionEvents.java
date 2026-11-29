@@ -10,7 +10,6 @@ package com.rieno.gadgetsandgizmos.neoforge;
 
 import com.simibubi.create.content.equipment.wrench.WrenchItem;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlock;
-import com.rieno.gadgetsandgizmos.content.PhysicsStaffItem;
 import com.rieno.gadgetsandgizmos.content.ShipPermissions;
 import com.rieno.gadgetsandgizmos.lib.access.ProtectionBypass;
 import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
@@ -22,13 +21,13 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.common.util.TriState;
 
 // Deny only player actions on controlled sublevels, leaving environmental damage intact
-@EventBusSubscriber
+@OptionalSubscriber(modid = "createthrusters")
 public final class ShipPermissionEvents {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -57,11 +56,13 @@ public final class ShipPermissionEvents {
             if(ShipPermissions.allows(player, evt.getLevel(), evt.getPos(), ShipPermission.ACC_GRAPH)
                     && (evt.getItemStack().isEmpty()
                     || ShipPermissions.allows(player, evt.getLevel(), evt.getPos(), ShipPermission.INTERACT))) return;
-        }else if(evt.getItemStack().getItem() instanceof PhysicsStaffItem){
+        // Consumer integration: addon_ShipPermissionEvents_1
+        }else if(evt.getItemStack().getItem() instanceof com.rieno.gadgetsandgizmos.content.PhysicsStaffItem){
             if(ShipPermissions.allows(player, evt.getLevel(), evt.getPos(), ShipPermission.PHYSICS_STAFF)){
                 evt.setUseBlock(TriState.FALSE);
                 return;
             }
+        // End consumer integration: addon_ShipPermissionEvents_1
         }else if(evt.getItemStack().getItem() instanceof BlockItem){
             boolean interact = ShipPermissions.allows(player, evt.getLevel(), evt.getPos(), ShipPermission.INTERACT);
             boolean place = ShipPermissions.allows(player, evt.getLevel(), evt.getPos(), ShipPermission.PLACE);

@@ -130,6 +130,11 @@ public final class DiagnosticTabletSettingsApp {
         if (tabletId == null) return;
         CompoundTag snapshot = snapshot(ctx.player().server, tabletId);
         snapshot.putBoolean("GgAutoAvailable", DiagnosticTabletAutoApp.available(ctx));
+        ListTag contextual = new ListTag();
+        for(ResourceLocation app : com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.contextualApps(ctx)){
+            contextual.add(net.minecraft.nbt.StringTag.valueOf(app.toString()));
+        }
+        snapshot.put("ContextualApps", contextual);
         PacketDistributor.sendToPlayer(ctx.player(), new DiagnosticTabletAppSnapshotPayload(
                 APP_ID, ctx, snapshot));
     }
@@ -142,6 +147,7 @@ public final class DiagnosticTabletSettingsApp {
         Set<ResourceLocation> installed = database.installedApps(tabletId);
         ListTag apps = new ListTag();
         for (TabletAppDefinition definition : TabletAppRegistry.apps()) {
+            if (com.rieno.gadgetsandgizmos.lib.tablet.TabletContextualApps.contextual(definition.id())) continue;
             CompoundTag app = new CompoundTag();
             app.putString("Id", definition.id().toString());
             LocalizedText.put(app, "Name", definition.title());

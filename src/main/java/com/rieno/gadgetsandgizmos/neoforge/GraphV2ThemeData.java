@@ -116,7 +116,7 @@ public final class GraphV2ThemeData {
             }
         }
         current = palette;
-        CTCommonEvents.syncGraphV2ThemeToAllPlayers();
+        com.rieno.gadgetsandgizmos.neoforge.AccSettingsSync.syncGraphV2ThemeToAllPlayers();
         LOGGER.info("Loaded Graph V2 theme colors from {}", RESOURCE_ID);
     }
 

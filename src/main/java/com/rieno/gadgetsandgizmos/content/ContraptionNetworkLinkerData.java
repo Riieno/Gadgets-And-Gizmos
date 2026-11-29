@@ -18,7 +18,6 @@ import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryService;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmTarget;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerArea;
-import com.simibubi.create.Create;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -104,15 +103,6 @@ public final class ContraptionNetworkLinkerData {
     private static final String TAG_CLIENT_EDIT_SOURCE_REVISION = "_ClientSourceManifestRevision";
     private static final String TAG_CLIENT_EDIT_SOURCE_HASH = "_ClientSourceManifestHash";
     private static final int CLIENT_TARGET_CACHE_LIMIT = 32;
-    private static final int CLIENT_SNAPSHOT_CACHE_LIMIT = 64;
-    private static final Map<String, CompoundTag> CLIENT_SNAPSHOT_CACHE =
-            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75F, true) {
-                // Remove the eldest entry
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, CompoundTag> eldest) {
-                    return size() > CLIENT_SNAPSHOT_CACHE_LIMIT;
-                }
-            });
     private static final Map<ClientSnapshotKey, List<LinkedTarget>> CLIENT_TARGET_CACHE =
             Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75F, true) {
                 // Remove the eldest entry
@@ -142,7 +132,6 @@ public final class ContraptionNetworkLinkerData {
     private static final String CREATE_THRUSTERS_DOUBLE_BUTTON = "createthrusters:double_button";
     private static final String CREATE_THRUSTERS_COPYCAT_DOUBLE_BUTTON = "createthrusters:copycat_double_button";
     private static final String AEROWORKS_JOYSTICK = "aeroworks:joystick";
-    private static final String AEROWORKS_CONTROL_DESK = "aeroworks:control_desk";
     private static final String AEROWORKS_STEPPER_SERVO = "aeroworks:stepper_servo";
 
     private static final EnumMap<Direction, AnalogueControlChannel> FACE_TO_OPTION = new EnumMap<>(Direction.class);
@@ -198,6 +187,16 @@ public final class ContraptionNetworkLinkerData {
         public String id() {
             return id;
         }
+
+        public boolean isAvailable(){
+            return this != SCM || com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("create")
+                    && com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("aeronautics")
+                    && net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(
+                            ResourceLocation.fromNamespaceAndPath("createthrusters", "worker_pod"))
+                    && com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("worker_pod");
+        }
+
+        public LinkMode available(){ return isAvailable() ? this : OUTPUT; }
 
         // Get the player-facing mode translation key
         public String translationKey() {
@@ -437,6 +436,7 @@ public final class ContraptionNetworkLinkerData {
                                                  @Nullable BlockState blockState,
                                                  @Nullable Direction clickedFace,
                                                  @Nullable TargetMode targetMode) {
+        if(blockState != null && blockState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface) return TargetScope.BLOCK;
         return targetMode == TargetMode.BLOCK ? TargetScope.BLOCK : TargetScope.FACE;
     }
 
@@ -456,7 +456,7 @@ public final class ContraptionNetworkLinkerData {
         }
         String resolved = resolveDirectionalSignalProp(blockState, clickedFace);
         if (DEBUG_LINKER_FACE_IO) {
-            Create.LOGGER.info("[CT-LinkerFaceIO] bind-face face={} resolvedProp={} props={}",
+            com.mojang.logging.LogUtils.getLogger().info("[CT-LinkerFaceIO] bind-face face={} resolvedProp={} props={}",
                     clickedFace,
                     resolved,
                     describeSignalProps(blockState));
@@ -468,13 +468,13 @@ public final class ContraptionNetworkLinkerData {
     public static LinkMode getEditMode(ItemStack stack) {
         ControllerSqliteStore.LinkerHeader header = linkerHeader(stack);
         if (header != null) {
-            return header.editMode();
+            return header.editMode().available();
         }
         CompoundTag root = rootTag(stack, false);
         if (root == null) {
             return LinkMode.OUTPUT;
         }
-        return LinkMode.byId(root.getString(TAG_MODE));
+        return LinkMode.byId(root.getString(TAG_MODE)).available();
     }
 
     // Get the target mode
@@ -493,7 +493,7 @@ public final class ContraptionNetworkLinkerData {
     // Get the client edit mode
     public static LinkMode getClientEditMode(ItemStack stack) {
         CompoundTag root = clientRootTag(stack);
-        return root == null ? LinkMode.OUTPUT : LinkMode.byId(root.getString(TAG_MODE));
+        return root == null ? LinkMode.OUTPUT : LinkMode.byId(root.getString(TAG_MODE)).available();
     }
 
     // Get the client target mode
@@ -827,7 +827,7 @@ public final class ContraptionNetworkLinkerData {
     // Set the edit mode
     public static void setEditMode(ItemStack stack, LinkMode mode) {
         CompoundTag root = rootTag(stack, true);
-        root.putString(TAG_MODE, mode == null ? LinkMode.OUTPUT.id() : mode.id());
+        root.putString(TAG_MODE, mode == null ? LinkMode.OUTPUT.id() : mode.available().id());
         writeRootToStack(stack, root);
     }
 
@@ -1496,6 +1496,7 @@ public final class ContraptionNetworkLinkerData {
                                      String blockLabel,
                                      Direction clickedFace,
                                      LinkMode mode) {
+        if(mode == null || !mode.isAvailable()) return false;
         List<LinkedTarget> targets = new ArrayList<>(readTargets(stack));
         int targetIndex = findTargetIndex(targets, blockPos, subLevelId, mode, TargetScope.FACE);
         if (targetIndex < 0) {
@@ -1574,6 +1575,10 @@ public final class ContraptionNetworkLinkerData {
                 }
                 if (inputFaceIndex >= 0) {
                     removeFaceFromTarget(targets, inputTargetIndex, clickedFace);
+                    if(!LinkMode.SCM.isAvailable()){
+                        writeTargets(stack, targets, getEditMode(stack));
+                        return FaceCycleState.REMOVED;
+                    }
                     addFaceToTarget(targets, blockPos, subLevelId, blockId, blockLabel, clickedFace,
                             LinkMode.SCM, scope, faceSignalKey);
                     writeTargets(stack, targets, getEditMode(stack));
@@ -1618,6 +1623,10 @@ public final class ContraptionNetworkLinkerData {
             }
             if (inputTargetIndex >= 0) {
                 removeBlockTarget(targets, inputTargetIndex);
+                if(!LinkMode.SCM.isAvailable()){
+                    writeTargets(stack, targets, getEditMode(stack));
+                    return FaceCycleState.REMOVED;
+                }
                 addBlockTarget(targets, blockPos, subLevelId, blockId, blockLabel, LinkMode.SCM, scope);
                 writeTargets(stack, targets, getEditMode(stack));
                 return FaceCycleState.ADDED_SCM;
@@ -1818,7 +1827,8 @@ public final class ContraptionNetworkLinkerData {
             String groupId = target.subLevelId() == null ? "world" : "sublevel:" + target.subLevelId();
             String blockId = target.blockId().isBlank() ? "minecraft:air" : target.blockId();
             String label = target.label().isBlank() ? fallbackLabel(blockId) : target.label();
-            nodes.add(new ControllerDiscoveryNode(nodeId, target.mode().discoveryKind(), groupId, blockId, label,
+            var registeredKind = com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryRegistry.kind(ResourceLocation.parse(blockId));
+            nodes.add(new ControllerDiscoveryNode(nodeId, registeredKind == null ? target.mode().discoveryKind() : registeredKind, groupId, blockId, label,
                     target.subLevelId(), target.blockPos()));
         }
         return nodes;
@@ -1982,7 +1992,7 @@ public final class ContraptionNetworkLinkerData {
     // Get the face options for node
     public static List<FaceOption> faceOptionsForNode(@Nullable Level level, ControllerDiscoveryNode node) {
         if (level != null && node != null && node.blockPos() != null
-                && AEROWORKS_CONTROL_DESK.equalsIgnoreCase(node.blockId())) {
+                && AeroworksControllerCompat.isConsoleBlockId(node.blockId())) {
             BlockEntity blockEntity = SimulatedHelper.findBlockEntity(level, node.subLevelId(), node.blockPos());
             List<AeroworksControllerCompat.ConsoleOption> consoleOptions =
                     AeroworksControllerCompat.consoleOptions(blockEntity);
@@ -2248,6 +2258,7 @@ public final class ContraptionNetworkLinkerData {
     static @Nullable CompoundTag sanitizeAndMergeClientEdit(CompoundTag incomingRoot,
                                                             @Nullable CompoundTag existingRoot) {
         CompoundTag incoming = incomingRoot == null ? new CompoundTag() : incomingRoot;
+        if(!LinkMode.SCM.isAvailable() && LinkMode.byId(incoming.getString(TAG_MODE)) == LinkMode.SCM) return null;
         List<LinkedTarget> existingTargets = existingRoot == null ? List.of() : readTargets(existingRoot);
         SanitizedClientTargets edit = sanitizeClientTargets(readTargets(incoming), existingTargets);
         if (edit == null) {
@@ -2258,7 +2269,7 @@ public final class ContraptionNetworkLinkerData {
         if(areas == null) return null;
         CompoundTag editableRoot = writeRoot(
                 edit.targets(),
-                LinkMode.byId(incoming.getString(TAG_MODE)),
+                LinkMode.byId(incoming.getString(TAG_MODE)).available(),
                 TargetMode.byId(incoming.getString(TAG_TARGET_MODE)));
         CompoundTag serverRoot = existingRoot == null ? new CompoundTag() : existingRoot;
         CompoundTag mergedRoot = serverRoot.copy();
@@ -3409,7 +3420,7 @@ public final class ContraptionNetworkLinkerData {
                 || CREATE_THRUSTERS_ANALOGUE_JOYSTICK.equalsIgnoreCase(normalized)
                 || CREATE_THRUSTERS_THRUSTER_BEARING.equalsIgnoreCase(normalized)
                 || AEROWORKS_JOYSTICK.equalsIgnoreCase(normalized)
-                || AEROWORKS_CONTROL_DESK.equalsIgnoreCase(normalized)
+                || AeroworksControllerCompat.isConsoleBlockId(normalized)
                 || AEROWORKS_STEPPER_SERVO.equalsIgnoreCase(normalized)
                 || CREATE_THRUSTERS_AILERON_BEARING.equalsIgnoreCase(normalized)
                 || CREATE_THRUSTERS_VECTOR_BEARING.equalsIgnoreCase(normalized)
@@ -3592,7 +3603,7 @@ public final class ContraptionNetworkLinkerData {
 
         // -----------------------------------------------------DEBUG RESULT-----------------------------------------------------
         if (DEBUG_LINKER_FACE_IO) {
-            Create.LOGGER.info("[CT-LinkerFaceIO] bind-score face={} best={} score={} candidates={}",
+            com.mojang.logging.LogUtils.getLogger().info("[CT-LinkerFaceIO] bind-score face={} best={} score={} candidates={}",
                     clickedFace,
                     bestName,
                     bestScore == Integer.MIN_VALUE ? null : bestScore,
@@ -3739,9 +3750,7 @@ public final class ContraptionNetworkLinkerData {
         snapshot.putString(TAG_CLIENT_MANIFEST_ID, metadata.id());
         snapshot.putInt(TAG_CLIENT_MANIFEST_REVISION, metadata.revision());
         snapshot.putString(TAG_CLIENT_MANIFEST_HASH, metadata.hash());
-        synchronized (CLIENT_SNAPSHOT_CACHE) {
-            CLIENT_SNAPSHOT_CACHE.put(metadata.id(), snapshot.copy());
-        }
+        com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSnapshots.remember(metadata.id(), snapshot);
         stackTag.remove(TAG_CLIENT_SNAPSHOT);
     }
 
@@ -3761,9 +3770,7 @@ public final class ContraptionNetworkLinkerData {
         if (stackTag.contains(TAG_CLIENT_SNAPSHOT, Tag.TAG_COMPOUND)) {
             snapshot = stackTag.getCompound(TAG_CLIENT_SNAPSHOT);
         } else {
-            synchronized (CLIENT_SNAPSHOT_CACHE) {
-                snapshot = CLIENT_SNAPSHOT_CACHE.get(manifestId);
-            }
+            snapshot = com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSnapshots.snapshot(manifestId);
         }
         if (snapshot == null) {
             return null;

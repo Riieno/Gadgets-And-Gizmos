@@ -137,7 +137,7 @@ Physical target inputs report a Redstone Link receiver's received power or a tra
 | ASin | Number, Angle Unit | Value | Outputs the arcsine of a number in the selected angle unit. |
 | Absolute | Number | Value | Returns the number without a negative sign. |
 | Add | A, B | Value | Adds both numbers together. |
-| Angle from Coords | Origin (map), Target (map) | Euler, Quaternion, Tait-Bryan, Axis, Angle, Degrees, Valid | Calculates a 3D rotation from Origin toward Target. Axis and Angle describe the full rotation; Degrees is a separate horizontal heading. |
+| Angle from Coords | Origin (map), Target (map), Degrees Axis (X or Y), X Offset (number), Y Offset (number) | Euler, Quaternion, Tait-Bryan, Axis, Angle, Degrees, Valid | Calculates a 3D rotation from Origin toward Target. Axis and Angle describe the full rotation. Degrees is a separate angle picked by Degrees Axis: X is the horizontal heading (0 to 360), Y the vertical angle (-90 below to 90 above). X Offset and Y Offset add degrees to their axis, so two nodes can drive the two bearings of a gimbal arm. |
 | Atan | Number, Angle Unit | Value | Outputs the arctangent of a number in the selected angle unit. |
 | Atan2 | Y, X, Angle Unit | Value | Outputs the angle of Y and X in the selected angle unit, using the correct quadrant. |
 | Average | A, B | Value | Outputs the average of both numbers. |
@@ -291,6 +291,8 @@ Ticks use the nominal 20 ticks per second, one block equals one meter, and one b
 `Get Data` and `Set Data` can select multiple blocks or separate faces of the same block. Each selected face retains its own target and ports; aliases label target sections without changing their wires. `Merge Like Ports` combines matching data fields, while Set Data's redstone controls remain independent for each target. Set Data uses the same `Redstone` and `Scalar` value types as output nodes; a zero strength, including `0.0`, clears its redstone output.
 
 Container `Get Data` exposes `Items` as a map from item display name to numeric count, combining matching names, including component variants. `Item Count`, `Item Capacity` and `Item Fill` describe the represented storage; fill values range from `0` to `1`, and fluid level maps use fluid registry IDs. Smart Vault, Smart Tank and Smart Battery targets report their complete connected loaded storage network, including other resource types. Use map keys or `Break Out` for item entries rather than the older list of text entries.
+
+Seat `Get Data` exposes `Seated`, true while a player or other living entity sits in the seat, and `Player`, a player value with that occupant's information (empty while the seat is free). This works for Create seats, seats derived from them, blocks tagged `#c:seats`, blocks named as seats or chairs, and blocks other mods seat entities on.
 
 A Shipping Manifest target reads its attached storage. Its generated `Display Text` separates entries with `, `, which can be used as a literal delimiter in `Split String`. Manually supplied display text remains literal.
 

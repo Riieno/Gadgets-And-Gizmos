@@ -12,8 +12,7 @@ import com.rieno.gadgetsandgizmos.lib.discovery.INamedBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache;
 import com.rieno.gadgetsandgizmos.lib.item.BlockEntityItemDrops;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
-import dev.ryanhcode.sable.api.block.BlockSubLevelCollisionShape;
-import dev.ryanhcode.sable.api.block.BlockSubLevelAssemblyListener;
+import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.NameTagItem;
 import net.minecraft.core.BlockPos;
@@ -56,8 +55,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 // Handle Analogue Contraption Controller
-public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
-        implements EntityBlock, BlockSubLevelCollisionShape, BlockSubLevelAssemblyListener {
+public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizmos.lib.block.DirectionalBlock
+        implements EntityBlock {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -158,10 +157,17 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
                                       boolean embedded, int mountOffset) {
     }
 
+    // Resolve the optional module through its registration without loading its block class
+    private static boolean isShipControlModule(BlockState state){
+        return state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount;
+    }
+
     // Check if this is an embeddable half slab
     public static boolean isEmbeddableHalfSlab(BlockState state) {
         return state != null
-                && (state.getBlock() instanceof ShipControlModuleBlock
+                && (isShipControlModule(state)
+                || state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface
+                && surface.computerMountHeight(state) > 0 && surface.computerMountHeight(state) < 16
                 || state.hasProperty(BlockStateProperties.SLAB_TYPE)
                 && state.getValue(BlockStateProperties.SLAB_TYPE) != SlabType.DOUBLE);
     }
@@ -176,7 +182,8 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
 
     // Get the missing slab half face
     private static Direction missingSlabHalfFace(BlockState state) {
-        if (state.getBlock() instanceof ShipControlModuleBlock) {
+        if(state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface) return surface.computerFace(state);
+        if (isShipControlModule(state)) {
             return ShipControlModuleBlock.exposedFace(state);
         }
         return state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.BOTTOM
@@ -255,7 +262,6 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     }
 
     // Get the rotated block state
-    @Override
     public BlockState getRotatedBlockState(BlockState originalState, Direction targetedFace) {
         Direction surfaceNormal = originalState.getValue(FACING);
         if (surfaceNormal.getAxis().isVertical()) {
@@ -289,7 +295,6 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     }
 
     // Get the sublevel collision shape
-    @Override
     public VoxelShape getSubLevelCollisionShape(BlockGetter level, BlockState state) {
         return Shapes.or(embeddedSupportVolume(state), getControllerShape(state));
     }
@@ -333,6 +338,7 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     // Handle analogue contraption controller block use without an item
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.interact(level, pos, player, InteractionHand.MAIN_HAND, hit)) return InteractionResult.SUCCESS;
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (!(blockEntity instanceof AnalogueContraptionControllerBlockEntity controller)) {
             return InteractionResult.PASS;
@@ -356,6 +362,7 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.interact(level, pos, player, hand, hit)) return ItemInteractionResult.SUCCESS;
 
         if (player.isCrouching() && stack.getItem() instanceof NameTagItem && stack.has(DataComponents.CUSTOM_NAME)) {
             BlockEntity blockEntity = level.getBlockEntity(pos);
@@ -383,10 +390,13 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
 
-        if (stack.getItem() instanceof PortableContraptionControllerItem portable) {
+// Consumer integration: addon_AnalogueContraptionControllerBlock_1
+if (stack.getItem() instanceof PortableContraptionControllerItem portable) {
             return portable.useOnControllerBlock(stack, state, level, pos, player, hand, controller);
         }
 
+
+// End consumer integration: addon_AnalogueContraptionControllerBlock_1
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 player.openMenu(controller, controller::sendToMenu);
@@ -515,7 +525,6 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     }
 
     // Handle the state before move
-    @Override
     public void beforeMove(ServerLevel originLevel, ServerLevel resultingLevel, BlockState newState,
                            BlockPos oldPos, BlockPos newPos) {
         BlockEntity blockEntity = originLevel.getBlockEntity(oldPos);
@@ -525,7 +534,6 @@ public class AnalogueContraptionControllerBlock extends CTDirectionalBlock
     }
 
     // Handle the state after move
-    @Override
     public void afterMove(ServerLevel originLevel, ServerLevel resultingLevel, BlockState newState,
                           BlockPos oldPos, BlockPos newPos) {
         BlockEntity blockEntity = resultingLevel.getBlockEntity(newPos);

@@ -481,9 +481,9 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
     }
 
     // Get the endpoint key
-    @Nullable EndpointKey endpointKey() {
+    @Nullable com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint endpointKey() {
         ServerSubLevel owner = ownerSubLevel();
-        return owner == null ? null : new EndpointKey(owner.getUniqueId(), worldPosition);
+        return owner == null ? null : new com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint(owner.getUniqueId(), worldPosition);
     }
 
     // Check if this can pair with the target
@@ -711,8 +711,8 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
         if (!canPairWith(partner) || !isCanonicalOwner(partner)) {
             return false;
         }
-        EndpointKey ownKey = endpointKey();
-        EndpointKey partnerKey = partner.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint ownKey = endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint partnerKey = partner.endpointKey();
         if (ownKey == null || partnerKey == null) {
             return false;
         }
@@ -1166,7 +1166,7 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
             return;
         }
         UUID oldToken = pairingToken;
-        EndpointKey ownKey = endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint ownKey = endpointKey();
         ShipCouplerBlockEntity partner = ShipCouplerService.resolvePartner(this, false);
         clearLocalLink();
         if (partner != null && oldToken != null && ownKey != null
@@ -1226,8 +1226,8 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
 
     // Check if this has a reciprocal link
     private boolean isReciprocalWith(ShipCouplerBlockEntity partner) {
-        EndpointKey ownKey = endpointKey();
-        EndpointKey partnerKey = partner == null ? null : partner.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint ownKey = endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint partnerKey = partner == null ? null : partner.endpointKey();
         return ownKey != null && partnerKey != null && pairingToken != null
                 && pairingToken.equals(partner.pairingToken)
                 && partnerKey.subLevelId().equals(partnerSubLevelId)
@@ -1238,8 +1238,8 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
 
     // Check if this is canonical owner
     private boolean isCanonicalOwner(ShipCouplerBlockEntity partner) {
-        EndpointKey ownKey = endpointKey();
-        EndpointKey otherKey = partner == null ? null : partner.endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint ownKey = endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint otherKey = partner == null ? null : partner.endpointKey();
         return ownKey != null && otherKey != null && ownKey.compareTo(otherKey) < 0;
     }
 
@@ -1417,7 +1417,7 @@ public class ShipCouplerBlockEntity extends SmartBlockEntity
     // Get the sable assembly connections
     @Override
     public Iterable<SableAssemblyConnection> sableAssemblyConnections(ServerSubLevel owner) {
-        EndpointKey key = endpointKey();
+        com.rieno.gadgetsandgizmos.lib.physics.CouplingEndpoint key = endpointKey();
         if (!hasReciprocalRequestedLink() || key == null || owner == null
                 || !Objects.equals(key.subLevelId(), owner.getUniqueId())) {
             return List.of();

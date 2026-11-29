@@ -34,9 +34,6 @@ public record SynaxisNamedEventConfig(String name) implements ComponentConfig {
 
     // Normalize the event topic while preserving Synaxis's simple string configuration model
     public SynaxisNamedEventConfig {
-        name = name == null ? "" : name.strip();
-        if (name.length() > 128) {
-            name = name.substring(0, 128);
-        }
+        name = new com.rieno.gadgetsandgizmos.lib.compat.synaxis.SynaxisNamedEventConfig(name).name();
     }
 }

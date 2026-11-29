@@ -31,7 +31,7 @@ public record ContraptionNetworkLinkerAreaAdjustPayload(InteractionHand hand, UU
         ctx.enqueueWork(() -> {
             if(!(ctx.player() instanceof ServerPlayer player) || Math.abs(payload.blocks()) != 1) return;
             ItemStack stack = player.getItemInHand(payload.hand());
-            if(!(stack.getItem() instanceof ContraptionNetworkLinkerItem)
+            if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)
                     || ContraptionNetworkLinkerData.getEditMode(stack) != ContraptionNetworkLinkerData.LinkMode.SCM
                     || ContraptionNetworkLinkerData.getTargetMode(stack) != ContraptionNetworkLinkerData.TargetMode.AREA) return;
             var tracker = ContraptionNetworkLinkerTracker.get(player.getServer());

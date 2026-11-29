@@ -51,6 +51,7 @@ public final class SchematicSubLevelReferenceRemapper {
 
     // Remap sublevel references in place
     public static void remapInPlace(CompoundTag root) {
+        if(!com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable")) return;
         SubLevelSchematicSerializationContext ctx =
                 SubLevelSchematicSerializationContext.getCurrentContext();
         if (root == null || ctx == null) return;

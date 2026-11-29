@@ -88,61 +88,102 @@ public final class CTCreateContraptionCompat {
         BlockMovementChecks.registerMovementAllowedCheck(CTCreateContraptionCompat::isMovementAllowed);
         BlockMovementChecks.registerBrittleCheck(CTCreateContraptionCompat::isBrittle);
         BlockMovementChecks.registerAttachedCheck(CTCreateContraptionCompat::isAttachedTowards);
-        SimBlockMovementChecks.registerAdditionalBlocks(CTCreateContraptionCompat::additionalLinkerPlanes);
+        if(net.neoforged.fml.ModList.get().isLoaded("simulated"))
+            SimulatedMovement.register();
 
+        if(CTBlocks.THRUSTER_BEARING != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.THRUSTER_BEARING.get(),
                 (blockEntity, state) -> state
                         .setValue(SwivelBearingBlock.ASSEMBLED, false)
                         .setValue(BlockStateProperties.POWERED, false));
+        }
+        if(CTBlocks.THRUSTER != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.THRUSTER.get(),
                 (blockEntity, state) -> state
                         .setValue(ThrusterBlock.FOCUSED, false)
                         .setValue(ThrusterBlock.POWERED, false));
+        }
+        if(CTBlocks.CELEBRATION_THRUSTER != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.CELEBRATION_THRUSTER.get(),
                 (blockEntity, state) -> state
                         .setValue(ThrusterBlock.FOCUSED, false)
                         .setValue(ThrusterBlock.POWERED, false));
+        }
+        if(CTBlocks.BIDIRECTIONAL_GEARBOX != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.BIDIRECTIONAL_GEARBOX.get(),
                 (blockEntity, state) -> state
                         .setValue(BiDirectionalGearboxBlock.GYRO_MODE, false)
                         .setValue(BiDirectionalGearboxBlock.PASSTHROUGH_SPLIT, false));
+        }
+        if(CTBlocks.BI_DIRECTIONAL_GEARSHIFT != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.BI_DIRECTIONAL_GEARSHIFT.get(),
                 (blockEntity, state) -> state
                         .setValue(BiDirectionalGearboxBlock.GYRO_MODE, false)
                         .setValue(BiDirectionalGearboxBlock.PASSTHROUGH_SPLIT, false));
+        }
+        if(CTBlocks.SCISSOR_PISTON != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.SCISSOR_PISTON.get(),
                 (blockEntity, state) -> state.setValue(ScissorPistonBlock.ASSEMBLED, false));
+        }
+        if(CTBlocks.DOUBLE_BUTTON != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.DOUBLE_BUTTON.get(),
                 (blockEntity, state) -> resetDoubleButtonState(state));
+        }
+        if(CTBlocks.COPYCAT_DOUBLE_BUTTON != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.COPYCAT_DOUBLE_BUTTON.get(),
                 (blockEntity, state) -> resetDoubleButtonState(state));
+        }
+        if(CTBlocks.SHIPPING_MANIFEST != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.SHIPPING_MANIFEST.get(),
                 (blockEntity, state) -> state
                         .setValue(ShippingManifestBlock.SHOW_BLANK, false)
                         .setValue(ShippingManifestBlock.MANIFEST_COLOR, DyeColor.GREEN));
+        }
+        if(CTBlocks.VARIABLE_TRANSMISSION != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.VARIABLE_TRANSMISSION.get(),
                 (blockEntity, state) -> state.setValue(VariableTransmissionBlock.POWER, 0));
+        }
+        if(CTBlocks.PHYSICS_GANTRY_SHAFT != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.PHYSICS_GANTRY_SHAFT.get(),
                 (blockEntity, state) -> state.setValue(PhysicsGantryShaftBlock.POWERED, false));
+        }
+        if(CTBlocks.INDUSTRIAL_MOTOR != null){
         SchematicStateFilterRegistry.REGISTRY.register(CTBlocks.INDUSTRIAL_MOTOR.get(),
                 (blockEntity, state) -> state.setValue(IndustrialMotorBlock.POWERED, true));
+        }
 
+        if(CTBlocks.DOUBLE_BUTTON != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.DOUBLE_BUTTON.get(),
                 (state, transform) -> resetDoubleButtonState(transformState(state, transform)));
+        }
+        if(CTBlocks.COPYCAT_DOUBLE_BUTTON != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.COPYCAT_DOUBLE_BUTTON.get(),
                 (state, transform) -> resetDoubleButtonState(transformState(state, transform)));
+        }
+        if(CTBlocks.THRUSTER_BEARING != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.THRUSTER_BEARING.get(),
                 CTCreateContraptionCompat::transformThrusterBearingState);
+        }
+        if(CTBlocks.ANDESITE_CABLE != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.ANDESITE_CABLE.get(),
                 FluidPipeBlockRotation::transform);
+        }
+        if(CTBlocks.BIDIRECTIONAL_GEARBOX != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.BIDIRECTIONAL_GEARBOX.get(),
                 CTCreateContraptionCompat::transformAxisFacingState);
+        }
+        if(CTBlocks.BI_DIRECTIONAL_GEARSHIFT != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.BI_DIRECTIONAL_GEARSHIFT.get(),
                 CTCreateContraptionCompat::transformAxisFacingState);
+        }
+        if(CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER.get(),
                 CTCreateContraptionCompat::transformCtrlState);
+        }
+        if(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER != null){
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(),
                 CTCreateContraptionCompat::transformCtrlState);
+        }
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -159,8 +200,8 @@ public final class CTCreateContraptionCompat {
         if (block instanceof AnalogueContraptionControllerBlock) {
             return CheckResult.SUCCESS;
         }
-        return block == CTBlocks.ROPE_KNOT.get() || block == CTBlocks.LAUNCHER_ENDPOINT.get()
-                || block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get()
+        return (CTBlocks.ROPE_KNOT != null && block == CTBlocks.ROPE_KNOT.get()) || (CTBlocks.LAUNCHER_ENDPOINT != null && block == CTBlocks.LAUNCHER_ENDPOINT.get())
+                || (CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE != null && block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get())
                 ? CheckResult.SUCCESS
                 : CheckResult.PASS;
     }
@@ -173,7 +214,7 @@ public final class CTCreateContraptionCompat {
             // with the controller. An active controller is still movable.
             return CheckResult.SUCCESS;
         }
-        if (block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get()) {
+        if ((CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE != null && block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get())) {
             return CheckResult.SUCCESS;
         }
         if (isGeneratedAssemblyPart(block)) {
@@ -181,45 +222,45 @@ public final class CTCreateContraptionCompat {
         }
 
         BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity instanceof AileronBearingBlockEntity bearing
+        if (CTBlocks.AILERON_BEARING != null && blockEntity instanceof AileronBearingBlockEntity bearing
                 && (bearing.isMountedAssemblyPresent(BearingHead.PRIMARY)
                 || bearing.isMountedAssemblyPresent(BearingHead.SECONDARY))) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof VectorBearingBlockEntity bearing && bearing.isMountedAssemblyPresent()) {
+        if (CTBlocks.VECTOR_BEARING != null && blockEntity instanceof VectorBearingBlockEntity bearing && bearing.isMountedAssemblyPresent()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof ScissorPistonBlockEntity piston && piston.isMountedAssemblyPresent()) {
+        if (CTBlocks.SCISSOR_PISTON != null && blockEntity instanceof ScissorPistonBlockEntity piston && piston.isMountedAssemblyPresent()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof ThrusterBearingBlockEntity bearing && bearing.isAssembled()) {
+        if (CTBlocks.THRUSTER_BEARING != null && blockEntity instanceof ThrusterBearingBlockEntity bearing && bearing.isAssembled()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof PhysicsGantryCarriageBlockEntity carriage
+        if (CTBlocks.PHYSICS_GANTRY_CARRIAGE != null && blockEntity instanceof PhysicsGantryCarriageBlockEntity carriage
                 && (carriage.isSubLevelAssembled()
                 || carriage.hasActiveAttachmentAnchor()
                 || carriage.getAttachedShaftPos() != null)) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof PhysicsGantryShaftBlockEntity shaft && shaft.hasActiveAttachedCarriage()) {
+        if (CTBlocks.PHYSICS_GANTRY_SHAFT != null && blockEntity instanceof PhysicsGantryShaftBlockEntity shaft && shaft.hasActiveAttachedCarriage()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof PhysicsGantryBeltWheelBlockEntity wheel && wheel.hasLinkedTarget()) {
+        if (CTBlocks.PHYSICS_GANTRY_BELT_WHEEL != null && blockEntity instanceof PhysicsGantryBeltWheelBlockEntity wheel && wheel.hasLinkedTarget()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof EntityLauncherAnchorBlockEntity anchor
+        if (CTBlocks.ENTITY_LAUNCHER_ANCHOR != null && blockEntity instanceof EntityLauncherAnchorBlockEntity anchor
                 && (anchor.hasEntityTarget() || anchor.hasAnchorTarget() || anchor.hasMountedClaw())) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof PoweredZiplineBlockEntity zipline
+        if (CTBlocks.POWERED_ZIPLINE != null && blockEntity instanceof PoweredZiplineBlockEntity zipline
                 && zipline.hasCreateMovementSensitiveState()) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof ClawBlockEntity claw
+        if (CTBlocks.CLAW != null && blockEntity instanceof ClawBlockEntity claw
                 && (claw.isHolding() || claw.getPendingConnectorPos() != null)) {
             return CheckResult.FAIL;
         }
-        if (blockEntity instanceof RopeStrandHolderBlockEntity ropeHolder) {
+        if (net.neoforged.fml.ModList.get().isLoaded("simulated") && blockEntity instanceof RopeStrandHolderBlockEntity ropeHolder) {
             RopeStrandHolderBehavior behavior = ropeHolder.getBehavior();
             if (behavior != null && behavior.isAttached()) {
                 return CheckResult.FAIL;
@@ -230,13 +271,13 @@ public final class CTCreateContraptionCompat {
 
     // Check if this is a generated assembly part
     private static boolean isGeneratedAssemblyPart(Block block) {
-        return block == CTBlocks.THRUSTER_BEARING_LINK.get()
-                || block == CTBlocks.AILERON_BEARING_LINK.get()
-                || block == CTBlocks.VECTOR_BEARING_LINK.get()
-                || block == CTBlocks.SCISSOR_PISTON_LINK.get()
-                || block == CTBlocks.SCISSOR_PISTON_ARM.get()
-                || block == CTBlocks.ENTITY_LAUNCHER_ANCHOR.get()
-                || block == CTBlocks.LAUNCHER_ENDPOINT.get();
+        return (CTBlocks.THRUSTER_BEARING_LINK != null && block == CTBlocks.THRUSTER_BEARING_LINK.get())
+                || (CTBlocks.AILERON_BEARING_LINK != null && block == CTBlocks.AILERON_BEARING_LINK.get())
+                || (CTBlocks.VECTOR_BEARING_LINK != null && block == CTBlocks.VECTOR_BEARING_LINK.get())
+                || (CTBlocks.SCISSOR_PISTON_LINK != null && block == CTBlocks.SCISSOR_PISTON_LINK.get())
+                || (CTBlocks.SCISSOR_PISTON_ARM != null && block == CTBlocks.SCISSOR_PISTON_ARM.get())
+                || (CTBlocks.ENTITY_LAUNCHER_ANCHOR != null && block == CTBlocks.ENTITY_LAUNCHER_ANCHOR.get())
+                || (CTBlocks.LAUNCHER_ENDPOINT != null && block == CTBlocks.LAUNCHER_ENDPOINT.get());
     }
 
     // Check whether the block is brittle
@@ -245,11 +286,11 @@ public final class CTCreateContraptionCompat {
         if (block instanceof AnalogueContraptionControllerBlock) {
             return CheckResult.FAIL;
         }
-        if (block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get()) {
+        if ((CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE != null && block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get())) {
             return CheckResult.FAIL;
         }
-        return block == CTBlocks.DOUBLE_BUTTON.get() || block == CTBlocks.COPYCAT_DOUBLE_BUTTON.get()
-                || block == CTBlocks.PHYSICS_GANTRY_CARRIAGE.get()
+        return (CTBlocks.DOUBLE_BUTTON != null && block == CTBlocks.DOUBLE_BUTTON.get()) || (CTBlocks.COPYCAT_DOUBLE_BUTTON != null && block == CTBlocks.COPYCAT_DOUBLE_BUTTON.get())
+                || (CTBlocks.PHYSICS_GANTRY_CARRIAGE != null && block == CTBlocks.PHYSICS_GANTRY_CARRIAGE.get())
                 ? CheckResult.SUCCESS
                 : CheckResult.PASS;
     }
@@ -258,11 +299,12 @@ public final class CTCreateContraptionCompat {
     private static CheckResult isAttachedTowards(BlockState state, Level level, BlockPos pos,
                                                   Direction dir) {
         Block block = state.getBlock();
-        if (block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get()) {
+        if ((CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE != null && block == CTBlocks.CONTRAPTION_NETWORK_LINKER_PLANE.get())) {
             return CheckResult.of(ContraptionNetworkLinkerPlaneBlock.hasPlane(state, dir.getOpposite()));
         }
-        if (block != CTBlocks.DOUBLE_BUTTON.get() && block != CTBlocks.COPYCAT_DOUBLE_BUTTON.get()
-                && block != CTBlocks.PHYSICS_GANTRY_CARRIAGE.get()) {
+        if ((CTBlocks.DOUBLE_BUTTON == null || block != CTBlocks.DOUBLE_BUTTON.get())
+                && (CTBlocks.COPYCAT_DOUBLE_BUTTON == null || block != CTBlocks.COPYCAT_DOUBLE_BUTTON.get())
+                && (CTBlocks.PHYSICS_GANTRY_CARRIAGE == null || block != CTBlocks.PHYSICS_GANTRY_CARRIAGE.get())) {
             return CheckResult.PASS;
         }
         return CheckResult.of(dir == state.getValue(BlockStateProperties.FACING).getOpposite());
@@ -293,6 +335,11 @@ public final class CTCreateContraptionCompat {
             }
         }
         return planes;
+    }
+
+    // Keep Simulated callback types outside Create-only registration
+    private static final class SimulatedMovement{
+        private static void register(){ SimBlockMovementChecks.registerAdditionalBlocks(CTCreateContraptionCompat::additionalLinkerPlanes); }
     }
 
     // Reset the double button state

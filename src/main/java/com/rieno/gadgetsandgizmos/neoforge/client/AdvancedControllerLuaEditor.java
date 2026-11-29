@@ -48,7 +48,7 @@ final class AdvancedControllerLuaEditor{
             AdvancedGraphDocument.Node node = nodes(host.graph()).stream().filter(val -> identity(val).equals(id)).findFirst().orElse(null);
             if(node != null) host.changed(node, source);
         });
-        workspace.browserTitles("ACC Scripts", "Computers");
+        workspace.browserTitles("ACC Scripts", "Storage");
         workspace.actions(host::create, host::place);
         workspace.documentActions(host::rename, host::delete);
         workspace.saveDocument(host::save);

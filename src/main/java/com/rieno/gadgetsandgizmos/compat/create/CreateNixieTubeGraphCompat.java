@@ -52,17 +52,20 @@ public final class CreateNixieTubeGraphCompat {
 
     // Check if this is a target
     public static boolean isTarget(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return target instanceof NixieTubeBlockEntity;
     }
 
     // Check if this is a target
     public static boolean isTarget(Level level, BlockPos pos) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return level != null && pos != null && level.isLoaded(pos)
                 && level.getBlockState(pos).getBlock() instanceof NixieTubeBlock;
     }
 
     // Get the writable data
     public static Map<String, String> writableData(Object target) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return Map.of();
         return isTarget(target) ? writableDataSchema() : Map.of();
     }
 
@@ -73,11 +76,13 @@ public final class CreateNixieTubeGraphCompat {
 
     // Write the number
     public static boolean writeNumber(Level level, BlockPos pos, double val) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         return writeText(level, pos, formatNumber(val));
     }
 
     // Write the text
     public static boolean writeText(Level level, BlockPos pos, String text) {
+        if(!net.neoforged.fml.ModList.get().isLoaded("create")) return false;
         if (!isTarget(level, pos)) {
             return false;
         }

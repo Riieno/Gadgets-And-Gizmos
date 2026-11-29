@@ -9,6 +9,7 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
+import com.rieno.gadgetsandgizmos.lib.client.create.CasingAppearanceModels;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import com.rieno.gadgetsandgizmos.registry.CTEntityTypes;
@@ -107,6 +108,7 @@ public final class CTClientRenderers {
         evt.registerBlockEntityRenderer(CTBlockEntities.BLACKSTONE_ENCASED_COGWHEEL.get(), EncasedCogRenderer::small);
         evt.registerBlockEntityRenderer(CTBlockEntities.BLACKSTONE_ENCASED_LARGE_COGWHEEL.get(), EncasedCogRenderer::large);
         evt.registerBlockEntityRenderer(CTBlockEntities.CAMERA.get(), CameraRenderer::new);
+        if (CTBlockEntities.BLACKSTONE_PIPE != null) evt.registerBlockEntityRenderer(CTBlockEntities.BLACKSTONE_PIPE.get(), BlackstonePipeRenderer::new);
         evt.registerBlockEntityRenderer(CTBlockEntities.WORLD_HOLOGRAM_PROJECTOR.get(), WorldHologramProjectorRenderer::new);
         if (CTEntityTypes.LAUNCHED_CLAW != null) {
             evt.registerEntityRenderer(CTEntityTypes.LAUNCHED_CLAW.get(), EntityLauncherClawRenderer::new);
@@ -195,6 +197,16 @@ public final class CTClientRenderers {
                     return model;
                 }
                 return BlackstoneCasingConnectedTextures.wrap(model, block);
+            });
+        }
+        if (CTBlocks.PHYSICS_GANTRY_BELT_WHEEL != null) {
+            ResourceLocation beltWheelId = CTBlocks.PHYSICS_GANTRY_BELT_WHEEL.getId();
+            ResourceLocation beltWheelCasing = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/andesite_casing");
+            ResourceLocation beltWheelSide = ResourceLocation.fromNamespaceAndPath("create", "block/andesite_encased_cogwheel_side");
+            evt.getModels().replaceAll((location, model) -> {
+                if (!location.id().equals(beltWheelId)
+                        || ModelResourceLocation.INVENTORY_VARIANT.equals(location.getVariant())) return model;
+                return CasingAppearanceModels.wrap(model, beltWheelCasing, beltWheelSide, "_encased_cogwheel_side");
             });
         }
         AccDisplayConnectedTextures.register();

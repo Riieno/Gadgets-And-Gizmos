@@ -13,7 +13,6 @@ import ace.flight.physics.AllocationResult;
 import ace.flight.physics.ThrusterAllocation;
 import com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmVectorAllocationRegistry;
-import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -44,6 +43,11 @@ public final class FlightControlScmAllocator implements ScmVectorAllocationRegis
         for(var request : requests){
             for(var unit : request.units()){
                 if(unit.fullForce().lengthSqr() < 1.0E-12D && unit.fullTorque().lengthSqr() > 1.0E-12D) return false;
+                // Flight Control steers Propulsion vector engines well, so its solver also owns them when installed
+                if(unit.blockEntity() instanceof com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionVectorThrusterAngleAccess){
+                    if(unit.fullForce().lengthSqr() >= 1.0E-12D) found = true;
+                    continue;
+                }
                 if(unit.blockEntity() instanceof SmartVectorThrusterBlockEntity engine){
                     if(unit.fullForce().lengthSqr() < 1.0E-12D) continue;
                     if(!(engine instanceof VectorThrustReceiver) || !engines.add(engine)) return false;
@@ -69,6 +73,9 @@ public final class FlightControlScmAllocator implements ScmVectorAllocationRegis
             arms[idx] = vector(unit.momentArm());
             directions[idx] = vector(unit.fullForce().normalize());
             maximums[idx] = unit.fullForce().length();
+            if(unit.blockEntity() instanceof com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionVectorThrusterAngleAccess){
+                cones[idx] = com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionVectorThrusterAngles.maxAngleDegrees(unit.blockEntity());
+            }
             if(unit.blockEntity() instanceof SmartVectorThrusterBlockEntity engine){
                 cones[idx] = engine.halfAngleDeg;
                 maximums[idx] = engine.active && engine.hasNozzle && !engine.isClusterMember()

@@ -10,13 +10,9 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
-import com.simibubi.create.foundation.block.connected.AllCTTypes;
-import com.rieno.gadgetsandgizmos.lib.client.create.ConnectedTextureModel;
-import com.rieno.gadgetsandgizmos.lib.client.create.StateConnectedTextureBehaviour;
-import com.rieno.gadgetsandgizmos.lib.client.create.HorizontalPanelConnectedTextureBehaviour;
-import com.simibubi.create.foundation.block.connected.CTSpriteShiftEntry;
-import com.simibubi.create.foundation.block.connected.CTSpriteShifter;
-import com.simibubi.create.foundation.block.connected.ConnectedTextureBehaviour;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceModel;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceAtlas;
+import com.rieno.gadgetsandgizmos.lib.client.model.ConnectedSurfaceAtlas.Pattern;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -48,7 +44,7 @@ public final class AccDisplayConnectedTextures {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final Map<Block, List<ConnectedTextureBehaviour>> BEHAVIOURS = new IdentityHashMap<>();
+    private static final Map<Block, List<ConnectedSurfaceAtlas>> BEHAVIOURS = new IdentityHashMap<>();
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -68,22 +64,22 @@ public final class AccDisplayConnectedTextures {
             return;
         }
         registered = true;
-        CTSpriteShiftEntry fullScreen = shift(AllCTTypes.OMNIDIRECTIONAL,
+        ConnectedSurfaceAtlas fullScreen = shift(Pattern.OMNIDIRECTIONAL,
                 "advanced_display", "advanced_display_connected");
-        CTSpriteShiftEntry fullBorder = shift(AllCTTypes.OMNIDIRECTIONAL,
+        ConnectedSurfaceAtlas fullBorder = shift(Pattern.OMNIDIRECTIONAL,
                 "advanced_display_border", "advanced_display_border_connected");
-        CTSpriteShiftEntry smallScreen = shift(AllCTTypes.HORIZONTAL_KRYPPERS,
+        ConnectedSurfaceAtlas smallScreen = shift(Pattern.HORIZONTAL,
                 "advanced_display_small", "advanced_display_small_connected");
-        CTSpriteShiftEntry smallBorder = shift(AllCTTypes.HORIZONTAL_KRYPPERS,
+        ConnectedSurfaceAtlas smallBorder = shift(Pattern.HORIZONTAL,
                 "advanced_display_small_border", "advanced_display_small_border_connected");
 
-        register(CTBlocks.ACC_DISPLAY.get(), new StateConnectedTextureBehaviour(fullScreen, fullBorder));
-        register(CTBlocks.ACC_DISPLAY_BLOCK.get(), new StateConnectedTextureBehaviour(fullScreen, fullBorder));
-        register(CTBlocks.ACC_DISPLAY_PANEL.get(), new StateConnectedTextureBehaviour(fullScreen, fullBorder));
-        register(CTBlocks.ACC_DISPLAY_HALF_PANEL.get(), new HorizontalPanelConnectedTextureBehaviour(smallScreen, smallBorder));
-        register(CTBlocks.ACC_DISPLAY_SLAB.get(), new HorizontalPanelConnectedTextureBehaviour(smallScreen, smallBorder));
+        register(CTBlocks.ACC_DISPLAY.get(), fullScreen, fullBorder);
+        register(CTBlocks.ACC_DISPLAY_BLOCK.get(), fullScreen, fullBorder);
+        register(CTBlocks.ACC_DISPLAY_PANEL.get(), fullScreen, fullBorder);
+        register(CTBlocks.ACC_DISPLAY_HALF_PANEL.get(), smallScreen, smallBorder);
+        register(CTBlocks.ACC_DISPLAY_SLAB.get(), smallScreen, smallBorder);
 
-        List<ConnectedTextureBehaviour> casing = AccDisplayCasingTextures.create();
+        List<ConnectedSurfaceAtlas> casing = AccDisplayCasingTextures.create();
         for(Block block : List.of(CTBlocks.ACC_DISPLAY.get(), CTBlocks.ACC_DISPLAY_BLOCK.get(),
                 CTBlocks.ACC_DISPLAY_PANEL.get(), CTBlocks.ACC_DISPLAY_HALF_PANEL.get(), CTBlocks.ACC_DISPLAY_SLAB.get())){
             for(var behaviour : casing) register(block, behaviour);
@@ -99,23 +95,23 @@ public final class AccDisplayConnectedTextures {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Resolve an addon sprite and its connected atlas
-    private static CTSpriteShiftEntry shift(com.simibubi.create.foundation.block.connected.CTType type,
+    private static ConnectedSurfaceAtlas shift(Pattern type,
                                              String src, String connected) {
-        return CTSpriteShifter.getCT(type,
+        return new ConnectedSurfaceAtlas(
                 ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/" + src),
-                ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/" + connected));
+                ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/" + connected), type);
     }
 
     // Register the ACC display connected textures
-    private static void register(Block block, ConnectedTextureBehaviour behaviour) {
-        BEHAVIOURS.computeIfAbsent(block, ignored -> new ArrayList<>()).add(behaviour);
+    private static void register(Block block, ConnectedSurfaceAtlas... behaviours) {
+        BEHAVIOURS.computeIfAbsent(block, ignored -> new ArrayList<>()).addAll(List.of(behaviours));
     }
 
     // Wrap the ACC display connected textures
     public static BakedModel wrap(Block block, BakedModel model) {
-        List<ConnectedTextureBehaviour> behaviours = BEHAVIOURS.get(block);
-        if(behaviours == null || model instanceof ConnectedTextureModel) return model;
-        return new ConnectedTextureModel(model, behaviours.toArray(ConnectedTextureBehaviour[]::new));
+        List<ConnectedSurfaceAtlas> behaviours = BEHAVIOURS.get(block);
+        if(behaviours == null || model instanceof ConnectedSurfaceModel) return model;
+        return new ConnectedSurfaceModel(model, behaviours.toArray(ConnectedSurfaceAtlas[]::new));
     }
 
 }

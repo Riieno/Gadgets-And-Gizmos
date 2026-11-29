@@ -7,7 +7,6 @@ import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudElementBinding;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudElementStyle;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudInteractiveStyles;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedDisplayWidgets;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.client.render.GuiNineSlice;
 import com.rieno.gadgetsandgizmos.lib.client.render.GuiTextureRegion;
 import com.rieno.gadgetsandgizmos.lib.client.view.ViewFeedRenderer;
@@ -67,7 +66,7 @@ public final class AdvancedHudWidgetRenderer{
     // Include the editor's bezel and taskbar in the same fit as its content canvas
     public static WidgetCanvasRenderer.Frame canvasFrame(CompoundTag appearance){
         if(!appearance.getBoolean("Display")) return WidgetCanvasRenderer.Frame.NONE;
-        int border = AccDisplayBlockEntity.BORDER_PIXELS;
+        int border = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS;
         return new WidgetCanvasRenderer.Frame(border, border, border, border + Math.max(0, appearance.getInt("TaskbarHeight")));
     }
 

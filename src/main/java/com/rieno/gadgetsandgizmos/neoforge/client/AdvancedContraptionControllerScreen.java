@@ -1,5 +1,7 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
+import com.rieno.gadgetsandgizmos.registry.CTBlocks;
+
 /*--------------------------------------------------------##---------------------------------------------------------
 
 =======================================================================================================================
@@ -25,9 +27,6 @@ import com.rieno.gadgetsandgizmos.lib.graph.GraphStringOperations;
 import com.rieno.gadgetsandgizmos.compat.aeroworks.AeroworksControllerCompat;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
-import com.rieno.gadgetsandgizmos.content.AccDisplaySurfaceLayout;
-import com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerData;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerItem;
 import com.rieno.gadgetsandgizmos.content.ControllerManifestStore;
@@ -49,9 +48,6 @@ import com.rieno.gadgetsandgizmos.lib.client.ui.HelpModalStyle;
 import com.rieno.gadgetsandgizmos.lib.client.ui.ViewportHelpButtons;
 import com.rieno.gadgetsandgizmos.content.ShippingScheduleGraph;
 import com.rieno.gadgetsandgizmos.content.ShippingScheduleScratchBlocks;
-import com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity;
-import com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem;
-import com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity;
 import com.rieno.gadgetsandgizmos.compat.simulated.ContraptionDiagramControllerCompat;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode;
@@ -97,6 +93,7 @@ import com.rieno.gadgetsandgizmos.lib.display.HudStyleCatalog;
 import com.rieno.gadgetsandgizmos.lib.client.ui.GraphGroupHeader;
 import com.rieno.gadgetsandgizmos.lib.client.ui.InlineTextEditor;
 import com.rieno.gadgetsandgizmos.lib.client.ui.ListScrollState;
+import com.rieno.gadgetsandgizmos.lib.client.ui.PaintedEditableListModal;
 import com.rieno.gadgetsandgizmos.lib.client.ui.PaintedListModal;
 import com.rieno.gadgetsandgizmos.lib.client.ui.GuiCanvasTransform;
 import com.rieno.gadgetsandgizmos.lib.display.PortPropertyBindings;
@@ -114,7 +111,6 @@ import com.rieno.gadgetsandgizmos.lib.graph.TargetGraphNodes;
 import com.rieno.gadgetsandgizmos.lib.display.WidgetElementLayout;
 import com.rieno.gadgetsandgizmos.lib.display.WidgetCanvasProjection;
 import com.rieno.gadgetsandgizmos.lib.client.ui.WidgetCanvasRenderer;
-import com.rieno.gadgetsandgizmos.lib.client.ui.HudWidgetRenderer;
 import com.rieno.gadgetsandgizmos.lib.client.render.GuiTextureRegion;
 import com.rieno.gadgetsandgizmos.lib.graph.edit.GraphNodeAlias;
 import com.rieno.gadgetsandgizmos.lib.client.scratch.ScratchBlockSurface;
@@ -149,7 +145,6 @@ import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudInteractions;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedDisplayWidgets;
 import com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime;
 import com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget;
-import com.rieno.gadgetsandgizmos.lib.display.DisplayWidgetProjection;
 import com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes;
 import com.rieno.gadgetsandgizmos.neoforge.ControllerGraphWebServer;
 import com.rieno.gadgetsandgizmos.neoforge.GraphV2ThemeData;
@@ -160,9 +155,6 @@ import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedHudImageUploadPayload
 import com.rieno.gadgetsandgizmos.neoforge.network.AnalogueContraptionControllerDiscoveryRequestPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AnalogueContraptionControllerKeyPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.ShippingRouteVisibilityPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.WorkerPodConfigPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.WorkerSkinChangePayload;
-import com.rieno.gadgetsandgizmos.registry.CTEntityTypes;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.client.ui.GuiRenderLayer;
@@ -184,7 +176,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
@@ -247,8 +238,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static com.rieno.gadgetsandgizmos.neoforge.client.AdvancedGraphScreenSupport.*;
 
 // Edit ACC graphs and manifests without normal menu sync
-public class AdvancedContraptionControllerScreen extends AbstractContainerScreen<AdvancedContraptionControllerMenu>
-        implements WorldRenderControl {
+public class AdvancedContraptionControllerScreen extends AbstractContainerScreen<AdvancedContraptionControllerMenu> implements WorldRenderControl,
+        com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialHost {
     private static final float CONTAINER_FOREGROUND_DEPTH = 400;
     private boolean renderingContainerForeground;
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -798,7 +789,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private String graphTargetPickerPreviewTarget = "";
     private boolean graphTargetPickerBlockTab;
     private boolean graphTargetPickerMergeLikePorts;
-    private final Map<UUID, PlayerMannequinEntity> workerPreviewEntities = new LinkedHashMap<>();
+
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_1
+    private final Map<UUID, com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity> workerPreviewEntities = new LinkedHashMap<>();
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_1
+
     private AdvancedGraphDocument scheduleDraft;
     private AdvancedGraphDocument savedScheduleDraft;
     private String selectedScheduleBlock;
@@ -906,6 +901,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private CompoundTag storedLinkerTargets = new CompoundTag();
     private boolean storedTargetsRequested;
     private ContraptionNetworkLinkerScreen storedTargetsEditor;
+    private boolean boundHeadwearOpen;
+    private final PaintedEditableListModal<AdvancedContraptionControllerBlockEntity.GogglesTrackerPair> boundHeadwearModal = new PaintedEditableListModal<>(
+            CTBoundHeadwearModalAppearance.DEFAULT, new PaintedEditableListModal.Entries<>(){
+        @Override public Component label(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair){ return Component.literal(pair.label()); }
+        @Override public String name(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair){ return pair.label(); }
+        @Override public ItemStack icon(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair){ return boundHeadwearIcon(pair); }
+        @Override public void rename(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair, String name){ sendBoundHeadwearAction("bound_goggles_rename", pair.id(), name); }
+        @Override public void remove(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair){ sendBoundHeadwearAction("bound_goggles_unbind", pair.id(), null); }
+    });
     private static final ResourceLocation LINKER_PROGRESS_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             CreateThrusters.MOD_ID, "textures/gui/modals/linker_modal_progress.png");
     private static final ResourceLocation LINKER_MODAL_TEXTURE = ResourceLocation.fromNamespaceAndPath(
@@ -1247,6 +1251,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private EditBox hudMinimum;
     private EditBox hudMaximum;
     private EditBox hudStep;
+    private EditBox hudResetTime;
     // Retain the camera element while its target picker is open
     private String graphTargetPickerHudElement = "";
     // Current linker share name
@@ -1316,6 +1321,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private boolean graphProfilerOpen;
     private boolean graphProfilerWatching;
     private boolean graphProfilerSimulated;
+    // Last compute budget published by the server for this editor
+    private com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Report computeBudget = com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Report.NONE;
+    // The live editor a tutorial practice copy was made from, so the copy shows the same synced compute budget
+    private AdvancedContraptionControllerScreen tutorialOrigin;
+    // The open live editor, which keeps receiving server updates while a tutorial sandbox covers it
+    private static java.lang.ref.WeakReference<AdvancedContraptionControllerScreen> liveScreen = new java.lang.ref.WeakReference<>(null);
+    private com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Report computeBudget(){
+        return tutorialOrigin != null ? tutorialOrigin.computeBudget : computeBudget;
+    }
     private int graphProfilerWatchTicks;
     private Button graphProfilerButton;
     private final com.rieno.gadgetsandgizmos.lib.client.ui.GraphProfilerPanel graphProfilerPanel =
@@ -1324,6 +1338,18 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private boolean projectionRendering;
     // Tracks whether this screen is an off-screen display projection
     private boolean projectionScreen;
+    // Tracks whether this screen is a detached guided tutorial sandbox
+    private boolean tutorialSandbox;
+    // Tutorial sandboxes run Lua locally so node.* ports, outputs, terminals and execEvent pulses work without the controller
+    private com.rieno.gadgetsandgizmos.lib.script.ScriptPreview tutorialLua;
+    private Set<String> tutorialLuaPulses = Set.of();
+    private record TutorialLuaRun(AdvancedGraphDocument.Node node, List<AdvancedGraphDocument.Node> nodes,
+                                  List<AdvancedGraphDocument.Edge> edges, String scope){}
+    private boolean tutorialStartPending;
+    // A tutorial schematic stands in for the SCM ship, so the sandbox shows the SCM workspace without a real module
+    private boolean tutorialScmSchematic;
+    private com.google.gson.JsonObject tutorialSettings;
+    private static final java.util.concurrent.atomic.AtomicInteger TUTORIAL_MENU_IDS = new java.util.concurrent.atomic.AtomicInteger();
     // Current projection graph fingerprint
     private int projectionGraphFingerprint;
     // Current projected mouse button
@@ -1368,7 +1394,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         draft = menu.getInitialDraft();
         scheduleDraft = menu.getInitialShippingScheduleDraft();
-        ShippingScheduleGraph.ensureTemplate(scheduleDraft);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlocks.SHIP_CONTROL_MODULE != null) ShippingScheduleGraph.ensureTemplate(scheduleDraft);
         savedScheduleDraft = scheduleDraft.copy();
         restoreViewport();
         migrateSplitListNodes(draft);
@@ -1382,6 +1408,1010 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         lastObservedLinkerStack = copySingle(menu.getCurrentLinkerStack());
         liveGraphTargets.addAll(sortedGraphTargets(currentGraphTargetSeeds()));
         templatePicker = !menu.hasSavedGraph();
+    }
+
+    // Expose screen identity and a detached sandbox without passing the live menu or draft into it.
+    @Override
+    public ResourceLocation tutorialScreenId(){
+        return ResourceLocation.fromNamespaceAndPath("createthrusters", luaTabOpen ? "acc/lua"
+                : scmGraphOverview || scmConfigurationOpen ? "acc/scm" : "acc/main_graph");
+    }
+
+    // All three ACC tutorial screens open in this screen's sandbox, so a tutorial list can start any of them from here
+    @Override
+    public java.util.Set<ResourceLocation> tutorialScreenIds(){
+        String namespace = tutorialScreenId().getNamespace();
+        return java.util.Set.of(ResourceLocation.fromNamespaceAndPath(namespace, "acc/main_graph"),
+                ResourceLocation.fromNamespaceAndPath(namespace, "acc/lua"), ResourceLocation.fromNamespaceAndPath(namespace, "acc/scm"));
+    }
+    // The tab a tutorial starts on when its sandbox settings do not name one
+    private static String tutorialTabFor(String screen){
+        return screen.endsWith("acc/lua") ? "lua" : screen.endsWith("acc/scm") ? "scm" : "main_graph";
+    }
+
+    @Override
+    public ResourceLocation tutorialBlockId(){
+        var controller = menu.getMenuConfigTargetBlockEntity();
+        return controller == null ? null : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(controller.getBlockState().getBlock());
+    }
+
+    // Build a real ACC screen over a detached menu; the library isolates its packets, closes and child screens
+    @Override
+    public net.minecraft.client.gui.screens.Screen createTutorialSandbox(com.google.gson.JsonObject settings){
+        var controller = menu.getMenuConfigTargetBlockEntity();
+        if(controller == null || minecraft == null || minecraft.player == null) return null;
+        var sandboxMenu = new AdvancedContraptionControllerMenu(-TUTORIAL_MENU_IDS.incrementAndGet(), minecraft.player.getInventory(), controller);
+        var screen = new AdvancedContraptionControllerScreen(sandboxMenu, minecraft.player.getInventory(), title);
+        screen.tutorialOrigin = this;
+        screen.configureForTutorialSandbox(settings, draft);
+        return screen;
+    }
+
+    @Override
+    public void tutorialSuspended(){
+        AnalogueContraptionControllerClientHandler.clearOpenMenuHardwareControllerInput(menu);
+        for(var bindings : activeGraphKeyBindings.values()){
+            for(String binding : bindings){
+                PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
+                        menu.getContentPos(), menu.getContentSubLevelId(), binding, false));
+            }
+        }
+        activeGraphKeyBindings.clear();
+    }
+
+    // Resume normal snapshot subscriptions after the detached practice surface is discarded.
+    @Override
+    public void tutorialResumed(){
+        scmConfigurationSubscribed = false;
+        scmPermissionsSubscribed = false;
+        scmConfigurationSnapshotTicks = 10;
+        shipPermissionsSnapshotTicks = 20;
+    }
+
+    // Start from an empty, copied or authored graph without touching the live draft or saved preferences
+    private void configureForTutorialSandbox(com.google.gson.JsonObject settings, AdvancedGraphDocument live){
+        tutorialSandbox = true;
+        tutorialSettings = settings == null ? new com.google.gson.JsonObject() : settings.deepCopy();
+        AdvancedGraphDocument next = new AdvancedGraphDocument();
+        switch(tutorialSetting("graph", "empty")){
+            case "live" -> { if(live != null) next = live.copy(); }
+            case "snbt" -> {
+                try{ next = AdvancedGraphDocument.fromTag(net.minecraft.nbt.TagParser.parseTag(tutorialSetting("snbt", "{}"))); }
+                catch(com.mojang.brigadier.exceptions.CommandSyntaxException err){ throw new IllegalArgumentException("Invalid tutorial sandbox graph", err); }
+            }
+            default -> {}
+        }
+        replaceTutorialDraft(next);
+        templatePicker = tutorialSettings.has("template_picker") && tutorialSettings.get("template_picker").getAsBoolean();
+        tutorialStartPending = true;
+    }
+
+    // Adopt a tutorial graph with the same normalization as a freshly opened editor
+    private void replaceTutorialDraft(AdvancedGraphDocument next){
+        draft = next;
+        activeFunctionId = null;
+        migrateSplitListNodes(draft);
+        migrateHudNodes(draft);
+        migrateSmoothingNodes(draft);
+        syncExecSplitters();
+        synchronizeVariableNodes();
+        AdvancedGraphFunctions.synchronizeCalls(draft);
+        synchronizeComparePorts();
+        savedDraft = draft.copy();
+        clearDraftSimulation();
+        clearGraphRenderCache();
+    }
+
+    private String tutorialSetting(String key, String fallback){
+        return tutorialSettings != null && tutorialSettings.has(key) && tutorialSettings.get(key).isJsonPrimitive()
+                ? tutorialSettings.get(key).getAsString() : fallback;
+    }
+
+    // Open the configured tab once the sandbox has its layout
+    private void applyTutorialSandboxStart(){
+        if(!tutorialStartPending) return;
+        tutorialStartPending = false;
+        switch(tutorialSetting("tab", tutorialTabFor(tutorialSetting("tutorial_screen", "")))){
+            case "lua" -> {
+                String script = tutorialSetting("lua_script", "");
+                if(script.isBlank() || !validVariableName(script)){ openLuaEditor(null); return; }
+                var data = AdvancedGraphNodeFactory.createDefaultData("createthrusters:lua", graphNodeFactoryContext());
+                data.getCompound("Defaults").put("name", AdvancedGraphDocument.Value.string(script).toTag());
+                if(tutorialSettings.has("lua_source")) data.putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, tutorialSetting("lua_source", ""));
+                var function = new ScriptFunction(UUID.randomUUID().toString(), script, data);
+                draft.luaFunctions().add(function);
+                savedDraft = draft.copy();
+                openLuaEditor(AdvancedLuaFunctions.prototype(function));
+            }
+            case "scm" -> selectScmGraphTab();
+            default -> {}
+        }
+    }
+
+    // Name the real ACC panels, toolbar, browser rows, nodes and ports for tutorial highlights
+    @Override
+    public Map<String, com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion> tutorialTargets(){
+        var res = new LinkedHashMap<String, com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion>();
+        if(minecraft == null || draft == null) return res;
+        res.put("toolbar", tutorialRegion(0, 0, width, TOOLBAR_HEIGHT));
+        res.put("tools", tutorialRegion(toolsToolbarButtonBounds()));
+        if(toolsMenuOpen) res.put("tools_menu", tutorialRegion(toolsMenuBounds()));
+        tutorialModalTargets(res);
+        if(luaTabOpen && luaEditor != null){
+            luaEditor.workspace().regions().forEach((id, rect) -> res.put("lua/" + id, tutorialRegion(rect.x(), rect.y(), rect.width(), rect.height())));
+            return res;
+        }
+        res.put("graph_tabs", tutorialRegion(graphLeft(), TOOLBAR_HEIGHT, graphRight() - graphLeft(), GRAPH_TAB_HEIGHT));
+        res.put("canvas", tutorialRegion(graphLeft(), graphTop(), graphRight() - graphLeft(), graphBottom() - graphTop()));
+        if(scmGraphOverview || scmConfigurationOpen){
+            res.put("scm_sidebar", tutorialRegion(layoutLeft(), graphTop(), scmSimulationSidebarWidth(), height - graphTop()));
+            if(scmConfigurationOpen) res.put("scm_configuration", tutorialRegion(scmConfigurationBounds()));
+            return res;
+        }
+        int left = layoutLeft();
+        res.put("node_browser", tutorialRegion(left, TOOLBAR_HEIGHT, activeLeftWidth(), height - TOOLBAR_HEIGHT));
+        if(nodeSearch != null && nodeSearch.isVisible())
+            res.put("node_search", tutorialRegion(nodeSearch.getX(), nodeSearch.getY(), nodeSearch.getWidth(), nodeSearch.getHeight()));
+        if(activeRightWidth() > 0) res.put("inspector", tutorialRegion(graphRight(), TOOLBAR_HEIGHT, layoutRight() - graphRight(), height - TOOLBAR_HEIGHT));
+        if(!leftSidebarCollapsed && !blockBrowserOpen){
+            String query = nodeSearch == null ? "" : nodeSearch.getValue().trim().toLowerCase(Locale.ROOT);
+            int bottom = nodeBrowserBottom(), y = 86 - browserScroll;
+            for(BrowserEntry entry : nodeBrowserEntries(query)){
+                int rowHeight = browserEntryRowHeight(entry);
+                if(y >= 82 && y + rowHeight <= bottom) res.putIfAbsent((entry.category() ? "browser/category/" : "browser/") + entry.id(),
+                        tutorialRegion(left + 4, y - 2, activeLeftWidth() - 8, rowHeight));
+                y += rowHeight;
+            }
+        }
+        // Nodes are named by type, type/<n> for later copies, last for the newest and selected for the first selection
+        var nodes = activeNodes();
+        var counts = new java.util.HashMap<String, Integer>();
+        var nodeKeys = new java.util.HashMap<String, List<String>>();
+        var selectedNode = nodes.stream().filter(node -> selectedNodes.contains(node.id())).findFirst().orElse(null);
+        for(var node : nodes){
+            int index = counts.merge(node.type(), 1, Integer::sum);
+            var keys = new ArrayList<String>();
+            keys.add(index == 1 ? node.type() : node.type() + "/" + index);
+            if(node == nodes.getLast()) keys.add("last");
+            if(node == selectedNode) keys.add("selected");
+            nodeKeys.put(node.id(), List.copyOf(keys));
+            var region = tutorialRegion(screenX(node.x()), screenY(node.y()),
+                    (int)Math.round(nodeWidth(node) * zoom), Math.max(8, (int)Math.round(nodeHeight(node) * zoom)));
+            var definition = AdvancedGraphCatalog.get(node.type());
+            for(String key : keys){
+                res.putIfAbsent("node/" + key, region);
+                if(definition == null) continue;
+                for(boolean output : List.of(false, true)){
+                    for(String port : (output ? definition.outputs() : definition.inputs()).keySet()){
+                        var pos = portPosition(node, port, output);
+                        res.putIfAbsent("port/" + key + "/" + (output ? "out/" : "in/") + port, tutorialRegion(pos.x() - 6, pos.y() - 6, 12, 12));
+                    }
+                }
+            }
+        }
+        tutorialPopupTargets(res, nodeKeys);
+        return res;
+    }
+
+    // Port inspector bubbles use the keys of the node they inspect; context menu and dropdown rows use their action or option
+    private void tutorialPopupTargets(Map<String, com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion> res, Map<String, List<String>> nodeKeys){
+        for(var entry : pinnedInspectors.entrySet()){
+            var bounds = entry.getValue().bounds();
+            if(bounds == null || !renderedInspectors.contains(entry.getValue())) continue;
+            var port = entry.getKey().port();
+            for(String key : nodeKeys.getOrDefault(port.nodeId(), List.of()))
+                res.putIfAbsent(port.isNode() ? "inspector/" + key : "inspector/" + key + "/" + (port.output() ? "out/" : "in/") + port.name(),
+                        tutorialRegion(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        }
+        if(contextMenu != null){
+            int y = contextMenu.y() + 5 + (contextMenu.query().isBlank() ? 0 : 16);
+            for(String item : filteredContextItems()){
+                res.putIfAbsent("context_menu/" + com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialTargets.slug(item), tutorialRegion(contextMenu.x() + 2, y - 5, 154, 18));
+                y += 18;
+            }
+        }
+        if(optionDropdown != null){
+            int rows = optionVisibleRows(optionDropdown);
+            int scroll = Mth.clamp(optionDropdown.scroll(), 0, Math.max(0, optionDropdown.options().size() - rows));
+            int y = optionDropdownRowsTop(optionDropdown);
+            for(int row = 0; row < rows && scroll + row < optionDropdown.options().size(); row++){
+                res.putIfAbsent("dropdown/" + optionDropdown.options().get(scroll + row), tutorialRegion(optionDropdown.x() + 2, y, optionDropdown.width() - 4, OPTION_DROPDOWN_ITEM_HEIGHT));
+                y += OPTION_DROPDOWN_ITEM_HEIGHT;
+            }
+        }
+    }
+
+    // Parts the library modals marked while drawing, by modal name; published only while that modal is open
+    private final Map<String, com.rieno.gadgetsandgizmos.lib.client.ui.UiRegions.Recording> tutorialModalRegions = new java.util.HashMap<>();
+    private void recordTutorialModal(String name, Runnable draw){
+        tutorialModalRegions.put(name, com.rieno.gadgetsandgizmos.lib.client.ui.UiRegions.capture("modal/" + name, draw));
+    }
+    // Fields inside open modals, such as New Lua Function's name, for the text actions
+    @Override
+    public Map<String, String> tutorialTextFields(){
+        var res = new LinkedHashMap<String, String>();
+        tutorialOpenModals().forEach((name, open) -> {
+            var recording = tutorialModalRegions.get(name);
+            if(open && recording != null) res.putAll(recording.texts());
+        });
+        if(storedTargetsEditor != null) com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialTargets.widgets(storedTargetsEditor).forEach((id, widget) -> {
+            if(widget instanceof EditBox field) res.put("modal/stored_targets/" + id, field.getValue());
+        });
+        return res;
+    }
+    // Which recorded modals are open now
+    private Map<String, Boolean> tutorialOpenModals(){
+        var res = new LinkedHashMap<String, Boolean>();
+        res.put("lua_name", luaNameModal != null);
+        res.put("image_source", imageSourceModal != null);
+        res.put("color_picker", graphColorPicker != null && graphColorPicker.isOpen());
+        res.put("theme_color_picker", themeColorPicker != null && themeColorPicker.isOpen());
+        res.put("hud_color_picker", hudColorPicker != null && hudColorPicker.isOpen());
+        res.put("player_select", playerSelectOpen());
+        res.put("sound_picker", soundPickerOpen());
+        res.put("item_picker", itemPickerOpen());
+        res.put("texture_picker", texturePickerOpen());
+        res.put("explanation", explanationModal != null);
+        res.put("shortcuts", explanationModal == null && shortcutsModal != null);
+        res.put("documentation", explanationModal == null && shortcutsModal == null && documentationModal != null);
+        return res;
+    }
+
+    // Name every open modal, menu and popup so highlights and anchored regions can point inside them
+    private void tutorialModalTargets(Map<String, com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion> res){
+        tutorialOpenModals().forEach((name, open) -> { if(open) res.putAll(tutorialModalRegions.getOrDefault(name, com.rieno.gadgetsandgizmos.lib.client.ui.UiRegions.Recording.EMPTY).regions()); });
+        if(storedTargetsEditor != null){
+            res.put("modal/stored_targets", tutorialRegion(0, 0, width, height));
+            com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialTargets.widgetRegions(storedTargetsEditor)
+                    .forEach((id, region) -> res.put("modal/stored_targets/" + id, region));
+        }
+        if(toolsMenuOpen){
+            List<String> rows = List.of("validate", "revert", "reset_graph", "save_on_close", "function_plotter", "scm_workspace",
+                    "templates", "versions", "theme_editor", "wires", "avoid_nodes");
+            for(int row = 0; row < Math.min(rows.size(), TOOLS_MENU_ROWS); row++) res.put("tools_menu/" + rows.get(row), tutorialRegion(toolsMenuRowBounds(row)));
+        }
+        if(linkerOpen){
+            res.put("modal/linker", tutorialRegion(linkerX, linkerY, LINKER_MODAL_WIDTH, LINKER_MODAL_HEIGHT));
+            String[] actions = {"pull", "push", "stored"};
+            for(int action = 0; action < actions.length; action++) res.put("linker/" + actions[action], tutorialRegion(linkerActionBounds(action)));
+            res.put("linker/bind", tutorialRegion(gogglesActionBounds(AdvancedContraptionControllerMenu.BIND_GOGGLES)));
+            res.put("linker/unbind", tutorialRegion(gogglesActionBounds(AdvancedContraptionControllerMenu.UNBIND_GOGGLES)));
+            res.put("linker/progress", tutorialRegion(linkerX + 115, linkerY + 57, 27, 8));
+            String[] slots = {"linker/linker_slot", "linker/headwear_input", "linker/headwear_output"};
+            for(var slot : menu.slots){
+                int named = menu.linkerModalSlot(slot);
+                if(named >= 0 && slot.isActive()) res.put(slots[named], tutorialRegion(leftPos + slot.x - 1, topPos + slot.y - 1, 18, 18));
+            }
+        }
+        if(shareModalOpen) res.put("modal/share", tutorialRegion(shareModalBounds()));
+        if(templatePicker){
+            var bounds = graphTemplateModal.screenBounds(width, height);
+            res.put("modal/templates", tutorialRegion(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        }else if(graphHistoryOpen){
+            var bounds = graphVersionModal.screenBounds(width, height);
+            res.put("modal/versions", tutorialRegion(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        }
+        if(themeEditorOpen){
+            var transform = themeEditorTransform();
+            res.put("modal/theme_editor", tutorialRegion(transform.x(), transform.y(),
+                    Math.round(THEME_EDITOR_WIDTH * transform.scale()), Math.round(THEME_EDITOR_HEIGHT * transform.scale())));
+        }
+        if(hudOpen){
+            var transform = hudTransform();
+            res.put("modal/hud", tutorialRegion(transform.x(), transform.y(), Math.round(HUD_WIDTH * transform.scale()), Math.round(HUD_HEIGHT * transform.scale())));
+        }
+        if(frequencyModalOpen) res.put("modal/frequency", tutorialRegion(frequencyModalBounds()));
+        if(graphTargetPickerOpen) res.put("modal/target_picker", tutorialRegion(graphTargetPickerBounds()));
+        if(contextMenu != null) res.put("modal/context_menu", tutorialRegion(contextMenu.x(), contextMenu.y(), 158,
+                Math.max(1, filteredContextItems().size()) * 18 + 8 + (contextMenu.query().isBlank() ? 0 : 16)));
+        if(optionDropdown != null) res.put("modal/dropdown", tutorialRegion(optionDropdown.x(), optionDropdown.y(), optionDropdown.width(), optionDropdownHeight(optionDropdown)));
+        if(miniBrowser != null) res.put("modal/mini_browser", tutorialRegion(Mth.clamp(miniBrowser.x(), graphLeft(), graphRight() - MINI_BROWSER_WIDTH),
+                Mth.clamp(miniBrowser.y(), graphTop(), graphBottom() - MINI_BROWSER_HEIGHT), MINI_BROWSER_WIDTH, MINI_BROWSER_HEIGHT));
+    }
+
+    private String tutorialTab(){ return luaTabOpen ? "lua" : scmGraphOverview || scmConfigurationOpen ? "scm" : "main_graph"; }
+
+    // Snapshot the sandbox graph, tab, selection and library view for a prepared step
+    @Override
+    public com.google.gson.JsonObject captureTutorialState(){
+        if(draft == null) return null;
+        storeViewport();
+        var state = new com.google.gson.JsonObject();
+        state.addProperty("graph", draft.toTag().toString());
+        state.addProperty("tab", tutorialTab());
+        if(activeFunctionId != null) state.addProperty("function", activeFunctionId);
+        var selected = new com.google.gson.JsonArray();
+        selectedNodes.forEach(selected::add);
+        state.add("selected", selected);
+        var collapsed = new com.google.gson.JsonArray();
+        collapsedCategories.forEach(collapsed::add);
+        state.add("collapsed", collapsed);
+        if(nodeSearch != null && !nodeSearch.getValue().isEmpty()) state.addProperty("search", nodeSearch.getValue());
+        state.addProperty("browser_scroll", browserScroll);
+        state.addProperty("library_collapsed", leftSidebarCollapsed);
+        state.add("inspectors", captureTutorialInspectors());
+        return state;
+    }
+
+    // Open inspector bubbles with their placement, so a step can start with chosen ports already inspected
+    private com.google.gson.JsonArray captureTutorialInspectors(){
+        var res = new com.google.gson.JsonArray();
+        loadPortInspectorPins();
+        if(inspectorPins == null) return res;
+        String scope = portInspectorScope();
+        for(var port : inspectorPins.ports(scope)){
+            var entry = new com.google.gson.JsonObject();
+            entry.addProperty("node", port.nodeId()); entry.addProperty("port", port.name()); entry.addProperty("output", port.output());
+            var placed = inspectorPins.state(scope, port);
+            if(placed != null){
+                entry.addProperty("x", placed.x()); entry.addProperty("y", placed.y()); entry.addProperty("mode", placed.mode().name());
+                entry.addProperty("width", placed.width()); entry.addProperty("height", placed.height());
+            }
+            res.add(entry);
+        }
+        return res;
+    }
+    private void restoreTutorialInspectors(com.google.gson.JsonArray saved){
+        loadPortInspectorPins();
+        if(inspectorPins == null) return;
+        String scope = portInspectorScope();
+        try{
+            for(var port : List.copyOf(inspectorPins.ports(scope))) inspectorPins.setPinned(scope, port, false);
+            pinnedInspectors.values().forEach(GraphPortInspector.Bubble::hide);
+            pinnedInspectors.clear();
+            for(var raw : saved){
+                var entry = raw.getAsJsonObject();
+                var port = new GraphPortInspectorPins.Port(entry.get("node").getAsString(), entry.get("port").getAsString(), entry.get("output").getAsBoolean());
+                inspectorPins.setPinned(scope, port, true);
+                if(entry.has("x")) inspectorPins.setState(scope, port, new GraphPortInspectorPins.State(entry.get("x").getAsDouble(), entry.get("y").getAsDouble(),
+                        GraphPortInspectorPins.Mode.valueOf(entry.get("mode").getAsString()), entry.get("width").getAsInt(), entry.get("height").getAsInt()));
+            }
+        }catch(IOException | RuntimeException err){ com.mojang.logging.LogUtils.getLogger().debug("Could not restore tutorial port inspectors", err); }
+    }
+
+    @Override
+    public void restoreTutorialState(com.google.gson.JsonObject state){
+        closeTutorialModals();
+        selectGraphTab(null);
+        if(state.has("graph")){
+            try{ replaceTutorialDraft(AdvancedGraphDocument.fromTag(net.minecraft.nbt.TagParser.parseTag(state.get("graph").getAsString()))); }
+            catch(com.mojang.brigadier.exceptions.CommandSyntaxException err){ throw new IllegalArgumentException("Invalid tutorial state graph", err); }
+        }
+        String function = state.has("function") ? state.get("function").getAsString() : null;
+        if(function != null && draft.function(function) != null) activeFunctionId = function;
+        restoreViewport();
+        clearSelection();
+        if(state.has("selected")) state.getAsJsonArray("selected").forEach(id -> {
+            if(activeNodes().stream().anyMatch(node -> node.id().equals(id.getAsString()))) selectedNodes.add(id.getAsString());
+        });
+        if(state.has("collapsed")){
+            collapsedCategories.clear();
+            state.getAsJsonArray("collapsed").forEach(val -> collapsedCategories.add(val.getAsString()));
+        }
+        if(state.has("library_collapsed") && state.get("library_collapsed").getAsBoolean() != leftSidebarCollapsed) setTutorialLibraryOpen(!state.get("library_collapsed").getAsBoolean());
+        if(nodeSearch != null) nodeSearch.setValue(state.has("search") ? state.get("search").getAsString() : "");
+        browserScroll = state.has("browser_scroll") ? Math.max(0, state.get("browser_scroll").getAsInt()) : 0;
+        if(state.has("inspectors") && state.get("inspectors").isJsonArray()) restoreTutorialInspectors(state.getAsJsonArray("inspectors"));
+        String tab = state.has("tab") ? state.get("tab").getAsString() : "main_graph";
+        if(!tab.equals("main_graph")) openTutorialTab(tab);
+        clearGraphRenderCache();
+    }
+
+    @Override
+    public List<String> tutorialSetupTypes(){
+        return List.of("open", "close", "tab", "reveal", "add_node", "select", "expand", "collapse", "search", "focus",
+                "inspect", "close_inspectors", "context_menu", "dropdown");
+    }
+
+    // Offer every valid value for setup and action fields so tutorial authors pick instead of typing
+    @Override
+    public List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> tutorialChoices(String field, String type){
+        var res = new ArrayList<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice>();
+        if(draft == null) return res;
+        switch(field + ":" + type){
+            case "setup_target:open" -> {
+                tutorialChoice(res, "linker", "Linker");
+                tutorialChoice(res, "share", "Share graph");
+                tutorialChoice(res, "tools_menu", "Tools menu");
+                tutorialChoice(res, "templates", "Templates");
+                tutorialChoice(res, "versions", "Version history");
+                tutorialChoice(res, "theme_editor", "Theme editor");
+                tutorialChoice(res, "mini_browser", "Quick add browser");
+                tutorialChoice(res, "function_plotter", "Function plotter");
+                tutorialChoice(res, "block_browser", "Block and item browser");
+            }
+            case "setup_target:close" -> tutorialChoice(res, "all", "All modals and menus");
+            case "setup_target:inspect", "action_target:inspecting" -> tutorialTargets().keySet().stream()
+                    .filter(key -> key.startsWith("port/") || key.startsWith("node/")).forEach(key -> tutorialChoice(res, key, key));
+            case "setup_target:context_menu" -> {
+                tutorialChoice(res, "canvas", "Empty canvas (quick add browser)");
+                tutorialTargets().keySet().stream().filter(key -> key.startsWith("port/") || key.startsWith("node/")).forEach(key -> tutorialChoice(res, key, key));
+            }
+            case "setup_target:dropdown" -> tutorialNodeSettings(res);
+            case "setup_target:tab", "action_target:tab" -> {
+                tutorialChoice(res, "main_graph", "Main Graph");
+                tutorialChoice(res, "lua", "Lua");
+                if(hasScmWorkspace()) tutorialChoice(res, "scm", "SCM workspace");
+            }
+            case "setup_target:add_node", "setup_target:reveal", "action_target:node" -> {
+                for(var definition : nodeBrowserDefinitions()) tutorialChoice(res, definition.id(), browserEntryName(definition.id()));
+            }
+            case "setup_target:select", "setup_target:focus", "action_target:selected" -> {
+                if(!type.equals("selected")){
+                    tutorialChoice(res, "last", "Newest node");
+                    tutorialChoice(res, "selected", "Selected node");
+                }
+                var counts = new java.util.HashMap<String, Integer>();
+                for(var node : activeNodes()){
+                    int index = counts.merge(node.type(), 1, Integer::sum);
+                    String key = index == 1 || type.equals("selected") ? node.type() : node.type() + "/" + index;
+                    tutorialChoice(res, key, browserEntryName(node.type()) + (index == 1 ? "" : " #" + index));
+                }
+                if(type.equals("selected")) for(var definition : nodeBrowserDefinitions()) tutorialChoice(res, definition.id(), browserEntryName(definition.id()));
+            }
+            case "setup_target:expand", "setup_target:collapse" -> {
+                tutorialChoice(res, DOCUMENTATION_CATEGORY, v2CategoryName(DOCUMENTATION_CATEGORY));
+                for(String category : V2_CATEGORY_ORDER) tutorialChoice(res, category, v2CategoryName(category));
+            }
+            case "setup_value:add_node" -> tutorialChoice(res, "", "Centre of the canvas");
+            case "action_target:wire" -> tutorialPorts(res, true);
+            case "action_value:wire" -> tutorialPorts(res, false);
+            case "action_value:node" -> { for(int count = 1; count <= 4; count++) tutorialChoice(res, String.valueOf(count), "At least " + count); }
+            case "action_target:lua_contains" -> {
+                tutorialChoice(res, "any", "Any script");
+                draft.luaFunctions().forEach(function -> tutorialChoice(res, function.name(), function.name()));
+            }
+            case "demo:linker_targets" -> {
+                for(var kind : ControllerDiscoveryKind.values())
+                    tutorialChoice(res, kind.id(), Component.translatable(kind.translationKey()).getString());
+                // Every block in this game instance, so a demo target can stand in for any block and expose its Lua methods
+                for(var block : BuiltInRegistries.BLOCK){
+                    if(block.defaultBlockState().isAir()) continue;
+                    var id = BuiltInRegistries.BLOCK.getKey(block);
+                    var kind = com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryService.classifyKind(id);
+                    String detail = kind != ControllerDiscoveryKind.UNKNOWN ? Component.translatable(kind.translationKey()).getString()
+                            : net.neoforged.fml.ModList.get().getModContainerById(id.getNamespace())
+                            .map(mod -> mod.getModInfo().getDisplayName()).orElse(id.getNamespace());
+                    res.add(new com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice(id.toString(),
+                            block.getName().getString() + " (" + detail + ")", new ItemStack(block)));
+                }
+            }
+            default -> {}
+        }
+        return res;
+    }
+
+    // Node settings follow the chosen target: the target lists every setting on the graph, the value lists that setting's options
+    @Override
+    public List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> tutorialChoices(String field, String type, String target){
+        if(!type.equals("node_value") || draft == null) return tutorialChoices(field, type);
+        var res = new ArrayList<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice>();
+        if(field.equals("action_target")) tutorialNodeSettings(res);
+        if(field.equals("action_value")) for(String option : tutorialSettingOptions(target)) tutorialChoice(res, option, humanPort(option));
+        return res;
+    }
+
+    @Override
+    public String tutorialHelp(String field, String type){
+        return switch(field + ":" + type){
+            case "action:node" -> "Target: a node type. Value: how many must be on the graph (blank means one).";
+            case "action:wire" -> "Target: an output port. Value: the input port it must be wired to.";
+            case "action:node_value" -> "Target: a node setting, picked from the list. Value: the option it must be set to.";
+            case "action:selected" -> "Target: a node type the player must select.";
+            case "action:tab" -> "Target: the tab that must be open.";
+            case "action:lua_contains" -> "Target: a script name or any. Value: code the script must contain.";
+            case "setup:open" -> "Target: the modal or menu to open.";
+            case "setup:close" -> "Closes every open modal and menu.";
+            case "setup:tab" -> "Target: the tab to switch to.";
+            case "setup:reveal" -> "Target: a node type to show in the node library.";
+            case "setup:add_node" -> "Target: the node type to add. Value: optional x,y graph position.";
+            case "setup:select", "setup:focus" -> "Target: the newest, selected or a specific node on the graph.";
+            case "setup:expand", "setup:collapse" -> "Target: a node library category.";
+            case "setup:search" -> "Target: text to put in the node library search box.";
+            case "setup:inspect" -> "Target: a port, or a node for its whole-node inspector. Opens its inspector bubble, named inspector/<node>[/<in|out>/<port>].";
+            case "setup:close_inspectors" -> "Closes every port inspector bubble.";
+            case "setup:context_menu" -> "Target: a node, port or the empty canvas. Opens its right-click menu; rows are context_menu/<action>.";
+            case "setup:dropdown" -> "Target: a node setting with a list. Opens its dropdown; rows are dropdown/<option>.";
+            case "action:inspecting" -> "Target: a port or node whose inspector bubble must be open.";
+            case "setup:schematic" -> "The ACC renders it as the SCM ship; a controller saved in it brings its SCM profile.";
+            default -> "";
+        };
+    }
+
+    // Every setting on the graph as <node>.<input> or <node>.@<property>, labelled the way the node shows it
+    private void tutorialNodeSettings(List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> res){
+        var counts = new java.util.HashMap<String, Integer>();
+        for(var node : activeNodes()){
+            int index = counts.merge(node.type(), 1, Integer::sum);
+            String key = index == 1 ? node.type() : node.type() + "/" + index;
+            String name = browserEntryName(node.type()) + (index == 1 ? "" : " #" + index);
+            if(hasTypeControl(node)) tutorialChoice(res, key + ".@" + typeControlProperty(node), name + ": data type");
+            if(hasPropertyControl(node)) tutorialChoice(res, key + ".@" + editableProperty(node), name + ": " + humanPort(editableProperty(node)));
+            var definition = AdvancedGraphCatalog.get(node.type());
+            if(definition == null) continue;
+            definition.inputs().forEach((port, portType) -> {
+                if(!"exec".equals(portType)) tutorialChoice(res, key + "." + port, name + ": " + humanPort(port) + (inputOptions(node, port).isEmpty() ? "" : " (list)"));
+            });
+        }
+    }
+    private List<String> tutorialSettingOptions(String target){
+        int split = target.lastIndexOf('.');
+        var node = split <= 0 ? null : tutorialNode(target.substring(0, split));
+        if(node == null) return List.of();
+        String setting = target.substring(split + 1);
+        if(setting.startsWith("@")){
+            String property = setting.substring(1);
+            if(hasTypeControl(node) && property.equals(typeControlProperty(node))) return typeControlOptions(node);
+            if(hasPropertyControl(node) && property.equals(editableProperty(node))) return propertyDropdownOptions(node);
+            return List.of();
+        }
+        var options = inputOptions(node, setting);
+        if(!options.isEmpty()) return options;
+        var definition = AdvancedGraphCatalog.get(node.type());
+        return definition != null && "boolean".equals(definition.inputs().get(setting)) ? List.of("true", "false") : List.of();
+    }
+    private String tutorialSettingValue(String target){
+        int split = target.lastIndexOf('.');
+        var node = split <= 0 ? null : tutorialNode(target.substring(0, split));
+        if(node == null) return null;
+        String setting = target.substring(split + 1);
+        if(setting.startsWith("@")) return propertyOptionValue(node, setting.substring(1));
+        var definition = AdvancedGraphCatalog.get(node.type());
+        String portType = definition == null ? "string" : definition.inputs().getOrDefault(setting, "string");
+        return inputOptionValue(node, setting, portType, inputOptions(node, setting));
+    }
+    // Accept the stored id, its displayed label or an equal number
+    private static boolean tutorialValueMatches(String current, String expected){
+        if(current == null) return false;
+        String want = expected.strip();
+        if(current.equalsIgnoreCase(want) || humanPort(current).equalsIgnoreCase(want)) return true;
+        try{ return Double.parseDouble(current) == Double.parseDouble(want); }
+        catch(NumberFormatException err){ return false; }
+    }
+
+    private static void tutorialChoice(List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> res, String value, String label){
+        res.add(new com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice(value, label));
+    }
+
+    // Wire endpoints of the nodes on the sandbox graph as type.port choices
+    private void tutorialPorts(List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> res, boolean outputs){
+        var seen = new java.util.HashSet<String>();
+        for(var node : activeNodes()){
+            var definition = AdvancedGraphCatalog.get(node.type());
+            if(definition == null) continue;
+            for(var port : (outputs ? definition.outputs() : definition.inputs()).entrySet()){
+                String value = node.type() + "." + port.getKey();
+                if(seen.add(value)) tutorialChoice(res, value, browserEntryName(node.type()) + " " + (outputs ? "output " : "input ") + port.getKey() + " (" + port.getValue() + ")");
+            }
+        }
+    }
+
+    // Show a datapack schematic as the SCM ship: its blocks become the detached SCM preview, its block entities the
+    // suggested control units, and a controller saved in it brings its SCM profile. Nothing reaches the server.
+    // Quantities steps can wait for: graph size and SCM groups, assignments, selection and blacklist
+    @Override
+    public List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> tutorialCounters(){
+        var res = new ArrayList<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice>();
+        tutorialChoice(res, "graph/nodes", "Graph: nodes");
+        tutorialChoice(res, "graph/wires", "Graph: wires");
+        if(!hasScmWorkspace()) return res;
+        tutorialChoice(res, "scm/groups", "SCM: actuator groups with at least one block");
+        tutorialChoice(res, "scm/assigned", "SCM: blocks assigned to actuator groups");
+        tutorialChoice(res, "scm/selected", "SCM: selected blocks");
+        tutorialChoice(res, "scm/blacklisted", "SCM: blacklisted blocks");
+        tutorialChoice(res, "scm/candidates", "SCM: detected controllable blocks");
+        for(var group : scmConfigurationProfile.groups()) tutorialChoice(res, "scm/group/" + group.id(), "SCM group " + group.label() + ": blocks");
+        for(var group : LogisticsBindings.Group.values()) tutorialChoice(res, "scm/logistics/" + group.id(), "SCM logistics " + group.label() + ": blocks");
+        return res;
+    }
+
+    @Override
+    public int tutorialCount(String counter){
+        if(draft == null) return -1;
+        return switch(counter){
+            case "graph/nodes" -> activeNodes().size();
+            case "graph/wires" -> activeEdges().size();
+            case "scm/groups" -> (int)scmConfigurationProfile.groups().stream().filter(group -> !group.units().isEmpty()).count();
+            case "scm/assigned" -> scmConfigurationProfile.groups().stream().mapToInt(group -> group.units().size()).sum();
+            case "scm/selected" -> scmConfigurationSelection.size();
+            case "scm/blacklisted" -> scmConfigurationProfile.excludedUnits().size();
+            case "scm/candidates" -> scmConfigurationCandidates.size();
+            default -> {
+                if(counter.startsWith("scm/group/")){
+                    String id = counter.substring("scm/group/".length());
+                    yield scmConfigurationProfile.groups().stream().filter(group -> group.id().equals(id)).mapToInt(group -> group.units().size()).sum();
+                }
+                if(counter.startsWith("scm/logistics/")){
+                    var group = LogisticsBindings.Group.fromId(counter.substring("scm/logistics/".length()));
+                    yield group == null ? -1 : scmConfigurationProfile.logistics().endpoints(group).size();
+                }
+                yield -1;
+            }
+        };
+    }
+
+    @Override
+    public List<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice> tutorialSchematicRenderers(){
+        var res = new ArrayList<com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialChoice>();
+        if(!tutorialSandbox) return res;
+        tutorialChoice(res, "scm", "ACC: SCM ship (opens the SCM tab)");
+        tutorialChoice(res, "scm_keep_tab", "ACC: SCM ship (keeps the current tab)");
+        return res;
+    }
+
+    @Override
+    public boolean applyTutorialSchematic(com.rieno.gadgetsandgizmos.lib.tutorial.TutorialSchematic schematic, String option){
+        if(!tutorialSandbox || schematic.bodies().isEmpty()) return false;
+        // Every body becomes its own preview sub-level; blocks are placed in the first body's frame like a live craft
+        var root = schematic.bodies().getFirst();
+        var rootInverse = root.orientation().conjugate();
+        var ids = new LinkedHashMap<UUID, UUID>();
+        for(var body : schematic.bodies()) ids.put(body.id(), UUID.nameUUIDFromBytes(("guided_tutorial_schematic:" + schematic.id() + ":" + body.id())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        UUID rootId = ids.get(root.id());
+        var candidates = new CompoundTag();
+        ListTag preview = new ListTag(), units = new ListTag(), views = new ListTag();
+        CompoundTag profile = null;
+        boolean thrusters = false, wheels = false, wings = false;
+        for(var body : schematic.bodies()){
+            UUID bodyId = ids.get(body.id());
+            if(!bodyId.equals(rootId)){
+                var view = new CompoundTag();
+                view.putUUID("Id", bodyId);
+                views.add(view);
+            }
+            var turn = body.orientation();
+            var relative = new org.joml.Quaternionf(rootInverse).mul(turn).normalize();
+            for(var block : body.blocks()){
+                if(block.state().isAir()) continue;
+                if(preview.size() >= com.rieno.gadgetsandgizmos.lib.scm.ScmCapacity.MAX_PREVIEW_BLOCKS) break;
+                var at = turn.transform(new org.joml.Vector3f(block.pos().getX(), block.pos().getY(), block.pos().getZ()))
+                        .add((float)(body.corner().x - root.corner().x), (float)(body.corner().y - root.corner().y), (float)(body.corner().z - root.corner().z));
+                rootInverse.transform(at);
+                var entry = new CompoundTag();
+                entry.putUUID("SubLevelId", bodyId);
+                entry.putLong("Position", block.pos().asLong());
+                entry.put("State", NbtUtils.writeBlockState(block.state()));
+                entry.putDouble("RootX", at.x); entry.putDouble("RootY", at.y); entry.putDouble("RootZ", at.z);
+                entry.putFloat("Qx", relative.x); entry.putFloat("Qy", relative.y); entry.putFloat("Qz", relative.z); entry.putFloat("Qw", relative.w);
+                preview.add(entry);
+                // Without a live craft there are no control adapters, so blocks are classified the way auto-detect and the
+                // filters classify them; the category doubles as the candidate's adapter kind
+                String kind = ScmLiveSubLevelPreviewRenderer.autoDetectKind(block.state());
+                String path = BuiltInRegistries.BLOCK.getKey(block.state().getBlock()).getPath();
+                thrusters |= kind.equals("thruster");
+                wheels |= com.rieno.gadgetsandgizmos.lib.scm.ScmVehicleClassifier.isGroundRunningGear(path);
+                wings |= path.contains("wing") || path.contains("airfoil") || path.contains("flap");
+                if((block.nbt() != null || !kind.isEmpty()) && units.size() < com.rieno.gadgetsandgizmos.lib.scm.ScmCapacity.MAX_CONTROL_UNITS)
+                    units.add(new ScmConfigurationProfile.UnitReference(bodyId, block.pos(), kind).toTag());
+                if(block.nbt() != null && profile == null) profile = AdvancedContraptionControllerBlockEntity.schematicScmProfile(block.nbt(), block.pos(), bodyId);
+            }
+        }
+        if(preview.isEmpty()) return false;
+        candidates.put("PreviewBlocks", preview);
+        candidates.put("Units", units);
+        candidates.put("ViewSubLevels", views);
+        candidates.put("DockingConnectors", new ListTag());
+        candidates.putString("DetectedVehicleType", com.rieno.gadgetsandgizmos.lib.scm.ScmVehicleClassifier.suggestAvailable(wheels, wings));
+        candidates.putString("DetectedSteeringType", ScmSteeringMode.CUSTOM.id());
+        candidates.putBoolean("HasThrusters", thrusters);
+        candidates.put("DefaultOrientation", ScmOrientation.fromMount(Direction.NORTH, Direction.UP).toTag());
+        // Detection and assignment need a map identity, which a live controller would have allocated
+        if(profile == null) profile = new CompoundTag();
+        if(!profile.hasUUID("MapId")) profile.putUUID("MapId", rootId);
+        boolean layout = !tutorialScmSchematic;
+        tutorialScmSchematic = true;
+        scmConfigurationDirty = false;
+        scmConfigurationSavePending = false;
+        applyScmConfigurationSnapshot(rootId, false, "", profile, candidates);
+        if(layout && minecraft != null) resize(minecraft, width, height);
+        if(!option.equals("scm_keep_tab") && !option.equals("keep_tab")) openTutorialTab("scm");
+        return true;
+    }
+
+    @Override
+    public List<String> tutorialDemoKeys(){ return List.of("linker_targets"); }
+
+    // Show demo linker targets beside the controller without contacting the server
+    @Override
+    public boolean applyTutorialDemo(String key, com.google.gson.JsonArray entries){
+        if(!key.equals("linker_targets")) return false;
+        var nodes = new ArrayList<ControllerDiscoveryNode>();
+        BlockPos origin = menu.getContentPos() == null ? BlockPos.ZERO : menu.getContentPos();
+        for(int idx = 0; idx < entries.size(); idx++){
+            if(!entries.get(idx).isJsonObject()) continue;
+            var entry = entries.get(idx).getAsJsonObject();
+            // The value is a target kind, or a block id whose kind is classified the way discovery does it
+            String value = entry.has("value") ? entry.get("value").getAsString().strip() : "";
+            var valueBlock = ResourceLocation.tryParse(value);
+            boolean isBlock = value.contains(":") && valueBlock != null && BuiltInRegistries.BLOCK.containsKey(valueBlock);
+            var kind = isBlock ? com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryService.classifyKind(valueBlock) : ControllerDiscoveryKind.byId(value);
+            String label = entry.has("label") && !entry.get("label").getAsString().isBlank() ? entry.get("label").getAsString()
+                    : (isBlock && kind == ControllerDiscoveryKind.UNKNOWN ? BuiltInRegistries.BLOCK.get(valueBlock).getName().getString()
+                    : Component.translatable(kind.translationKey()).getString()) + " " + (idx + 1);
+            String block = entry.has("block") ? entry.get("block").getAsString() : isBlock ? value : "";
+            nodes.add(new ControllerDiscoveryNode("tutorial_demo_" + idx, kind, "tutorial_demo", block, label,
+                    menu.getContentSubLevelId(), origin.offset(idx + 1, 0, 0)));
+        }
+        liveGraphTargets.clear();
+        liveGraphTargets.addAll(sortedGraphTargets(mergeGraphTargets(currentGraphTargetSeeds(), nodes)));
+        // Lua's Wrap peripheral picker lists peripherals rather than graph targets, so every demo target also becomes a
+        // wrappable peripheral; earlier demo peripherals are replaced so repeated steps do not duplicate them
+        var peripherals = new ArrayList<>(luaPeripherals.stream().filter(val -> val.references().stream().noneMatch(ref -> ref.startsWith("tutorial_demo_"))).toList());
+        var targets = new ArrayList<>(luaPeripheralTargets.stream().filter(val -> !val.nodeId().startsWith("tutorial_demo_")).toList());
+        var counts = new java.util.HashMap<String, Integer>();
+        for(var node : nodes){
+            peripherals.add(tutorialPeripheral(node, counts));
+            targets.add(node);
+        }
+        luaPeripherals = List.copyOf(peripherals);
+        luaPeripheralTargets = List.copyOf(targets);
+        if(luaEditor != null) luaEditor.refresh();
+        return true;
+    }
+
+    // A demo target as Lua sees it: the type and methods come from a detached block entity of its block (or the first block of
+    // its kind), resolved through the same peripheral bindings as linked targets; names follow the live <type>_<n> pattern
+    private com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral tutorialPeripheral(ControllerDiscoveryNode node, java.util.Map<String, Integer> counts){
+        var aliases = node.label().isBlank() ? List.<String>of() : List.of(node.label());
+        var block = tutorialDemoBlock(node);
+        com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral described = null;
+        if(block instanceof net.minecraft.world.level.block.EntityBlock entity){
+            try{
+                var be = entity.newBlockEntity(node.blockPos() == null ? BlockPos.ZERO : node.blockPos(), block.defaultBlockState());
+                if(be != null) described = com.rieno.gadgetsandgizmos.content.advanced.AccLuaHost.describe(be, Direction.UP, "", aliases, List.of(node.nodeId()));
+            }catch(RuntimeException | LinkageError err){
+                com.mojang.logging.LogUtils.getLogger().debug("No Lua methods for tutorial demo target {}", node.blockId(), err);
+            }
+        }
+        String type = described != null ? described.type() : node.kind().id().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+        String name = type.replace(':', '_') + "_" + (counts.merge(type, 1, Integer::sum) - 1);
+        return new com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral(name, type, aliases,
+                described == null ? List.of() : described.methods(), List.of(node.nodeId()));
+    }
+    private static final java.util.Map<ControllerDiscoveryKind, java.util.Optional<net.minecraft.world.level.block.Block>> TUTORIAL_KIND_BLOCKS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static net.minecraft.world.level.block.Block tutorialDemoBlock(ControllerDiscoveryNode node){
+        var id = ResourceLocation.tryParse(node.blockId());
+        if(id != null && BuiltInRegistries.BLOCK.containsKey(id)) return BuiltInRegistries.BLOCK.get(id);
+        return TUTORIAL_KIND_BLOCKS.computeIfAbsent(node.kind(), kind -> {
+            for(var block : BuiltInRegistries.BLOCK){
+                if(block instanceof net.minecraft.world.level.block.EntityBlock
+                        && com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryService.classifyKind(BuiltInRegistries.BLOCK.getKey(block)) == kind)
+                    return java.util.Optional.of(block);
+            }
+            return java.util.Optional.empty();
+        }).orElse(null);
+    }
+
+    // Prepare a step: open modals, add or select nodes, change the library view or centre a node
+    @Override
+    public boolean applyTutorialSetup(com.rieno.gadgetsandgizmos.lib.tutorial.GuidedTutorial.Setup setup){
+        String target = setup.target();
+        switch(setup.type()){
+            case "open" -> { return openTutorialModal(target); }
+            case "close" -> { closeTutorialModals(); return true; }
+            case "tab" -> { return openTutorialTab(target); }
+            case "add_node" -> {
+                double x = graphCenterX(), y = graphCenterY();
+                String[] at = setup.value().split(",");
+                if(at.length == 2){
+                    try{ x = Double.parseDouble(at[0].strip()); y = Double.parseDouble(at[1].strip()); }
+                    catch(NumberFormatException err){ return false; }
+                }
+                var node = addNode(tutorialNodeType(target), x, y);
+                if(node == null) return false;
+                selectOnly(node.id());
+                return true;
+            }
+            case "select" -> {
+                var node = tutorialNode(target);
+                if(node == null) return false;
+                selectOnly(node.id());
+                return true;
+            }
+            case "reveal" -> { return revealTutorialBrowserEntry(tutorialNodeType(target)); }
+            case "expand" -> { collapsedCategories.remove(target); return true; }
+            case "collapse" -> { collapsedCategories.add(target); return true; }
+            case "search" -> {
+                if(nodeSearch == null) return false;
+                nodeSearch.setValue(target);
+                return true;
+            }
+            case "inspect" -> {
+                var hit = tutorialPortHit(target);
+                if(hit == null) return false;
+                setPortInspectorPinned(hit, true);
+                return true;
+            }
+            case "close_inspectors" -> {
+                loadPortInspectorPins();
+                if(inspectorPins == null) return false;
+                for(var port : List.copyOf(inspectorPins.ports(portInspectorScope()))){
+                    var node = findNode(port.nodeId());
+                    if(node != null) setPortInspectorPinned(new PortHit(node, port.name(), port.output()), false);
+                }
+                return true;
+            }
+            // Open a menu exactly as a right-click at the target's centre would
+            case "context_menu" -> {
+                closeTutorialModals();
+                var region = target.equals("canvas") ? tutorialRegion(graphLeft(), graphTop(), graphRight() - graphLeft(), graphBottom() - graphTop())
+                        : tutorialTargets().get(target);
+                if(region == null || region.empty()) return false;
+                rightClickGraph(region.x() + region.width() / 2.0, region.y() + region.height() / 2.0);
+                return contextMenu != null || miniBrowser != null;
+            }
+            case "dropdown" -> {
+                int split = target.lastIndexOf('.');
+                var node = split <= 0 ? null : tutorialNode(target.substring(0, split));
+                var options = tutorialSettingOptions(target);
+                if(node == null || options.isEmpty()) return false;
+                String setting = target.substring(split + 1);
+                closeTutorialModals();
+                if(setting.startsWith("@")){
+                    openPropertyDropdown(node, setting.substring(1), screenX(node.x()), screenY(node.y()) + 14, Math.max(120, nodeWidth(node) * zoom), options);
+                }else{
+                    var pos = portPosition(node, setting, false);
+                    openOptionDropdown(node, setting, nodeInputs(node).getOrDefault(setting, "string"), pos.x() + 8, pos.y() - 6, 140, options);
+                }
+                return optionDropdown != null;
+            }
+            case "focus" -> {
+                var node = tutorialNode(target);
+                if(node == null) return false;
+                panX = (graphRight() - graphLeft()) / 2.0 - (node.x() + nodeWidth(node) / 2.0) * zoom;
+                panY = (graphBottom() - graphTop()) / 2.0 - (node.y() + nodeHeight(node) / 2.0) * zoom;
+                clearGraphRenderCache();
+                return true;
+            }
+            default -> { return false; }
+        }
+    }
+
+    // Open the node library, expand the node's category and scroll so its entry sits in the upper third of the list
+    private boolean revealTutorialBrowserEntry(String type){
+        var definition = nodeBrowserDefinitions().stream().filter(val -> val.id().equals(type)).findFirst().orElse(null);
+        if(definition == null) return false;
+        if(blockBrowserOpen) setBlockBrowserOpen(false);
+        if(leftSidebarCollapsed) setTutorialLibraryOpen(true);
+        collapsedCategories.remove(browserCategory(definition));
+        if(nodeSearch != null && !nodeSearch.getValue().isEmpty()) nodeSearch.setValue("");
+        int offset = 0;
+        for(BrowserEntry entry : nodeBrowserEntries("")){
+            if(!entry.category() && entry.id().equals(type)){
+                browserScroll = Math.max(0, offset - Math.max(1, nodeBrowserBottom() - 82)/3);
+                return true;
+            }
+            offset += browserEntryRowHeight(entry);
+        }
+        return false;
+    }
+    private void setTutorialLibraryOpen(boolean open){
+        leftSidebarCollapsed = !open;
+        if(minecraft != null) init(minecraft, width, height);
+    }
+
+    // Resolve last, selected, type or type/<n> to a node on the active graph
+    private AdvancedGraphDocument.Node tutorialNode(String target){
+        var nodes = activeNodes();
+        String key = tutorialNodeType(target);
+        if(nodes.isEmpty()) return null;
+        if(key.equals("last")) return nodes.getLast();
+        if(key.equals("selected")) return nodes.stream().filter(node -> selectedNodes.contains(node.id())).findFirst().orElse(null);
+        int split = key.lastIndexOf('/');
+        int index = 1;
+        if(split > 0){
+            try{ index = Integer.parseInt(key.substring(split + 1)); key = key.substring(0, split); }
+            catch(NumberFormatException err){ index = 1; }
+        }
+        String type = key;
+        return nodes.stream().filter(node -> node.type().equals(type)).skip(Math.max(0, index - 1)).findFirst().orElse(null);
+    }
+
+    // port/<key>/<in|out>/<port> or node/<key> (the whole-node inspector) as a port hit
+    private PortHit tutorialPortHit(String target){
+        if(target.startsWith("port/")){
+            String rest = target.substring(5);
+            int portSplit = rest.lastIndexOf('/'), sideSplit = portSplit <= 0 ? -1 : rest.lastIndexOf('/', portSplit - 1);
+            if(sideSplit <= 0) return null;
+            var node = tutorialNode(rest.substring(0, sideSplit));
+            String side = rest.substring(sideSplit + 1, portSplit);
+            return node == null ? null : new PortHit(node, rest.substring(portSplit + 1), side.equals("out"));
+        }
+        var node = tutorialNode(target);
+        return node == null ? null : new PortHit(node, GraphPortInspectorPins.Port.node(node.id()).name(), true);
+    }
+
+    private boolean openTutorialModal(String target){
+        switch(target){
+            case "linker" -> setLinkerOpen(true);
+            case "share" -> setShareModalOpen(true);
+            case "tools_menu" -> toolsMenuOpen = true;
+            case "templates" -> openTemplatePicker();
+            case "versions" -> { if(!graphHistoryOpen) toggleGraphHistory(); }
+            case "theme_editor" -> openThemeEditor();
+            case "mini_browser" -> openMiniBrowser((graphLeft() + graphRight()) / 2 - MINI_BROWSER_WIDTH / 2, graphTop() + 24, null, null, true);
+            case "function_plotter" -> openFunctionPlotter();
+            case "block_browser" -> setBlockBrowserOpen(true);
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    private void closeTutorialModals(){
+        toolsMenuOpen = false;
+        if(linkerOpen) setLinkerOpen(false);
+        if(shareModalOpen) setShareModalOpen(false);
+        templatePicker = false;
+        graphHistoryOpen = false;
+        if(themeEditorOpen) closeThemeEditor();
+        if(miniBrowser != null) closeMiniBrowser();
+        if(hudOpen) closeHud();
+        if(frequencyModalOpen) closeFrequencyEditor(false);
+        graphTargetPickerOpen = false;
+        contextMenu = null;
+        optionDropdown = null;
+    }
+
+    private boolean openTutorialTab(String tab){
+        switch(tab){
+            case "lua" -> openLuaEditor(null);
+            case "scm" -> selectScmGraphTab();
+            case "main_graph" -> selectGraphTab(null);
+            default -> { return false; }
+        }
+        return tutorialTab().equals(tab);
+    }
+
+    @Override
+    public List<String> tutorialActionTypes(){
+        return List.of("node", "wire", "node_value", "selected", "tab", "lua_contains", "inspecting");
+    }
+
+    // Check sandbox graph state so lessons can require real edits
+    @Override
+    public boolean testTutorialAction(com.rieno.gadgetsandgizmos.lib.tutorial.GuidedTutorial.Requirement action){
+        if(draft == null) return false;
+        String target = action.target();
+        return switch(action.type()){
+            case "node" -> activeNodes().stream().filter(node -> node.type().equals(tutorialNodeType(target))).count() >= tutorialMinimum(action.value());
+            case "wire" -> tutorialWire(target, action.value());
+            case "node_value" -> tutorialValueMatches(tutorialSettingValue(target), action.value());
+            case "selected" -> activeNodes().stream().anyMatch(node -> selectedNodes.contains(node.id()) && node.type().equals(tutorialNodeType(target)));
+            case "tab" -> target.equals(tutorialTab());
+            case "inspecting" -> {
+                var hit = tutorialPortHit(target);
+                yield hit != null && isPortInspectorPinned(hit);
+            }
+            case "lua_contains" -> !action.value().isEmpty() && draft.luaFunctions().stream().anyMatch(function ->
+                    (target.equals("any") || function.name().equals(target))
+                            && function.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE).contains(action.value()));
+            default -> false;
+        };
+    }
+
+    private static String tutorialNodeType(String target){ return target.startsWith("node/") ? target.substring(5) : target; }
+    private static int tutorialMinimum(String val){
+        try{ return val.isBlank() ? 1 : Math.max(1, Integer.parseInt(val.strip())); }
+        catch(NumberFormatException err){ return 1; }
+    }
+
+    // Match type.port endpoints so lessons do not depend on generated node ids
+    private boolean tutorialWire(String from, String to){
+        int split = from.lastIndexOf('.'), targetSplit = to.lastIndexOf('.');
+        if(split <= 0 || targetSplit <= 0) return false;
+        var types = new java.util.HashMap<String, String>();
+        activeNodes().forEach(node -> types.put(node.id(), node.type()));
+        return activeEdges().stream().anyMatch(edge -> from.substring(0, split).equals(types.get(edge.fromNode()))
+                && from.substring(split + 1).equals(edge.fromPort()) && to.substring(0, targetSplit).equals(types.get(edge.toNode()))
+                && to.substring(targetSplit + 1).equals(edge.toPort()));
+    }
+
+    private static com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion tutorialRegion(int x, int y, int width, int height){
+        return new com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion(x, y, width, height);
+    }
+    private static com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion tutorialRegion(UiRect rect){
+        return tutorialRegion(rect.x(), rect.y(), rect.width(), rect.height());
     }
 
     // Mark this screen as an off-screen display projection before it is initialized
@@ -1499,6 +2529,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             sendScmConfiguration("scm_permissions_open", new CompoundTag());
         }
         detectLinkerSlotChanges();
+        if(tutorialSandbox){ tickPracticeBinding(); tickTutorialLua(); }
         reportProfilerSample();
         syncFrequencyNode();
         if (++structuredDataSyncTicks >= 20) {
@@ -1578,6 +2609,19 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphProfilerSimulated = graphProfilerPanel.simulated();
         PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerGraphProfilerRequestPayload(
                 menu.containerId, draftSessionId, enabled, graphProfilerSimulated));
+    }
+
+    public static void applyComputeBudget(com.rieno.gadgetsandgizmos.acc.AccComputeBudgetPayload payload){
+        var screen = Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen open && !open.tutorialSandbox ? open : liveScreen.get();
+        if(screen == null || screen.menu.containerId != payload.containerId()) return;
+        screen.computeBudget = com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Report.fromTag(payload.budget());
+    }
+
+    // Refuse additions the synced RAM budget cannot hold
+    private boolean computeRamAllows(int nodes, int wires){
+        if(draft == null || computeBudget().ramAllows(draft.totalNodeCount() + nodes, draft.totalEdgeCount() + wires)) return true;
+        showGraphToast("Not enough RAM to add to the graph", GraphActionToastSeverity.ERROR);
+        return false;
     }
 
     public static void applyGraphProfile(com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerGraphProfilePayload payload){
@@ -1727,7 +2771,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Publish the open graph snapshot
     private void publishOpenGraphSnapshot() {
-        if (draft == null || ++webGraphPublishTicks < 20) return;
+        if (tutorialSandbox || draft == null || ++webGraphPublishTicks < 20) return;
         webGraphPublishTicks = 0;
         String name = linkerShareName == null ? "" : linkerShareName.getValue().trim();
         if (name.isBlank()) name = title == null ? "Currently Open Graph" : title.getString();
@@ -1745,7 +2789,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (snapshot == null) return;
         AdvancedGraphDocument incoming = AdvancedGraphDocument.fromTag(snapshot.scheduleDraft());
         if (incoming.nodes().isEmpty()) return;
-        ShippingScheduleGraph.ensureTemplate(incoming);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlocks.SHIP_CONTROL_MODULE != null) ShippingScheduleGraph.ensureTemplate(incoming);
         int currentRevision = savedScheduleDraft == null ? Integer.MIN_VALUE : savedScheduleDraft.revision();
         if (scheduleDraft != null && !scheduleDraft.nodes().isEmpty()
                 && incoming.revision() < currentRevision) {
@@ -1770,6 +2814,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Initialize the advanced contraption controller
     @Override
     protected void init() {
+        if(!tutorialSandbox) liveScreen = new java.lang.ref.WeakReference<>(this);
         finishCommentGroupLabelEdit();
         if (!projectionScreen && AccGuiScaleOverride.apply(hasScmWorkspace() ? 800 : 0)) {
             return;
@@ -2000,6 +3045,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             addWidget(field);
         }
 
+        hudResetTime = new EditBox(font, 0, 0, 64, 14, Component.literal("Reset Time (seconds)"));
+        hudResetTime.setResponder(val -> updateHudDoubleField("ResetTime", val, 0, Double.MAX_VALUE));
+        hudResetTime.setVisible(false);
+        hudResetTime.setBordered(false);
+        addWidget(hudResetTime);
+
         UiRect initialShareBounds = shareModalBounds();
         linkerShareName = new EditBox(font, initialShareBounds.x() + 16,
                 initialShareBounds.y() + 34, initialShareBounds.width() - 32, 18,
@@ -2052,7 +3103,6 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                         .bounds(layoutRight() - 522, 5, 126, 18).build();
         chunkLoadingButton.visible = hasScmWorkspace();
         addRenderableWidget(chunkLoadingButton);
-        addToolbarButton(layoutRight() - 304, blockBrowserOpen ? "EMI/JEI: On" : "EMI/JEI: Off", btn -> setBlockBrowserOpen(!blockBrowserOpen));
         addToolbarButton(layoutRight() - 220, "Linker", btn -> setLinkerOpen(!linkerOpen));
         addToolbarButton(layoutRight() - 154, "Share", btn -> setShareModalOpen(!shareModalOpen));
         addToolbarButton(layoutRight() - 88, "Tools", btn -> toolsMenuOpen = !toolsMenuOpen);
@@ -2072,6 +3122,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         requestDiscoveryRefresh();
         sendLinkerAction("linker_targets", new CompoundTag(), 0);
         if(storedTargetsEditor != null) storedTargetsEditor.init(minecraft, width, height);
+        applyTutorialSandboxStart();
     }
 
     // Add the toolbar button
@@ -2263,7 +3314,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         drawGraphActionToast(graphics);
         if(themeColorPicker != null && themeColorPicker.isOpen()){
-            themeColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY);
+            recordTutorialModal("theme_color_picker", () -> themeColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY));
         }
     }
 
@@ -5179,6 +6230,21 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int y = graphTop() + 5;
         graphics.fill(x - 2, y - 2, x + font.width(text) + 2, y + font.lineHeight + 1, 0x990B1118);
         graphics.drawString(font, text, x, y, 0xFFE7F4FF, false);
+        drawComputeBudget(graphics);
+    }
+
+    // Show each required compute resource in the canvas's top right, matching the FPS readout
+    private void drawComputeBudget(GuiGraphics graphics){
+        if(v2Ui || draft == null || !computeBudget().required().any()) return;
+        int right = Math.min(graphRight(), rightSidebarHandleX()) - 5;
+        // Sit below the graph search bar whenever it is shown in the same corner
+        int y = graphSearchVisible() ? graphSearchBounds().y() + graphSearchBounds().height() + 6 : graphTop() + 5;
+        for(var line : computeBudget().lines(draft.totalNodeCount(), draft.totalEdgeCount())){
+            int x = right - font.width(line.text());
+            graphics.fill(x - 2, y - 2, right + 2, y + font.lineHeight + 1, 0x990B1118);
+            graphics.drawString(font, line.text(), x, y, line.exceeded() ? 0xFFFF6B6B : 0xFFE7F4FF, false);
+            y += font.lineHeight + 4;
+        }
     }
 
     // Show deprecated node guidance immediately, including nodes saved inside graph functions
@@ -5922,6 +6988,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Add a custom worker node and append it to the selected execution chain when possible.
     private void addWorkerAutomationNode(String type) {
         if (!isNodeAvailableInEditor(type) || activeNodes().size() >= AdvancedGraphDocument.maxNodes()) return;
+        if (!computeRamAllows(1, 0)) return;
         checkpoint();
         AdvancedGraphDocument.Node previous = selectedNode();
         UiRect canvas = workerAutomationCanvasBounds();
@@ -5955,56 +7022,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Draw the Worker Graph canvas and live task state
     private void drawWorkerGraphWorkspace(GuiGraphics graphics, int mouseX, int mouseY) {
-        int left = graphLeft();
-        int top = graphTop();
-        int right = graphRight();
-        int bottom = graphBottom();
-        graphics.fill(left, top, right, bottom,
-                v2Ui ? AdvancedControllerV2Theme.CANVAS_BACKGROUND : 0xFF101820);
-        WorkerPodBlockEntity pod = workerPod();
-        int cardWidth = Math.min(430, Math.max(180, right - left - 48));
-        int cardX = left + Math.max(24, (right - left - cardWidth) / 2);
-        int cardY = top + 34;
-        renderAdvancedPanel(graphics, cardX, cardY, cardWidth, 164);
-        graphics.drawString(font, "Worker Base Station", cardX + 14, cardY + 11,
-                interfaceAccentTextColor(), false);
-        if (pod == null) {
-            graphics.drawString(font, "Attach a Worker Pod or add one to the Linker in SCM mode.",
-                    cardX + 14, cardY + 42, interfaceSecondaryColor(), false);
-            return;
-        }
-        var profile = pod.profile();
-        var task = pod.task();
-        graphics.drawString(font, "Assigned", cardX + 14, cardY + 39, interfaceMutedColor(), false);
-        graphics.drawString(font, pod.workerSnapshots().size() + " mannequins", cardX + 104, cardY + 39,
-                interfaceSecondaryColor(), false);
-        graphics.drawString(font, "Status", cardX + 14, cardY + 59, interfaceMutedColor(), false);
-        graphics.drawString(font, trim(pod.status(), 44), cardX + 104, cardY + 59,
-                interfaceSecondaryColor(), false);
-        graphics.drawString(font, "Resource", cardX + 14, cardY + 79, interfaceMutedColor(), false);
-        graphics.drawString(font, task.resource().type().id() + "  " + task.resource().id(),
-                cardX + 104, cardY + 79, interfaceSecondaryColor(), false);
-        graphics.drawString(font, "Progress", cardX + 14, cardY + 99, interfaceMutedColor(), false);
-        graphics.drawString(font, task.completedAmount() + " / " + task.requestedAmount(),
-                cardX + 104, cardY + 99, interfaceSecondaryColor(), false);
-        int progressX = cardX + 14;
-        int progressY = cardY + 124;
-        int progressWidth = cardWidth - 28;
-        graphics.fill(progressX, progressY, progressX + progressWidth, progressY + 9,
-                v2Ui ? AdvancedControllerV2Theme.PANEL_BACKGROUND : 0xFF18232D);
-        double progress = task.requestedAmount() <= 0L ? 0.0D
-                : (double) task.completedAmount() / (double) task.requestedAmount();
-        graphics.fill(progressX + 1, progressY + 1,
-                progressX + 1 + (int) Math.round((progressWidth - 2) * Mth.clamp(progress, 0.0D, 1.0D)),
-                progressY + 8, interfaceAccentTextColor());
-        graphics.drawString(font,
-                "Workers transfer items, fluids, FE and fuel between smart or manifested storage.",
-                cardX + 14, cardY + 144, interfaceMutedColor(), false);
-        drawWorkerEndpoints(graphics, pod, cardX, cardY + 180, cardWidth);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadDrawWorkerGraphWorkspace(graphics, mouseX, mouseY);
     }
 
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_2
+
+
     // Draw the Linker endpoints and their current resources
-    private void drawWorkerEndpoints(GuiGraphics graphics, WorkerPodBlockEntity pod,
+    private void drawWorkerEndpoints(GuiGraphics graphics, com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod,
                                      int x, int y, int width) {
         int availableHeight = Math.max(0, graphBottom() - y - 14);
         if (availableHeight < 34) return;
@@ -6031,82 +7057,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
     }
 
+
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_2
     // Draw Worker Graph sidebars with the same ACC panel footprint
     private void drawWorkerSidebars(GuiGraphics graphics, int mouseX, int mouseY) {
-        WorkerPodBlockEntity pod = workerPod();
-        if (!leftSidebarCollapsed) {
-            int left = layoutLeft();
-            renderSidebarPanel(graphics, left, TOOLBAR_HEIGHT, LEFT_WIDTH,
-                    height - TOOLBAR_HEIGHT);
-            graphics.drawString(font, "Base Stations", left + 10, TOOLBAR_HEIGHT + 12,
-                    interfaceAccentTextColor(), false);
-            List<WorkerPodBlockEntity> pods = workerPods();
-            if (pods.isEmpty()) {
-                graphics.drawString(font, "No linked pod", left + 12, TOOLBAR_HEIGHT + 42,
-                        interfaceMutedColor(), false);
-            }
-            for (int index = 0; index < pods.size(); index++) {
-                WorkerPodBlockEntity listed = pods.get(index);
-                UiRect row = workerPodRowBounds(index);
-                renderAdvancedPanel(graphics, row.x(), row.y(), row.width(), row.height());
-                if (index == selectedWorkerPod) {
-                    graphics.renderOutline(row.x(), row.y(), row.width(), row.height(),
-                            interfaceAccentTextColor());
-                }
-                graphics.drawString(font, "Worker Pod " + (index + 1), row.x() + 8, row.y() + 4,
-                        interfaceSecondaryColor(), false);
-                graphics.drawString(font, listed.workerSnapshots().size() + " workers - " + trim(listed.status(), 18),
-                        row.x() + 8, row.y() + 16, interfaceMutedColor(), false);
-            }
-        }
-        if (rightSidebarCollapsed || graphProfilerActive()) {
-            setWorkerEditorsVisible(false);
-            return;
-        }
-        int right = graphRight();
-        int panelWidth = layoutRight() - right;
-        renderSidebarPanel(graphics, right, TOOLBAR_HEIGHT, panelWidth,
-                height - TOOLBAR_HEIGHT);
-        graphics.drawString(font, "Worker Setup", right + 10, TOOLBAR_HEIGHT + 12,
-                interfaceAccentTextColor(), false);
-        setWorkerEditorsVisible(true);
-        positionWorkerEditors(right + 8, panelWidth - 16);
-        graphics.drawString(font, "Name", right + 8, TOOLBAR_HEIGHT + 38,
-                interfaceMutedColor(), false);
-        graphics.drawString(font, "Resource ID", right + 8, TOOLBAR_HEIGHT + 82,
-                interfaceMutedColor(), false);
-        graphics.drawString(font, "Amount", right + 8, TOOLBAR_HEIGHT + 126,
-                interfaceMutedColor(), false);
-        drawWorkerButton(graphics, workerJobBounds(), "Job: " + workerJob.id(), mouseX, mouseY);
-        drawWorkerButton(graphics, workerTypeBounds(), "Type: " + workerResourceType.id(), mouseX, mouseY);
-        drawWorkerButton(graphics, workerModeBounds(), "Mode: " + workerMode.id(), mouseX, mouseY);
-        drawWorkerButton(graphics, workerSourceBounds(),
-                "From: " + workerEndpointLabel(workerSourceEndpoint), mouseX, mouseY);
-        if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
-            drawWorkerButton(graphics, workerProcessorBounds(),
-                    "Machine: " + workerEndpointLabel(workerProcessorEndpoint), mouseX, mouseY);
-        }
-        drawWorkerButton(graphics, workerDestinationBounds(),
-                (workerMode == WorkerWorkOrder.Mode.FROG_PORT ? "Frog Port: " : "To: ")
-                        + workerEndpointLabel(workerDestinationEndpoint), mouseX, mouseY);
-        drawWorkerButton(graphics, workerResourceBrowseBounds(), "...", mouseX, mouseY);
-        if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
-            graphics.drawString(font, "Output Resource", right + 8, TOOLBAR_HEIGHT + 314,
-                    interfaceMutedColor(), false);
-            graphics.drawString(font, "Output Amount", right + 8, TOOLBAR_HEIGHT + 358,
-                    interfaceMutedColor(), false);
-            drawWorkerButton(graphics, workerOutputBrowseBounds(), "...", mouseX, mouseY);
-        }
-        drawWorkerButton(graphics, workerEnabledBounds(), workerEnabled ? "Enabled" : "Disabled", mouseX, mouseY);
-        drawWorkerButton(graphics, workerConfiguredSelectionBounds(),
-                "Configure Workers: " + configuredWorkerIds.size(), mouseX, mouseY);
-        drawWorkerButton(graphics, workerSaveBounds(), "Apply Worker", mouseX, mouseY);
-        drawWorkerButton(graphics, workerRosterBounds(),
-                "Assign Mannequins: " + pod.assignedWorkerIds().size(), mouseX, mouseY);
-        if (!workerValidationMessage.isBlank()) {
-            graphics.drawString(font, trim(workerValidationMessage, 28), right + 8,
-                    workerSaveBounds().y() + 26, 0xFFFFA05A, false);
-        }
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadDrawWorkerSidebars(graphics, mouseX, mouseY);
     }
 
     // Draw one Worker Graph control
@@ -6661,7 +7618,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Check if the blocking overlay is open
     private boolean blockingOverlayOpen() {
-        return luaNameModal != null || imageSourceModal != null || helpModalOpen() || itemPickerOpen() || workerTargetPickerOpen || texturePickerOpen() || soundPickerOpen() || storedTargetsEditor != null || playerSelectOpen() || linkerOpen || shareModalOpen || templatePicker || optionDropdown != null || contextMenu != null
+        return luaNameModal != null || imageSourceModal != null || helpModalOpen() || itemPickerOpen() || workerTargetPickerOpen || texturePickerOpen() || soundPickerOpen() || storedTargetsEditor != null || boundHeadwearOpen || playerSelectOpen() || linkerOpen || shareModalOpen || templatePicker || optionDropdown != null || contextMenu != null
                 || miniBrowser != null || hudOpen || graphHistoryOpen || toolsMenuOpen || themeEditorOpen
                 || themeColorPicker != null || graphTargetPickerOpen || scmConfigurationOpen
                 || scmBlockPickerOpen || (graphColorPicker != null && graphColorPicker.isOpen());
@@ -8301,7 +9258,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // revisions are intentionally unrelated, allowing both editors to coexist.
     private void saveShippingScheduleDraft() {
         if (scheduleDraft == null || savedScheduleDraft == null) return;
-        ShippingScheduleGraph.ensureTemplate(scheduleDraft);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlocks.SHIP_CONTROL_MODULE != null) ShippingScheduleGraph.ensureTemplate(scheduleDraft);
         scheduleDraft.setViewport(schedulePanX, schedulePanY, scheduleZoom);
         int expectedRevision = savedScheduleDraft.revision();
         scheduleDraft.setRevision(expectedRevision + 1);
@@ -8325,7 +9282,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // the underlying pass an off-screen pointer so hidden buttons, nodes, and
     // slots cannot light up through a popup or modal.
     private boolean masksUnderlyingHover() {
-        return luaNameModal != null || imageSourceModal != null || graphColorPicker != null || helpModalOpen() || itemPickerOpen() || workerTargetPickerOpen || texturePickerOpen() || soundPickerOpen() || graphHistoryOpen || templatePicker || shareModalOpen || storedTargetsEditor != null || playerSelectOpen() || shipPermissionsOpen || scmConfigurationOpen || scmBlockPickerOpen || graphTargetPickerOpen
+        return luaNameModal != null || imageSourceModal != null || graphColorPicker != null || helpModalOpen() || itemPickerOpen() || workerTargetPickerOpen || texturePickerOpen() || soundPickerOpen() || graphHistoryOpen || templatePicker || shareModalOpen || storedTargetsEditor != null || boundHeadwearOpen || playerSelectOpen() || shipPermissionsOpen || scmConfigurationOpen || scmBlockPickerOpen || graphTargetPickerOpen
                 || toolsMenuOpen || themeEditorOpen
                 || themeColorPicker != null || hudColorPicker != null || optionDropdown != null
                 || scmWorkspaceDropdownOpen();
@@ -8441,19 +9398,19 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         drawHighlightedWire(graphics);
         if(itemPickerOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 700)){
-                itemPickerModal.render(graphics, font, width, height, mouseX, mouseY);
+                recordTutorialModal("item_picker", () -> itemPickerModal.render(graphics, font, width, height, mouseX, mouseY));
             }
             return;
         }
         if(texturePickerOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 900)){
-                texturePickerModal.render(graphics, font, width, height, mouseX, mouseY);
+                recordTutorialModal("texture_picker", () -> texturePickerModal.render(graphics, font, width, height, mouseX, mouseY));
             }
             return;
         }
         if(soundPickerOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 700)){
-                soundPickerModal.render(graphics, font, width, height, mouseX, mouseY, partialTick);
+                recordTutorialModal("sound_picker", () -> soundPickerModal.render(graphics, font, width, height, mouseX, mouseY, partialTick));
             }
             return;
         }
@@ -8472,6 +9429,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(shareModalOpen){
             try(var layer = GuiRenderLayer.push(graphics, 700)){
                 drawShareWindow(graphics, mouseX, mouseY);
+            }
+            return;
+        }
+        if(boundHeadwearOpen){
+            try(var layer = GuiRenderLayer.push(graphics, 700)){
+                boundHeadwearModal.setEntries(gogglesTrackerPairs());
+                boundHeadwearModal.render(graphics, font, width, height, mouseX, mouseY, partialTick, boundHeadwearLabels());
+                drawGraphActionToast(graphics);
             }
             return;
         }
@@ -8577,22 +9542,22 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         if(playerSelectOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 600)){
-                playerSelectModal.renderStyled(graphics, font, width, height, playerSelectAppearance(), mouseX, mouseY);
+                recordTutorialModal("player_select", () -> playerSelectModal.renderStyled(graphics, font, width, height, playerSelectAppearance(), mouseX, mouseY));
             }
         }
         if(imageSourceModal != null){
             try(var layer = GuiRenderLayer.push(graphics, 800)){
-                imageSourceModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS);
+                recordTutorialModal("image_source", () -> imageSourceModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS));
             }
         }
         if (graphColorPicker != null && graphColorPicker.isOpen()) {
             try(var layer = GuiRenderLayer.push(graphics, 500)){
-                graphColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY);
+                recordTutorialModal("color_picker", () -> graphColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY));
             }
         }
         if(hudColorPicker != null && hudColorPicker.isOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 500)){
-                hudColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY);
+                recordTutorialModal("hud_color_picker", () -> hudColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY));
             }
         }
         drawLuaNameModal(graphics, mouseX, mouseY, partialTick);
@@ -8717,6 +9682,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // actual SCM module attached. The normal graph editor remains available
     // on every controller.
     private boolean hasScmWorkspace() {
+        if (tutorialScmSchematic) return true;
         AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
         return controller != null && controller.isMountedOnShipControlModule();
     }
@@ -8730,30 +9696,33 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Check for the Worker Pod which contributes the Worker Graph tab
     private boolean hasWorkerWorkspace() {
+        // Consumer integration: addon_AdvancedContraptionControllerScreen_3
         return !workerPods().isEmpty();
+        // End consumer integration: addon_AdvancedContraptionControllerScreen_3
     }
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_4
+
 
     // Find all adjacent or SCM-linked Worker Pod base stations
-    private List<WorkerPodBlockEntity> workerPods() {
-        AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
-        return controller == null ? List.of() : WorkerPodBlockEntity.linkedPods(controller);
+    private List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> workerPods() {
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return List.of();
+        return workerTargets().loadWorkerPods();
     }
 
+
+
     // Get the selected attached Worker Pod
-    private WorkerPodBlockEntity workerPod() {
-        List<WorkerPodBlockEntity> pods = workerPods();
-        if (pods.isEmpty()) return null;
-        selectedWorkerPod = Mth.clamp(selectedWorkerPod, 0, pods.size() - 1);
-        return pods.get(selectedWorkerPod);
+    private com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity workerPod() {
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return null;
+        return workerTargets().loadWorkerPod();
     }
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_4
 
     // Get the selected pod's side relative to the ACC
     private Direction workerPodDirection() {
-        AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
-        WorkerPodBlockEntity selected = workerPod();
-        if (controller == null || selected == null) return Direction.NORTH;
-        BlockPos offset = selected.getBlockPos().subtract(controller.getBlockPos());
-        return Direction.getNearest(offset.getX(), offset.getY(), offset.getZ());
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return Direction.NORTH;
+        return workerTargets().loadWorkerPodDirection();
     }
 
     // Select and initialize the Worker Graph controls
@@ -8900,14 +9869,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Select one attached pod from the Worker Graph sidebar
     private void selectWorkerPod(int index) {
-        List<WorkerPodBlockEntity> pods = workerPods();
-        if (index < 0 || index >= pods.size()) return;
-        selectedWorkerPod = index;
-        loadWorkerPodConfiguration(pods.get(index));
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadSelectWorkerPod(index);
     }
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_5
+
+
 
     // Load the first selected worker or safe defaults from one base station
-    private void loadWorkerPodConfiguration(WorkerPodBlockEntity pod) {
+    private void loadWorkerPodConfiguration(com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod) {
         WorkerWorkOrder order = pod.workOrder();
         workerJob = pod.profile().job();
         workerResourceType = pod.task().resource().type();
@@ -8927,158 +9897,31 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         workerOutputAmount.setValue(Long.toString(order == null ? 1L : Math.max(1L, order.outputAmount())));
     }
 
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_5
+
     // Handle Worker Graph fields and configuration controls
     private boolean clickWorkerGraphWorkspace(double mouseX, double mouseY, int button) {
-        if (handleSidebarHandleClick(mouseX, mouseY, button)) return true;
-        if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
-        if (!leftSidebarCollapsed) {
-            List<WorkerPodBlockEntity> pods = workerPods();
-            for (int index = 0; index < pods.size(); index++) {
-                if (workerPodRowBounds(index).contains(mouseX, mouseY)) {
-                    selectWorkerPod(index);
-                    return true;
-                }
-            }
-        }
-        if (rightSidebarCollapsed) return true;
-        for (EditBox editor : List.of(workerName, workerResource, workerAmount,
-                workerOutputResource, workerOutputAmount)) {
-            if (editor.mouseClicked(mouseX, mouseY, button)) {
-                editor.setFocused(true);
-                setFocused(editor);
-                return true;
-            }
-        }
-        if (workerJobBounds().contains(mouseX, mouseY)) {
-            WorkerProfile.Job[] jobs = WorkerProfile.Job.values();
-            workerJob = jobs[(workerJob.ordinal() + 1) % jobs.length];
-            return true;
-        }
-        if (workerTypeBounds().contains(mouseX, mouseY)) {
-            WorkerResourceType[] types = WorkerResourceType.values();
-            workerResourceType = types[(workerResourceType.ordinal() + 1) % types.length];
-            if (workerResourceType == WorkerResourceType.ENERGY) {
-                workerResource.setValue("neoforge:energy");
-            }
-            return true;
-        }
-        if (workerModeBounds().contains(mouseX, mouseY)) {
-            WorkerWorkOrder.Mode[] modes = WorkerWorkOrder.Mode.values();
-            do{
-                workerMode = modes[(workerMode.ordinal() + 1) % modes.length];
-            }while(workerMode == WorkerWorkOrder.Mode.LOOKUP_RECIPE
-                    || workerMode == WorkerWorkOrder.Mode.LOOKUP_PROCESSING_RECIPE);
-            setWorkerEditorsVisible(true);
-            return true;
-        }
-        if (workerSourceBounds().contains(mouseX, mouseY)) {
-            openWorkerTargetPicker("", "source");
-            return true;
-        }
-        if (workerProcessorBounds().contains(mouseX, mouseY)
-                && (workerMode == WorkerWorkOrder.Mode.PROCESS
-                || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT)) {
-            openWorkerTargetPicker("", "processor");
-            return true;
-        }
-        if (workerDestinationBounds().contains(mouseX, mouseY)) {
-            openWorkerTargetPicker("", "destination");
-            return true;
-        }
-        if (workerResourceBrowseBounds().contains(mouseX, mouseY)) {
-            openWorkerResourcePicker("", "", false, workerResourceType);
-            return true;
-        }
-        if (workerOutputBrowseBounds().contains(mouseX, mouseY)
-                && (workerMode == WorkerWorkOrder.Mode.PROCESS
-                || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT)) {
-            openWorkerResourcePicker("", "", true, workerResourceType);
-            return true;
-        }
-        if (workerEnabledBounds().contains(mouseX, mouseY)) {
-            workerEnabled = !workerEnabled;
-            return true;
-        }
-        if (workerConfiguredSelectionBounds().contains(mouseX, mouseY)) {
-            openWorkerSelection("", false);
-            return true;
-        }
-        if (workerSaveBounds().contains(mouseX, mouseY)) {
-            saveWorkerConfiguration();
-            return true;
-        }
-        if (workerRosterBounds().contains(mouseX, mouseY)) {
-            openWorkerSelection("", true);
-            return true;
-        }
-        setFocused(null);
-        return true;
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return false;
+        return workerTargets().loadClickWorkerGraphWorkspace(mouseX, mouseY, button);
     }
 
     // Validate and send the Worker Graph setup through the open ACC menu
     private void saveWorkerConfiguration() {
-        ResourceLocation resourceId = ResourceLocation.tryParse(workerResource.getValue().strip());
-        if (resourceId == null) {
-            workerValidationMessage = "Invalid resource id";
-            return;
-        }
-        long amount;
-        try {
-            amount = Long.parseLong(workerAmount.getValue());
-        } catch (NumberFormatException ignored) {
-            workerValidationMessage = "Invalid amount";
-            return;
-        }
-        if (amount <= 0L) {
-            workerValidationMessage = "Amount must be positive";
-            return;
-        }
-        ResourceLocation outputResourceId = ResourceLocation.tryParse(workerOutputResource.getValue().strip());
-        if (outputResourceId == null) outputResourceId = resourceId;
-        long outputAmount = 0L;
-        if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
-            try {
-                outputAmount = Long.parseLong(workerOutputAmount.getValue());
-            } catch (NumberFormatException ignored) {
-                workerValidationMessage = "Invalid output amount";
-                return;
-            }
-            if (outputAmount <= 0L) {
-                workerValidationMessage = "Output amount must be positive";
-                return;
-            }
-        }
-        MenuConfigTarget target = MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId());
-        WorkerPodBlockEntity pod = workerPod();
-        if (pod == null) return;
-        List<UUID> assignedWorkers = List.copyOf(pod.assignedWorkerIds());
-        PacketDistributor.sendToServer(new WorkerPodConfigPayload(target, pod.podId(),
-                assignedWorkers, List.copyOf(configuredWorkerIds), true,
-                workerName.getValue(), workerJob, workerResourceType, resourceId, amount, workerEnabled,
-                workerMode, workerSourceEndpoint, workerDestinationEndpoint, workerProcessorEndpoint,
-                outputResourceId, outputAmount));
-        workerValidationMessage = "Configuration applied";
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadSaveWorkerConfiguration();
     }
 
     // Cycle through automatic routing and the live Linker endpoints
     private UUID cycleWorkerEndpoint(UUID current) {
-        WorkerPodBlockEntity pod = workerPod();
-        if (pod == null || pod.endpointSnapshots().isEmpty()) return null;
-        List<UUID> endpoints = pod.endpointSnapshots().stream().map(WorkerEndpointSnapshot::id).toList();
-        if (current == null) return endpoints.getFirst();
-        int index = endpoints.indexOf(current);
-        return index < 0 || index + 1 >= endpoints.size() ? null : endpoints.get(index + 1);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return null;
+        return workerTargets().loadCycleWorkerEndpoint(current);
     }
 
     // Get a compact endpoint selector label
     private String workerEndpointLabel(UUID endpointId) {
-        if (endpointId == null) return "Automatic";
-        WorkerPodBlockEntity pod = workerPod();
-        if (pod == null) return "Unavailable";
-        return pod.endpointSnapshots().stream()
-                .filter(endpoint -> endpoint.id().equals(endpointId))
-                .map(endpoint -> trim(endpoint.label(), 18))
-                .findFirst().orElse("Unavailable");
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return "";
+        return workerTargets().loadWorkerEndpointLabel(endpointId);
     }
 
     // Open the resource picker for a Worker Graph field or worker node port
@@ -9223,52 +10066,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Build the filtered resource list from linked contents or the full game registry
     private List<WorkerResourceChoice> workerResourceChoices() {
-        Map<ResourceLocation, Long> choices = new LinkedHashMap<>();
-        if (workerResourcePickerOutput) {
-            if (workerResourcePickerType == WorkerResourceType.ITEM) {
-                BuiltInRegistries.ITEM.keySet().stream()
-                        .filter(id -> !(BuiltInRegistries.ITEM.get(id) instanceof WorkerEnergyBatteryItem))
-                        .forEach(id -> choices.put(id, 0L));
-            } else if (workerResourcePickerType == WorkerResourceType.FLUID
-                    || workerResourcePickerType == WorkerResourceType.FUEL) {
-                BuiltInRegistries.FLUID.keySet().stream()
-                        .filter(id -> BuiltInRegistries.FLUID.get(id) != Fluids.EMPTY)
-                        .forEach(id -> choices.put(id, 0L));
-            } else {
-                choices.put(ResourceLocation.fromNamespaceAndPath("neoforge", "energy"), 0L);
-            }
-        } else {
-            List<WorkerPodBlockEntity> pods = workerResourcePickerNode.isBlank()
-                    ? (workerPod() == null ? List.of() : List.of(workerPod())) : workerPods();
-            for (WorkerPodBlockEntity pod : pods) {
-                for (WorkerEndpointSnapshot endpoint : pod.endpointSnapshots()) {
-                    for (WorkerEndpointSnapshot.ResourceAmount amount : endpoint.resources()) {
-                        boolean matchingType = amount.resource().type() == workerResourcePickerType
-                                || workerResourcePickerType == WorkerResourceType.FUEL
-                                && amount.resource().type() == WorkerResourceType.FLUID;
-                        if (amount.amount() <= 0L || !matchingType) continue;
-                        choices.merge(amount.resource().id(), amount.amount(), Long::sum);
-                    }
-                }
-            }
-        }
-        String query = workerResourceSearch.getValue().strip().toLowerCase(Locale.ROOT);
-        var itemFilter = ItemSearchQuery.compile(query);
-        return choices.entrySet().stream()
-                .map(entry -> new WorkerResourceChoice(entry.getKey(),
-                        workerResourceDisplayName(entry.getKey(), workerResourcePickerType), entry.getValue()))
-                .filter(entry -> {
-                    if(query.isBlank()) return true;
-                    if(workerResourcePickerType == WorkerResourceType.ITEM){
-                        return itemFilter.test(workerItemSearchEntries.computeIfAbsent(entry.id(),
-                                id -> ItemSearchQuery.item(id, new ItemStack(BuiltInRegistries.ITEM.get(id)))));
-                    }
-                    return entry.label().toLowerCase(Locale.ROOT).contains(query)
-                            || entry.id().toString().toLowerCase(Locale.ROOT).contains(query);
-                })
-                .sorted(Comparator.comparing(WorkerResourceChoice::label, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(choice -> choice.id().toString()))
-                .toList();
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return List.of();
+        return workerTargets().loadWorkerResourceChoices();
     }
 
     // Resolve the translated player-facing name shown by a worker resource picker row.
@@ -9370,31 +10169,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Open the multi-worker selector for one typed Worker Graph input.
     private void openWorkerSelection(String nodeId, String port, boolean roster) {
-        workerSelectionOpen = true;
-        workerSelectionRoster = roster;
-        workerSelectionNode = nodeId == null ? "" : nodeId;
-        workerSelectionPort = port == null || port.isBlank() ? "workers" : port;
-        WorkerPodBlockEntity pod = workerPod();
-        workerSelectionPod = pod == null ? null : pod.podId();
-        workerSelection.clear();
-        if (!workerSelectionNode.isBlank()) {
-            AdvancedGraphDocument.Node node = findNode(workerSelectionNode);
-            if (node != null) {
-                ListTag ids = node.data().getList("WorkerIds", Tag.TAG_STRING);
-                for (int index = 0; index < ids.size(); index++) {
-                    try {
-                        workerSelection.add(UUID.fromString(ids.getString(index)));
-                    } catch (IllegalArgumentException ignored) {
-                    }
-                }
-            }
-        } else if (roster && pod != null) {
-            workerSelection.addAll(pod.assignedWorkerIds());
-        } else {
-            workerSelection.addAll(configuredWorkerIds);
-        }
-        workerSelectionScroll = 0;
-        setWorkerEditorsVisible(false);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadOpenWorkerSelection(nodeId, port, roster);
     }
 
     // Close the multi-worker selector
@@ -9461,37 +10237,29 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Build the workers visible to the active multi-select purpose
     private List<WorkerChoice> workerChoices() {
-        List<WorkerPodBlockEntity> pods = workerSelectionNode.isBlank()
-                ? selectedWorkerPods() : workerPods();
-        Map<UUID, WorkerChoice> choices = new LinkedHashMap<>();
-        for (WorkerPodBlockEntity pod : pods) {
-            for (WorkerStatusSnapshot snapshot : pod.workerSnapshots()) {
-                choices.put(snapshot.workerId(), WorkerChoice.from(snapshot));
-            }
-            if (!workerSelectionRoster) continue;
-            UUID subLevelId = SimulatedHelper.getContainingSubLevelId(pod);
-            for (PlayerMannequinEntity mannequin : pod.assignableMannequins()) {
-                choices.putIfAbsent(mannequin.getUUID(), WorkerChoice.from(mannequin, subLevelId));
-            }
-        }
-        return choices.values().stream()
-                .sorted(Comparator.comparing(WorkerChoice::name, String.CASE_INSENSITIVE_ORDER))
-                .toList();
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return List.of();
+        return workerTargets().loadWorkerChoices();
     }
 
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_6
+
     // Resolve the pod selected when the modal opened
-    private List<WorkerPodBlockEntity> selectedWorkerPods() {
+    private List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> selectedWorkerPods() {
         if (workerSelectionPod == null) return List.of();
         return workerPods().stream().filter(pod -> workerSelectionPod.equals(pod.podId())).toList();
     }
 
+
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_6
     // Render a cached player-skin mannequin preview
     private void renderWorkerPreview(GuiGraphics graphics, WorkerChoice choice, int x, int y) {
+        // Consumer integration: addon_AdvancedContraptionControllerScreen_7
         if (minecraft == null || minecraft.level == null) return;
-        PlayerMannequinEntity preview = workerPreviewEntities.get(choice.id());
+        com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity preview = workerPreviewEntities.get(choice.id());
         if (preview == null) {
             try {
-                preview = CTEntityTypes.PLAYER_MANNEQUIN.get().create(minecraft.level);
+                preview = com.rieno.gadgetsandgizmos.registry.CTEntityTypes.PLAYER_MANNEQUIN.get().create(minecraft.level);
             } catch (RuntimeException ignored) {
                 return;
             }
@@ -9500,10 +10268,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             workerPreviewEntities.put(choice.id(), preview);
         }
         preview.setVariant(choice.skinVariant());
-        InventoryScreen.renderEntityInInventory(graphics, x, y, 20.0F,
+        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(graphics, x, y, 20.0F,
                 WORKER_PREVIEW_TRANSLATION, WORKER_PREVIEW_ROTATION,
                 WORKER_PREVIEW_CAMERA_ROTATION, preview);
+        // End consumer integration: addon_AdvancedContraptionControllerScreen_7
     }
+
 
     // Describe one worker's world or sub-level position
     private static String workerLocation(WorkerChoice choice) {
@@ -9549,35 +10319,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Apply a node worker set, setup worker set or base-station roster
     private void applyWorkerSelection() {
-        if (!workerSelectionNode.isBlank()) {
-            AdvancedGraphDocument.Node node = findNode(workerSelectionNode);
-            if (node == null) return;
-            checkpoint();
-            ListTag ids = new ListTag();
-            workerSelection.forEach(id -> ids.add(StringTag.valueOf(id.toString())));
-            node.data().put("WorkerIds", ids);
-            String port = nodeInputs(node).containsKey(workerSelectionPort) ? workerSelectionPort : "workers";
-            String type = nodeInputs(node).getOrDefault(port, "string");
-            putInputDefault(node, port, type, workerSelection.isEmpty()
-                    ? "All assigned workers" : workerSelection.size() + " selected workers");
-            selectOnly(node.id());
-            syncInspector();
-            return;
-        }
-        if (!workerSelectionRoster) {
-            configuredWorkerIds.clear();
-            configuredWorkerIds.addAll(workerSelection);
-            return;
-        }
-        WorkerPodBlockEntity pod = selectedWorkerPods().stream().findFirst().orElse(null);
-        if (pod == null) return;
-        configuredWorkerIds.retainAll(workerSelection);
-        sendWorkerRoster(pod, List.copyOf(workerSelection));
-        workerValidationMessage = "Worker roster applied";
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadApplyWorkerSelection();
     }
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_8
+
+
 
     // Send a roster-only update without replacing any worker queues
-    private void sendWorkerRoster(WorkerPodBlockEntity pod, List<UUID> assignedWorkers) {
+    private void sendWorkerRoster(com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod, List<UUID> assignedWorkers) {
         ResourceLocation resourceId = ResourceLocation.tryParse(workerResource.getValue().strip());
         if (resourceId == null) resourceId = ResourceLocation.withDefaultNamespace("air");
         ResourceLocation outputId = ResourceLocation.tryParse(workerOutputResource.getValue().strip());
@@ -9585,11 +10335,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         long amount = parsePositiveLong(workerAmount.getValue(), 1L);
         long outputAmount = parsePositiveLong(workerOutputAmount.getValue(), 1L);
         MenuConfigTarget target = MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId());
-        PacketDistributor.sendToServer(new WorkerPodConfigPayload(target, pod.podId(), assignedWorkers,
+        PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.WorkerPodConfigPayload(target, pod.podId(), assignedWorkers,
                 List.of(), false, workerName.getValue(), workerJob, workerResourceType, resourceId, amount,
                 workerEnabled, workerMode, workerSourceEndpoint, workerDestinationEndpoint,
                 workerProcessorEndpoint, outputId, outputAmount));
     }
+
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_8
 
     // Parse a positive worker amount for roster-only packets
     private static long parsePositiveLong(String value, long fallback) {
@@ -9681,35 +10434,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Build endpoint choices for one worker setup or graph target port.
     private List<WorkerTargetChoice> workerTargetChoices(String nodeId, String port) {
-        AdvancedGraphDocument.Node node = findNode(nodeId);
-        if (isWorkerReturnPodPicker(node, port)) {
-            List<WorkerTargetChoice> choices = new ArrayList<>();
-            for (WorkerPodBlockEntity pod : workerPods()) {
-                UUID subLevelId = SimulatedHelper.getContainingSubLevelId(pod);
-                WorkerEndpointSnapshot snapshot = new WorkerEndpointSnapshot(pod.podId(), subLevelId,
-                        pod.getBlockPos(), "Worker Pod " + pod.podId().toString().substring(0, 8),
-                        "createthrusters:worker_pod", false, false, List.of());
-                ControllerDiscoveryNode target = new ControllerDiscoveryNode("worker:pod:" + pod.podId(),
-                        ControllerDiscoveryKind.MACHINE, subLevelId == null ? "worker:world" : "worker:" + subLevelId,
-                        snapshot.blockId(), snapshot.label(), subLevelId, snapshot.position());
-                choices.add(new WorkerTargetChoice(snapshot, target));
-            }
-            return List.copyOf(choices);
-        }
-        Map<UUID, WorkerEndpointSnapshot> snapshots = new LinkedHashMap<>();
-        List<WorkerPodBlockEntity> pods = nodeId == null || nodeId.isBlank()
-                ? (workerPod() == null ? List.of() : List.of(workerPod())) : workerPods();
-        for (WorkerPodBlockEntity pod : pods) {
-            for (WorkerEndpointSnapshot snapshot : pod.endpointSnapshots()) {
-                snapshots.putIfAbsent(snapshot.id(), snapshot);
-            }
-        }
-        return snapshots.values().stream()
-                .filter(this::workerEndpointLinkedByScm)
-                .filter(snapshot -> !workerStorageTargetPicker(node, port) || snapshot.storageSelectorEligible())
-                .sorted(Comparator.comparing(WorkerEndpointSnapshot::label, String.CASE_INSENSITIVE_ORDER))
-                .map(snapshot -> new WorkerTargetChoice(snapshot, workerTargetDiscoveryNode(snapshot)))
-                .toList();
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return List.of();
+        return workerTargets().loadWorkerTargetChoices(nodeId, port);
     }
 
     // Name the target role from the graph node that opened the picker
@@ -10183,8 +10909,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             for(var linked : ContraptionNetworkLinkerData.readTargets(linker)){
                 if(!ContraptionNetworkLinkerData.nodeIdForTarget(linked).equals(target.nodeId())
                         || linked.faces().isEmpty()) continue;
-                var targetLevel = com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector
-                        .resolveTargetLevel(Minecraft.getInstance().level, linked.subLevelId());
+                var targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces
+                        .targetLevel(Minecraft.getInstance().level, linked.subLevelId());
                 if(targetLevel == null) break;
                 BlockPos support = linked.blockPos().relative(linked.faces().getFirst().face().getOpposite());
                 if(targetLevel.isLoaded(support)) return new ItemStack(targetLevel.getBlockState(support).getBlock().asItem());
@@ -10554,6 +11280,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private record WorkerResourceChoice(ResourceLocation id, String label, long amount) {
     }
 
+
     // Display one assigned mannequin in the multi-worker modal
     private record WorkerChoice(UUID id, String name, UUID subLevelId, BlockPos position,
                                 String status, String skinVariant, WorkerWorkOrder currentOrder,
@@ -10564,12 +11291,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     snapshot.currentOrder(), snapshot.plannedOrders().size());
         }
 
-        private static WorkerChoice from(PlayerMannequinEntity mannequin, UUID subLevelId) {
+        // Consumer integration: addon_AdvancedContraptionControllerScreen_9
+        private static WorkerChoice from(com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity mannequin, UUID subLevelId) {
             String name = mannequin.hasCustomName() ? mannequin.getCustomName().getString() : "Mannequin";
             return new WorkerChoice(mannequin.getUUID(), name, subLevelId, mannequin.blockPosition(),
                     "Available for assignment", mannequin.getVariant().id(), null, 0);
         }
+        // End consumer integration: addon_AdvancedContraptionControllerScreen_9
     }
+
 
     // Pair an endpoint snapshot with the graph target written to a worker node
     private record WorkerTargetChoice(WorkerEndpointSnapshot snapshot, ControllerDiscoveryNode target) {
@@ -10625,7 +11355,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (scheduleDraft == null) {
             scheduleDraft = menu.getInitialShippingScheduleDraft();
         }
-        ShippingScheduleGraph.ensureTemplate(scheduleDraft);
+        if(com.rieno.gadgetsandgizmos.registry.CTBlocks.SHIP_CONTROL_MODULE != null) ShippingScheduleGraph.ensureTemplate(scheduleDraft);
         if (savedScheduleDraft == null) {
             savedScheduleDraft = scheduleDraft.copy();
         }
@@ -10997,9 +11727,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     private void drawHelpModal(GuiGraphics graphics, int mouseX, int mouseY){
         try(var layer = GuiRenderLayer.push(graphics, 700)){
-            if(explanationModal != null) explanationModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS);
-            else if(shortcutsModal != null) shortcutsModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS);
-            else if(documentationModal != null) documentationModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS);
+            if(explanationModal != null) recordTutorialModal("explanation", () -> explanationModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS));
+            else if(shortcutsModal != null) recordTutorialModal("shortcuts", () -> shortcutsModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS));
+            else if(documentationModal != null) recordTutorialModal("documentation", () -> documentationModal.render(graphics, font, width, height, mouseX, mouseY, CTHelpModalAppearance.COLORS));
             drawGraphActionToast(graphics);
         }
     }
@@ -11032,6 +11762,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                             new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, uri.toString())));
                 }finally{ openingDocumentationLink = false; }
             });
+            // This mod's guided tutorials only, so G&G and the standalone ACC each list their own when both are installed;
+            // started from here and returning here when they end
+            if(!tutorialSandbox) documentationModal.withPage(new com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialCatalogPage(() -> this,
+                    com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialCatalog.Scope.of(tutorialScreenId().getNamespace())));
         }
         return true;
     }
@@ -11136,6 +11870,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         if(templatePicker || graphHistoryOpen){
             var bounds = graphVersionModal.screenBounds(width, height);
+            areas.add(new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
+        }
+        if(boundHeadwearOpen){
+            var bounds = boundHeadwearModal.screenBounds(width, height);
             areas.add(new Rect2i(bounds.x(), bounds.y(), bounds.width(), bounds.height()));
         }
         if (contextMenu != null) {
@@ -11245,17 +11983,72 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(bounds.width() == 0) return;
         AdvancedControllerV2Theme.drawPanel(
                 graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height());
-        graphics.drawString(font, "ZOOM", bounds.x() + 8, bounds.y() + 6,
+        var metrics = v2StatusMetrics();
+        boolean stacked = bounds.height() > V2_STATUS_ROW_HEIGHT;
+        // Zoom and node count keep the bottom row; compute readouts share it or take the row above
+        int y = bounds.bottom() - V2_STATUS_ROW_HEIGHT;
+        graphics.drawString(font, "ZOOM", bounds.x() + 8, y + 6,
                 AdvancedControllerV2Theme.MUTED, false);
-        graphics.drawString(font, zoomLabel, bounds.x() + 41, bounds.y() + 6,
+        graphics.drawString(font, zoomLabel, bounds.x() + 41, y + 6,
                 AdvancedControllerV2Theme.PRIMARY, false);
         AdvancedControllerV2Theme.fill(
-                graphics, bounds.x() + 41 + font.width(zoomLabel) + 8, bounds.y() + 4,
-                bounds.x() + 42 + font.width(zoomLabel) + 8, bounds.y() + 15,
+                graphics, bounds.x() + 41 + font.width(zoomLabel) + 8, y + 4,
+                bounds.x() + 42 + font.width(zoomLabel) + 8, y + 15,
                 AdvancedControllerV2Theme.BORDER);
-        graphics.drawString(font, nodeLabel,
-                bounds.right() - font.width(nodeLabel) - 8, bounds.y() + 6,
-                AdvancedControllerV2Theme.SECONDARY, false);
+        if(metrics.isEmpty()){
+            graphics.drawString(font, nodeLabel,
+                    bounds.right() - font.width(nodeLabel) - 8, y + 6,
+                    AdvancedControllerV2Theme.SECONDARY, false);
+            return;
+        }
+        int nodesX = bounds.x() + 41 + font.width(zoomLabel) + 17;
+        graphics.drawString(font, nodeLabel, nodesX, y + 6, AdvancedControllerV2Theme.SECONDARY, false);
+        int x = nodesX + font.width(nodeLabel);
+        if(stacked){
+            AdvancedControllerV2Theme.fill(graphics, bounds.x() + 1, y, bounds.right() - 1, y + 1,
+                    AdvancedControllerV2Theme.BORDER_SOFT);
+            y = bounds.y();
+            x = bounds.x();
+        }
+        for(int idx = 0; idx < metrics.size(); idx++){
+            var metric = metrics.get(idx);
+            if(idx > 0 || !stacked){
+                AdvancedControllerV2Theme.fill(graphics, x + 8, y + 4, x + 9, y + 15, AdvancedControllerV2Theme.BORDER);
+                x += 9;
+            }
+            x += 8;
+            graphics.drawString(font, metric.label(), x, y + 6, AdvancedControllerV2Theme.MUTED, false);
+            x += font.width(metric.label()) + 5;
+            graphics.drawString(font, metric.value(), x, y + 6,
+                    metric.exceeded() ? AdvancedControllerV2Theme.DANGER : AdvancedControllerV2Theme.PRIMARY, false);
+            x += font.width(metric.value());
+        }
+        // Expand or collapse the readouts with the same glyphs as the sidebar handles
+        UiRect chevron = v2StatusChevronBounds(bounds);
+        AdvancedControllerV2Theme.fill(graphics, chevron.x(), chevron.y() + 4, chevron.x() + 1, chevron.y() + 15, AdvancedControllerV2Theme.BORDER);
+        graphics.drawString(font, v2StatusChevron(), chevron.x() + 9, chevron.y() + 6, AdvancedControllerV2Theme.SECONDARY, false);
+    }
+
+    private String v2StatusChevron(){ return computeBudgetExpanded ? "<" : ">"; }
+
+    // Get the chevron at the right of the readout row, including its divider
+    private UiRect v2StatusChevronBounds(UiRect bounds){
+        int width = 17 + font.width(v2StatusChevron());
+        return new UiRect(bounds.right() - width, bounds.y(), width, V2_STATUS_ROW_HEIGHT);
+    }
+
+    // Get the compute readouts shown in the V2 status panel while requirements are enabled
+    private List<com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Line> v2StatusMetrics(){
+        if(draft == null || !computeBudget().required().any()) return List.of();
+        return computeBudgetExpanded ? computeBudget().lines(draft.totalNodeCount(), draft.totalEdgeCount())
+                : computeBudget().compactLines(draft.totalNodeCount(), draft.totalEdgeCount());
+    }
+
+    // Measure the compute readouts as they are drawn after a divider each
+    private int v2StatusMetricsWidth(List<com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Line> metrics){
+        int width = 0;
+        for(var metric : metrics) width += 17 + font.width(metric.label()) + 5 + font.width(metric.value());
+        return metrics.isEmpty() ? 0 : width + 17 + font.width(v2StatusChevron());
     }
 
     // Draw the V2 minimap
@@ -11311,8 +12104,20 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         String nodeLabel = "NODES: " + activeNodes().size();
         int panelWidth = Math.max(126, font.width(zoomLabel) + font.width(nodeLabel) + 48);
         if(graphRight() - graphLeft() < panelWidth + 72) return new UiRect(graphLeft(), graphBottom(), 0, 0);
-        return new UiRect(graphLeft() + 62, graphBottom() - 27, panelWidth, 19);
+        var metrics = v2StatusMetrics();
+        if(metrics.isEmpty()) return new UiRect(graphLeft() + 62, graphBottom() - 27, panelWidth, V2_STATUS_ROW_HEIGHT);
+        int metricsWidth = v2StatusMetricsWidth(metrics);
+        int baseWidth = 41 + font.width(zoomLabel) + 17 + font.width(nodeLabel);
+        int available = v2MinimapBounds().x() - 8 - (graphLeft() + 62);
+        // Extend the row when the readouts fit beside the minimap, otherwise stack them above zoom and node count
+        if(baseWidth + metricsWidth + 8 <= available)
+            return new UiRect(graphLeft() + 62, graphBottom() - 27, baseWidth + metricsWidth + 8, V2_STATUS_ROW_HEIGHT);
+        int width = Math.max(panelWidth, metricsWidth - 9 + 8);
+        return new UiRect(graphLeft() + 62, graphBottom() - 27 - V2_STATUS_ROW_HEIGHT, width, V2_STATUS_ROW_HEIGHT * 2);
     }
+    private static final int V2_STATUS_ROW_HEIGHT = 19;
+    // Compute readouts start collapsed to percentages and keep the player's choice for the session
+    private static boolean computeBudgetExpanded;
 
     // Get the V2 minimap bounds
     private UiRect v2MinimapBounds() {
@@ -11357,6 +12162,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private boolean clickV2Overlay(double mouseX, double mouseY, int btn) {
         if (graphRight() - graphLeft() < 170 || graphBottom() - graphTop() < 120) {
             return false;
+        }
+        UiRect status = v2CanvasStatusBounds();
+        if (btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && status.width() > 0 && !v2StatusMetrics().isEmpty()
+                && v2StatusChevronBounds(status).contains(mouseX, mouseY)) {
+            computeBudgetExpanded = !computeBudgetExpanded;
+            return true;
         }
         UiRect minimap = v2MinimapBounds();
         if (minimap.contains(mouseX, mouseY)) {
@@ -13168,6 +13979,20 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             case "frequency", "target" -> 0xFF9B8DF1;
             case "list", "map" -> 0xFF65C8D0;
             case "widget" -> 0xFF7CB8DD;
+            // Worker graph ports
+            case "worker" -> 0xFF54A9EE;
+            case "worker_group" -> 0xFF3D7FC2;
+            case "container_selector" -> 0xFFBC8A55;
+            case "item_payload" -> 0xFFF0C94D;
+            case "fluid_payload" -> 0xFF4E9CF5;
+            case "fe_payload" -> 0xFFFF8A3D;
+            case "item_filter" -> 0xFFA0E05A;
+            case "fluid_filter" -> 0xFF3FC1E8;
+            case "tag_filter" -> 0xFFF2E6A0;
+            case "position" -> 0xFF2FB8A0;
+            case "entity" -> 0xFFE5795C;
+            case "task_request" -> 0xFFE05FA0;
+            case "failure_reason" -> 0xFFB33A3A;
             default -> 0xFFB0BAC5;
         };
     }
@@ -14046,30 +14871,22 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Send one explicit player-name skin lookup for the selected worker
     private void applyWorkerSkin(WorkerChoice worker) {
-        if (worker == null || workerSkinName == null || workerSkinLookupPending) return;
-        WorkerPodBlockEntity pod = workerPodFor(worker.id());
-        if (pod == null) {
-            workerSkinLookupSuccess = false;
-            workerSkinLookupMessage = "Worker Pod unavailable";
-            return;
-        }
-        MenuConfigTarget target = MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId());
-        workerSkinLookupWorker = worker.id();
-        workerSkinLookupPending = true;
-        workerSkinLookupSuccess = false;
-        workerSkinLookupMessage = "Looking up player...";
-        PacketDistributor.sendToServer(new WorkerSkinChangePayload(target, pod.podId(), worker.id(),
-                workerSkinName.getValue()));
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadApplyWorkerSkin(worker);
     }
 
+    // Consumer integration: addon_AdvancedContraptionControllerScreen_10
+
     // Find the linked pod which currently owns one selected worker
-    private WorkerPodBlockEntity workerPodFor(UUID workerId) {
+    private com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity workerPodFor(UUID workerId) {
         if (workerId == null) return null;
         return workerPods().stream()
                 .filter(pod -> pod.assignedWorkerIds().contains(workerId))
                 .findFirst().orElse(null);
     }
 
+
+    // End consumer integration: addon_AdvancedContraptionControllerScreen_10
     // Get the top edge of the selected node's resource-filter preview.
     private int workerGraphFilterPreviewTop(AdvancedGraphDocument.Node node, int panelWidth) {
         int top = workerGraphInspectorFieldsTop();
@@ -14557,44 +15374,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Draw SCM-linked target summaries instead of the normal graph inspector in Worker Graph mode.
     private void drawWorkerGraphNetwork(GuiGraphics graphics) {
-        if (rightSidebarCollapsed) return;
-        int right = graphRight();
-        renderSidebarPanel(graphics, right, TOOLBAR_HEIGHT, layoutRight() - right, height - TOOLBAR_HEIGHT);
-        graphics.drawString(font, "Worker Network", right + 10, TOOLBAR_HEIGHT + 12,
-                interfaceAccentTextColor(), false);
-        int y = TOOLBAR_HEIGHT + 34;
-        Map<UUID, WorkerEndpointSnapshot> endpoints = new LinkedHashMap<>();
-        for (WorkerPodBlockEntity pod : workerPods()) {
-            for (WorkerEndpointSnapshot endpoint : pod.endpointSnapshots()) endpoints.putIfAbsent(endpoint.id(), endpoint);
-        }
-        for (WorkerEndpointSnapshot endpoint : endpoints.values()) {
-            if (y + 28 > height) break;
-            graphics.drawString(font, trim(endpoint.label(), 26), right + 10, y,
-                    interfaceSecondaryColor(), false);
-            String summary = endpoint.resources().isEmpty() ? "Machine / empty" : endpoint.resources().stream()
-                    .limit(1).map(resource -> resource.resource().id() + " " + resource.amount())
-                    .findFirst().orElse("Machine / empty");
-            graphics.drawString(font, trim(summary, 29), right + 14, y + 12,
-                    interfaceMutedColor(), false);
-            y += 30;
-        }
-        if (endpoints.isEmpty()) {
-            graphics.drawString(font, "Link targets in SCM mode.", right + 10, y,
-                    interfaceMutedColor(), false);
-        }
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return;
+        workerTargets().loadDrawWorkerGraphNetwork(graphics);
     }
 
     // Get the controller-wide roster without treating a pod as a worker owner.
     private List<WorkerChoice> workerGraphWorkers() {
-        Map<UUID, WorkerChoice> workers = new LinkedHashMap<>();
-        for (WorkerPodBlockEntity pod : workerPods()) {
-            for (WorkerStatusSnapshot snapshot : pod.workerSnapshots()) {
-                workers.put(snapshot.workerId(), WorkerChoice.from(snapshot));
-            }
-        }
-        return workers.values().stream()
-                .sorted(Comparator.comparing(WorkerChoice::name, String.CASE_INSENSITIVE_ORDER))
-                .toList();
+        if(com.rieno.gadgetsandgizmos.registry.CTBlockEntities.WORKER_POD == null) return List.of();
+        return workerTargets().loadWorkerGraphWorkers();
     }
 
     // Add a Worker Graph palette command to the live controller graph.
@@ -15066,8 +15853,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         });
         BuiltInRegistries.ITEM.stream().forEach(item -> {
             ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-            if (item instanceof WorkerEnergyBatteryItem || id == null
+// Consumer integration: addon_AdvancedContraptionControllerScreen_11
+if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem || id == null
                     || (!query.isBlank() && !id.toString().contains(query))) return;
+// End consumer integration: addon_AdvancedContraptionControllerScreen_11
+
             groups.computeIfAbsent(id.getNamespace() + " items", ignored -> new ArrayList<>())
                     .add(new RegistryEntry(id.toString(), new ItemStack(item), false));
         });
@@ -15645,6 +16435,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Save the UI preferences
     private void saveUiPreferences() {
+        if (tutorialSandbox) return;
         AdvancedControllerUiPreferences.save(new AdvancedControllerUiPreferences.State(
                 leftSidebarCollapsed, rightSidebarCollapsed,
                 inspectorOptionsCollapsed, inspectorTargetsCollapsed, inspectorVariablesCollapsed,
@@ -16570,6 +17361,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(templatePicker) return handleTemplateClick(mouseX, mouseY, button);
         if(shareModalOpen) return handleShareWindowClick(mouseX, mouseY, button);
         if(storedTargetsEditor != null){ storedTargetsEditor.mouseClicked(mouseX, mouseY, button); return true; }
+        if(boundHeadwearOpen){
+            boundHeadwearModal.setEntries(gogglesTrackerPairs());
+            return boundHeadwearModal.mouseClicked(font, width, height, mouseX, mouseY, button, this::closeBoundHeadwear);
+        }
         if(linkerOpen){
             for(int action = 0; action < 3; action++){
                 if(!linkerActionBounds(action).contains(mouseX, mouseY)) continue;
@@ -16586,6 +17381,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(linkerOpen){
             for(int action : new int[]{AdvancedContraptionControllerMenu.BIND_GOGGLES, AdvancedContraptionControllerMenu.UNBIND_GOGGLES}){
                 if(!gogglesActionBounds(action).contains(mouseX, mouseY)) continue;
+                if(action == AdvancedContraptionControllerMenu.UNBIND_GOGGLES && menu.getGogglesInputStack().isEmpty()){
+                    if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT) openBoundHeadwear();
+                    return true;
+                }
                 boolean enabled = action == AdvancedContraptionControllerMenu.BIND_GOGGLES ? menu.canBindGoggles() : menu.canUnbindGoggles();
                 if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT && enabled && minecraft.gameMode != null){
                     sendLinkerAction(action == AdvancedContraptionControllerMenu.BIND_GOGGLES
@@ -16978,9 +17777,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Check if this is a controller utility item
     private static boolean isControllerUtilityItem(ItemStack stack) {
         return stack != null && !stack.isEmpty()
-                && (stack.getItem() instanceof ContraptionNetworkLinkerItem
-                || com.rieno.gadgetsandgizmos.content.PhysicsGogglesItem
-                .isFunctionalGoggles(stack));
+                && (stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker
+                || com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(stack));
     }
 
     // Get the active slot
@@ -17074,6 +17872,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return true;
         }
         if(storedTargetsEditor != null){ storedTargetsEditor.mouseDragged(mouseX, mouseY, button, dragX, dragY); return true; }
+        if(boundHeadwearOpen) return boundHeadwearModal.mouseDragged(width, height, mouseX, mouseY, button);
         if(bodyValueEditor != null) return bodyValueEditor.mouseDragged(mouseX, mouseY, button);
         if(playerSelectOpen()) return true;
         if(hudColorPicker != null && hudColorPicker.isOpen())
@@ -17328,6 +18127,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return true;
         }
         if(storedTargetsEditor != null){ storedTargetsEditor.mouseReleased(mouseX, mouseY, button); return true; }
+        if(boundHeadwearOpen) return boundHeadwearModal.mouseReleased(mouseX, mouseY, button);
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) canvasDragHeld = false;
         if(bodyValueEditor != null) return bodyValueEditor.mouseReleased(mouseX, mouseY, button);
         if(playerSelectOpen()) return true;
@@ -17632,6 +18432,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return true;
         }
         if(storedTargetsEditor != null){ storedTargetsEditor.mouseScrolled(mouseX, mouseY, scrollX, scrollY); return true; }
+        if(boundHeadwearOpen) return boundHeadwearModal.mouseScrolled(width, height, mouseX, mouseY, scrollY);
         if(playerSelectOpen()) return playerSelectModal.mouseScrolled(scrollY);
         if(hudColorPicker != null && hudColorPicker.isOpen()) return true;
         if (graphColorPicker != null && graphColorPicker.isOpen()) return true;
@@ -17951,6 +18752,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return true;
         }
         if(storedTargetsEditor != null){ storedTargetsEditor.keyPressed(keyCode, scanCode, modifiers); return true; }
+        if(boundHeadwearOpen) return boundHeadwearModal.keyPressed(keyCode, scanCode, modifiers, this::closeBoundHeadwear);
         if(bodyValueEditor != null) return bodyValueEditor.keyPressed(keyCode, scanCode, modifiers);
         if(graphSearch != null && graphSearch.visible && graphSearch.isFocused()){
             if(keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) jumpGraphSearch(hasShiftDown());
@@ -18278,6 +19080,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return true;
         }
         if(storedTargetsEditor != null){ storedTargetsEditor.charTyped(codePoint, modifiers); return true; }
+        if(boundHeadwearOpen) return boundHeadwearModal.charTyped(codePoint, modifiers);
         if(graphTargetPickerOpen && !graphTargetPickerBlockTab){ graphTargetGrid.charTyped(codePoint, modifiers); return true; }
         if(workerTargetPickerOpen){ workerTargetGrid.charTyped(codePoint, modifiers); return true; }
         if(graphTargetPickerOpen && graphTargetPickerBlockTab && graphTargetAliasEditor != null
@@ -19950,6 +20753,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     GraphActionToastSeverity.ERROR);
             return;
         }
+        if (!replacing && !computeRamAllows(0, 1)) return;
         checkpoint();
         AdvancedGraphPortNormalizer.ConnectResult result = AdvancedGraphPortNormalizer.connect(activeNodes(), activeEdges(),
                 UUID.randomUUID().toString(), fromNode, fromPort, toNode, toPort);
@@ -19999,6 +20803,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void insertReroute(AdvancedGraphDocument.Edge edge, double mouseX, double mouseY) {
         if (activeNodes().size() >= AdvancedGraphDocument.maxNodes()
                 || activeEdges().size() >= AdvancedGraphDocument.MAX_EDGES) return;
+        if (!computeRamAllows(1, 1)) return;
         AdvancedGraphDocument.Node from = findNode(edge.fromNode());
         AdvancedGraphDocument.Node to = findNode(edge.toNode());
         if (from == null || to == null) return;
@@ -20062,6 +20867,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private AdvancedGraphDocument.Node addNode(String type, double graphX, double graphY,
                                                boolean registerVariable) {
         if (!isNodeAvailableInEditor(type) || activeNodes().size() >= AdvancedGraphDocument.maxNodes()) return null;
+        if (!computeRamAllows(1, 0)) return null;
         if("createthrusters:lua".equals(type)){ promptLuaFunction(true, graphX, graphY); return null; }
         checkpoint();
         var luaFunction = type.startsWith(AdvancedLuaFunctions.PREFIX) ? AdvancedLuaFunctions.find(draft, type.substring(AdvancedLuaFunctions.PREFIX.length())) : null;
@@ -20496,6 +21302,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (draft.totalNodeCount() + function.nodes().size() > AdvancedGraphDocument.maxNodes()) {
             return "The converted function would exceed the graph node limit.";
         }
+        if (!computeBudget().ramAllows(draft.totalNodeCount() + function.nodes().size(), draft.totalEdgeCount() + function.edges().size())) {
+            return "Not enough RAM for the converted function.";
+        }
         if (draft.totalEdgeCount() + function.edges().size() > AdvancedGraphDocument.MAX_EDGES) {
             return "The converted function would exceed the graph connection limit.";
         }
@@ -20780,6 +21589,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 AdvancedGraphSelection.copy(sessionClipboard, pasteableNodes, pasteableGroups);
         if (!pasteableGraph.nodes().isEmpty()
                 && activeNodes().size() >= AdvancedGraphDocument.maxNodes()) return;
+        if (!computeRamAllows(pasteableGraph.nodes().size(), pasteableGraph.edges().size())) return;
         checkpoint();
         selectedNodes.clear();
         ClipboardBounds bounds = clipboardBounds(pasteableGraph);
@@ -21709,7 +22519,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             }
             @Override public void changed(AdvancedGraphDocument.Node val, String source){ editLuaSource(val, source); }
         });
-        if(net.neoforged.fml.ModList.get().isLoaded("computercraft") && luaEditor.workspace().files() == null){
+        if(!tutorialSandbox && luaEditor.workspace().files() == null){
             var files = new com.rieno.gadgetsandgizmos.lib.client.ui.ScriptFileWorkspace(font, req -> sendLuaAction("lua_files", req, "", 0L));
             if(Minecraft.getInstance().isSingleplayer()) files.revealFiles(dir -> {
                 if(Minecraft.getInstance().isSingleplayer()) Util.getPlatform().openFile(dir.toFile());
@@ -21739,7 +22549,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     }
 
     private void saveLuaWorkspace(){
-        if(luaEditor == null || luaWorkspacePreferences == null) return;
+        if(tutorialSandbox || luaEditor == null || luaWorkspacePreferences == null) return;
         var state = luaEditor.workspace().state();
         if(state.equals(savedLuaWorkspace)) return;
         try{ luaWorkspacePreferences.save(controllerUiScope(),state); savedLuaWorkspace = state; }
@@ -21859,7 +22669,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 new com.rieno.gadgetsandgizmos.lib.client.ui.TextInputModal.Bounds(6, 72, 50, 14),
                 new com.rieno.gadgetsandgizmos.lib.client.ui.TextInputModal.Bounds(134, 72, 50, 14),
                 3, 8, 25, 0xFF29231A, CTCreateScreenHelper.LABEL_COLOR, 2));
-        try(var layer = GuiRenderLayer.push(graphics, 800)){ luaNameModal.render(graphics, width, height, mouseX, mouseY, partialTick); }
+        try(var layer = GuiRenderLayer.push(graphics, 800)){ recordTutorialModal("lua_name", () -> luaNameModal.render(graphics, width, height, mouseX, mouseY, partialTick)); }
     }
 
     private void requestLuaPeripherals(){
@@ -23578,7 +24388,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             if (activeController != null) {
                 String mode = activeController.getGraphTargetData(node, "display_mode").asString();
                 putInputDefault(node, "mode", "string",
-                        AccDisplayBlockEntity.normalizeDisplayMode(mode));
+                        com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.normalize(mode));
             }
             return;
         }
@@ -23724,7 +24534,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             AdvancedGraphDocument.Node node, ControllerDiscoveryNode target) {
         if (node == null || target == null || target.blockPos() == null
                 || (!"get_block_data".equals(node.type()) && !"set_block_data".equals(node.type()))
-                || !AeroworksControllerCompat.CONTROL_DESK.equalsIgnoreCase(target.blockId())
+                || !AeroworksControllerCompat.isConsoleBlockId(target.blockId())
                 || minecraft == null || minecraft.level == null) {
             return List.of();
         }
@@ -23775,9 +24585,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Get the graph target options
     private List<ControllerDiscoveryNode> graphTargetOptions(AdvancedGraphDocument.Node node) {
-        List<ControllerDiscoveryNode> opts = liveGraphTargets.isEmpty()
-                ? sortedGraphTargets(currentGraphTargetSeeds())
-                : List.copyOf(liveGraphTargets);
+        List<ControllerDiscoveryNode> opts = sortedGraphTargets(mergeGraphTargets(currentGraphTargetSeeds(), liveGraphTargets));
         if (node == null) return opts;
         if("camera".equals(node.type()) || "control_camera".equals(node.type())){
             return graphCameraTargetOptions();
@@ -23811,7 +24619,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Share linked camera choices between graph nodes and widget properties
     private List<ControllerDiscoveryNode> graphCameraTargetOptions(){
         return graphTargetOptions(null).stream().map(this::resolveDisplayLinkerTarget)
-                .filter(target -> "createthrusters:camera".equals(target.blockId())).toList();
+                .filter(target -> com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.isCamera(target.blockId())).toList();
     }
 
     // Check whether this presentation selects a separate live source
@@ -23824,20 +24632,18 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private List<ControllerDiscoveryNode> graphDisplaySourceOptions(AdvancedGraphDocument.Node node){
         List<ControllerDiscoveryNode> opts = graphDisplaySourceOptions();
         return "acc_display_camera_source".equals(node.type())
-                ? opts.stream().filter(target -> "createthrusters:camera".equals(target.blockId())).toList()
+                ? opts.stream().filter(target -> com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.isCamera(target.blockId())).toList()
                 : opts;
     }
 
     // Get the graph display source options
     private List<ControllerDiscoveryNode> graphDisplaySourceOptions() {
-        List<ControllerDiscoveryNode> opts = liveGraphTargets.isEmpty()
-                ? sortedGraphTargets(currentGraphTargetSeeds())
-                : List.copyOf(liveGraphTargets);
+        List<ControllerDiscoveryNode> opts = sortedGraphTargets(mergeGraphTargets(currentGraphTargetSeeds(), liveGraphTargets));
         return opts.stream().map(this::resolveDisplayLinkerTarget)
                 .filter(target -> {
                     if (isDisplayAdapterTarget(target)) return true;
                     var level = minecraft == null || minecraft.level == null ? null
-                            : SubLevelBlockEntityCollector.resolveTargetLevel(minecraft.level, target.subLevelId());
+                            : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(minecraft.level, target.subLevelId());
                     return level != null && target.blockPos() != null && level.isLoaded(target.blockPos())
                             && AccDisplaySourceRegistry.source(level.getBlockEntity(target.blockPos())) != null;
                 }).toList();
@@ -23846,11 +24652,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Resolve a linker plane to the block carrying its display or source
     private ControllerDiscoveryNode resolveDisplayLinkerTarget(ControllerDiscoveryNode target) {
         if (target == null || target.blockPos() == null
-                || !"createthrusters:contraption_network_linker_plane".equals(target.blockId())
+                || !com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(target.blockId())
                 || minecraft == null || minecraft.level == null) return target;
         ItemStack linker = menu.getCurrentLinkerStack();
         if (linker == null || linker.isEmpty()) return target;
-        var level = SubLevelBlockEntityCollector.resolveTargetLevel(minecraft.level, target.subLevelId());
+        var level = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(minecraft.level, target.subLevelId());
         if (level == null) return target;
         for (var linked : ContraptionNetworkLinkerData.readTargets(linker)) {
             if (!target.nodeId().equals(ContraptionNetworkLinkerData.nodeIdForTarget(linked))) continue;
@@ -23858,9 +24664,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 BlockPos support = linked.blockPos().relative(face.face().getOpposite());
                 if (!level.isLoaded(support)) continue;
                 var blockEntity = level.getBlockEntity(support);
-                if (!(blockEntity instanceof AccDisplayBlockEntity)
-                        && !(blockEntity instanceof UniversalDisplayAdapterBlockEntity)
-                        && AccDisplaySourceRegistry.source(blockEntity) == null) continue;
+                if (
+// Consumer integration: addon_AdvancedContraptionControllerScreen_12
+!(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlDisplay)
+                        && !(blockEntity instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity)
+                        && AccDisplaySourceRegistry.source(blockEntity) == null
+// End consumer integration: addon_AdvancedContraptionControllerScreen_12
+) continue;
                 var state = level.getBlockState(support);
                 return target.withBlockTarget(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
                         state.getBlock().getName().getString(), support);
@@ -23869,7 +24679,43 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         return target;
     }
 
+    // List every headwear bound to this controller so it can be renamed or unbound without inserting it
+    private void openBoundHeadwear(){
+        if(!setLinkerOpen(false)) return;
+        boundHeadwearModal.reset();
+        boundHeadwearOpen = true;
+    }
+
+    private void closeBoundHeadwear(){
+        boundHeadwearOpen = false;
+        boundHeadwearModal.reset();
+        setLinkerOpen(true);
+    }
+
+    private void sendBoundHeadwearAction(String action, UUID pairId, String name){
+        CompoundTag data = new CompoundTag();
+        data.putUUID("PairId", pairId);
+        if(name != null) data.putString("Name", name);
+        sendLinkerAction(action, data, 0);
+    }
+
+    private ItemStack boundHeadwearIcon(AdvancedContraptionControllerBlockEntity.GogglesTrackerPair pair){
+        ResourceLocation id = pair.itemId() == null ? null : ResourceLocation.tryParse(pair.itemId());
+        return id == null ? ItemStack.EMPTY : BuiltInRegistries.ITEM.getOptional(id).map(ItemStack::new).orElse(ItemStack.EMPTY);
+    }
+
+    private PaintedEditableListModal.Labels boundHeadwearLabels(){
+        String key = "createthrusters.advanced_controller.bound_headwear.";
+        return new PaintedEditableListModal.Labels(Component.translatable(key + "title"), Component.translatable(key + "header"),
+                Component.translatable(key + "empty"), Component.translatable(key + "footer"), Component.translatable(key + "rename"),
+                Component.translatable(key + "unbind"), Component.translatable("createthrusters.advanced_controller.list_modal.close"));
+    }
+
     private void sendLinkerAction(String action, CompoundTag data, int expectedRevision){
+        if(tutorialSandbox){
+            practiceLinkerAction(action, data, expectedRevision);
+            return;
+        }
         long requestId = "linker_targets".equals(action) ? 0L : GRAPH_ACTION_REQ_IDS.incrementAndGet();
         if(requestId > 0) pendingLinkerActions.add(requestId);
         PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new AdvancedContraptionControllerGraphPayload(
@@ -23880,23 +24726,166 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     public static void applyStoredTargets(MenuConfigTarget target, CompoundTag snapshot){
         if(!(Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen screen)
                 || !screen.matchesController(target.pos(), target.subLevelId())) return;
+        screen.receiveStoredTargets(snapshot);
+    }
+
+    private void receiveStoredTargets(CompoundTag snapshot){
         Set<String> previous = new HashSet<>();
-        for(var node : ContraptionNetworkLinkerData.toDiscoveryNodes(ContraptionNetworkLinkerData.readTargets(screen.storedLinkerTargets))){
+        for(var node : ContraptionNetworkLinkerData.toDiscoveryNodes(ContraptionNetworkLinkerData.readTargets(storedLinkerTargets))){
             previous.add(node.nodeId());
         }
-        screen.storedLinkerTargets = snapshot.copy();
-        screen.liveGraphTargets.removeIf(node -> previous.contains(node.nodeId()));
-        screen.refreshGraphTargetsFromMenu();
-        if(screen.storedTargetsRequested){
-            screen.storedTargetsRequested = false;
-            if(!screen.setLinkerOpen(false)) return;
+        storedLinkerTargets = snapshot.copy();
+        liveGraphTargets.removeIf(node -> previous.contains(node.nodeId()));
+        refreshGraphTargetsFromMenu();
+        if(storedTargetsRequested){
+            storedTargetsRequested = false;
+            if(!setLinkerOpen(false)) return;
             int revision = snapshot.getInt("Revision");
-            screen.storedTargetsEditor = new ContraptionNetworkLinkerScreen(snapshot, edited -> {
-                screen.sendLinkerAction("linker_stored", edited, revision);
-                screen.storedTargetsEditor = null;
-                screen.setLinkerOpen(true);
+            storedTargetsEditor = new ContraptionNetworkLinkerScreen(snapshot, edited -> {
+                sendLinkerAction("linker_stored", edited, revision);
+                storedTargetsEditor = null;
+                setLinkerOpen(true);
             });
-            screen.storedTargetsEditor.init(screen.minecraft, screen.width, screen.height);
+            storedTargetsEditor.init(minecraft, width, height);
+        }
+    }
+
+    // Tutorial sandboxes run linker actions on their own items and stored targets instead of the controller
+    private void practiceLinkerAction(String action, CompoundTag data, int expectedRevision){
+        switch(action){
+            case "bind_goggles", "unbind_goggles" -> {
+                if(!menu.startPracticeGogglesAction("bind_goggles".equals(action)
+                        ? AdvancedContraptionControllerMenu.BIND_GOGGLES : AdvancedContraptionControllerMenu.UNBIND_GOGGLES)){
+                    showGraphToast("Could not start binding: check the input and output slots", GraphActionToastSeverity.ERROR);
+                }
+            }
+            case "linker_pull", "linker_push" -> {
+                boolean pull = "linker_pull".equals(action), done = menu.practiceLinkerTargets(pull);
+                receiveStoredTargets(menu.practiceStoredTargets());
+                showGraphToast(done ? pull ? "Pulled Targets from the Linker" : "Pushed Targets to the Linker" : "Linker unavailable",
+                        done ? GraphActionToastSeverity.SUCCESS : GraphActionToastSeverity.ERROR);
+            }
+            case "linker_stored" -> {
+                boolean done = menu.editPracticeStoredTargets(data, expectedRevision);
+                receiveStoredTargets(menu.practiceStoredTargets());
+                showGraphToast(done ? "Stored Targets updated" : "Target collection changed",
+                        done ? GraphActionToastSeverity.SUCCESS : GraphActionToastSeverity.ERROR);
+            }
+            case "linker_targets" -> receiveStoredTargets(menu.practiceStoredTargets());
+            default -> {}
+        }
+    }
+
+    // Run the sandbox's Lua nodes locally: inputs come from defaults, constants and other Lua outputs, On Update and Lua
+    // pulses reach execEvent.on handlers, and ports, outputs, terminals and pulses appear like a live draft's
+    private void tickTutorialLua(){
+        if(draft == null || minecraft == null || minecraft.level == null) return;
+        if(tutorialLua == null) tutorialLua = new com.rieno.gadgetsandgizmos.lib.script.ScriptPreview();
+        tutorialLua.peripherals(luaPeripherals);
+        long now = minecraft.level.getGameTime();
+        var runs = new LinkedHashMap<String, TutorialLuaRun>();
+        for(var node : draft.nodes()) if("createthrusters:lua".equals(node.type()))
+            runs.put(node.id(), new TutorialLuaRun(node, draft.nodes(), draft.edges(), ""));
+        for(var function : draft.functions()) for(var node : function.nodes()) if("createthrusters:lua".equals(node.type()))
+            runs.put("function:" + function.id() + "/" + node.id(), new TutorialLuaRun(node, function.nodes(), function.edges(), "function:" + function.id() + "/"));
+        // Scripts not placed in the graph still run from their definition so the Lua tab shows their results
+        for(var function : draft.luaFunctions()){
+            if(runs.values().stream().anyMatch(run -> function.id().equals(run.node().data().getString(ScriptFunction.REFERENCE)))) continue;
+            var prototype = AdvancedLuaFunctions.prototype(function);
+            runs.put(prototype.id(), new TutorialLuaRun(prototype, List.of(prototype), List.of(), ""));
+        }
+        tutorialLua.retain(runs.keySet());
+        runs.forEach((key, run) -> {
+            var node = run.node();
+            var inputs = new LinkedHashMap<String, com.rieno.gadgetsandgizmos.lib.graph.GraphValue>();
+            var outputs = new LinkedHashMap<String, String>();
+            var execInputs = new HashSet<String>();
+            var execOutputs = new HashSet<String>();
+            AdvancedGraphCatalog.inputs(node).forEach((port, type) -> {
+                if("exec".equals(type)){ execInputs.add(port); return; }
+                var val = tutorialLuaInput(run, port);
+                inputs.put(port, GraphRuntime.toLibraryValue(val));
+                draftRuntimeInputs.put(key + ":" + port, val);
+            });
+            AdvancedGraphCatalog.outputs(node).forEach((port, type) -> {
+                if("exec".equals(type)) execOutputs.add(port);
+                else if(!Set.of("valid", "error", "busy", com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.INSTANCE).contains(port)) outputs.put(port, type);
+            });
+            tutorialLua.run(key, node.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE), inputs, outputs, execInputs, execOutputs);
+            // On Update fires every tick and a Lua pulse from the previous tick continues along its wires
+            for(var edge : run.edges()){
+                if(!edge.toNode().equals(node.id()) || !execInputs.contains(edge.toPort())) continue;
+                var from = run.nodes().stream().filter(val -> val.id().equals(edge.fromNode())).findFirst().orElse(null);
+                boolean fired = from != null && ("event_tick".equals(from.type())
+                        || tutorialLuaPulses.contains(run.scope() + from.id() + ":" + edge.fromPort()));
+                if(fired && tutorialLua.pulse(key, edge.toPort())) draftRuntimePulses.put(GraphRuntime.executionEdgeKey(edge), now);
+            }
+        });
+        var pulsed = new HashSet<String>();
+        tutorialLua.tick(new com.rieno.gadgetsandgizmos.lib.script.ScriptPreview.Listener(){
+            @Override public void completed(String key, com.rieno.gadgetsandgizmos.lib.script.ScriptResult res){
+                if(res.executed()) res.outputs().forEach((port, val) -> draftRuntimeOutputs.put(key + ":" + port, GraphRuntime.fromLibraryValue(val)));
+                draftRuntimeOutputs.put(key + ":valid", AdvancedGraphDocument.Value.bool(res.valid()));
+                draftRuntimeOutputs.put(key + ":error", AdvancedGraphDocument.Value.string(res.error()));
+            }
+            @Override public void outputs(String key, com.rieno.gadgetsandgizmos.lib.script.ScriptOutputChange change){
+                change.changed().forEach((port, val) -> draftRuntimeOutputs.put(key + ":" + port, GraphRuntime.fromLibraryValue(val)));
+                change.removed().forEach(port -> draftRuntimeOutputs.remove(key + ":" + port));
+            }
+            @Override public void ports(String key, com.rieno.gadgetsandgizmos.lib.script.ScriptPortChange change){
+                var run = runs.get(key);
+                var function = run == null ? null : AdvancedLuaFunctions.find(draft, run.node().data().getString(ScriptFunction.REFERENCE));
+                if(function == null) return;
+                var before = com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.snapshot(function.data());
+                com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.programmatic(function.data(), change.name(), change.output(),
+                        change.execution(), change.remove(), change.declaration());
+                if(before.equals(com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.snapshot(function.data()))) return;
+                AdvancedLuaFunctions.synchronize(draft);
+                clearGraphRenderCache();
+                simulatedDraft = null;
+            }
+            @Override public void pulsed(String key, com.rieno.gadgetsandgizmos.lib.script.ScriptExecPulse pulse){
+                var run = runs.get(key);
+                if(run == null) return;
+                pulse.outputs().forEach((port, val) -> draftRuntimeOutputs.put(key + ":" + port, GraphRuntime.fromLibraryValue(val)));
+                pulsed.add(run.scope() + run.node().id() + ":" + pulse.port());
+                for(var edge : run.edges()) if(edge.fromNode().equals(run.node().id()) && edge.fromPort().equals(pulse.port()))
+                    draftRuntimePulses.put(GraphRuntime.executionEdgeKey(edge), now);
+            }
+        });
+        tutorialLuaPulses = Set.copyOf(pulsed);
+        for(String key : runs.keySet()){
+            draftRuntimeOutputs.put(key + ":busy", AdvancedGraphDocument.Value.bool(tutorialLua.busy(key)));
+            var terminal = tutorialLua.terminal(key);
+            if(terminal != null) draftRuntimeOutputs.put(key + ":" + com.rieno.gadgetsandgizmos.lib.script.ScriptTerminal.PORT,
+                    GraphRuntime.fromLibraryValue(terminal.toValue()));
+        }
+    }
+
+    // A sandbox Lua input: another Lua node's latest output, a constant's value or the input's own default
+    private AdvancedGraphDocument.Value tutorialLuaInput(TutorialLuaRun run, String port){
+        for(var edge : run.edges()){
+            if(!edge.toNode().equals(run.node().id()) || !edge.toPort().equals(port)) continue;
+            var from = run.nodes().stream().filter(val -> val.id().equals(edge.fromNode())).findFirst().orElse(null);
+            if(from == null) continue;
+            var produced = draftRuntimeOutputs.get(run.scope() + from.id() + ":" + edge.fromPort());
+            if(produced != null) return produced;
+            switch(from.type()){
+                case "constant_number" -> { return AdvancedGraphDocument.Value.number(from.data().getDouble("Value")); }
+                case "constant_boolean" -> { return AdvancedGraphDocument.Value.bool(from.data().getBoolean("Value")); }
+                case "constant_string" -> { return AdvancedGraphDocument.Value.string(from.data().getString("Value")); }
+                default -> {}
+            }
+        }
+        return AdvancedGraphDocument.Value.fromTag(run.node().data().getCompound("Defaults").getCompound(port));
+    }
+
+    // Finish a sandbox binding after the same delay the controller uses
+    private void tickPracticeBinding(){
+        switch(menu.tickPracticeGogglesAction()){
+            case READY -> showGraphToast("Headwear binding updated", GraphActionToastSeverity.SUCCESS);
+            case CANCELLED -> showGraphToast("Binding cancelled: input or output changed", GraphActionToastSeverity.ERROR);
+            default -> {}
         }
     }
 
@@ -24044,6 +25033,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Share the current graph
     private void shareCurrentGraph() {
+        if (tutorialSandbox) {
+            showLinkerStatus("Sharing is unavailable in tutorials");
+            return;
+        }
         String name = linkerShareName == null ? "" : linkerShareName.getValue().trim();
         if(name.isBlank()){
             showLinkerStatus("A graph name is required");
@@ -24105,7 +25098,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 && screen.matchesController(controllerPos, controllerSubLevelId)) {
             screen.applyProjectionDiscoveryResults(nodes);
         }
-        AccDisplayGuiProjection.applyDiscoveryResults(controllerPos, controllerSubLevelId, nodes);
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyDiscoveryResults(controllerPos, controllerSubLevelId, nodes);
+
     }
 
     // Apply one Worker Graph mannequin skin result
@@ -24137,7 +25131,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         while(current instanceof com.rieno.gadgetsandgizmos.lib.client.ui.TextInputScreen input) current = input.parent();
         if(current instanceof AdvancedContraptionControllerScreen screen && screen.matchesController(payload.target().pos(), payload.target().subLevelId()))
             screen.acknowledgeLuaSource(payload.requestId(), payload.success(), payload.source(), payload.message());
-        AccDisplayGuiProjection.applyLuaSourceResult(payload);
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyLuaSourceResult(payload);
+
     }
 
     void acceptLuaPeripherals(CompoundTag catalog){
@@ -24154,7 +25149,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         while(current instanceof com.rieno.gadgetsandgizmos.lib.client.ui.TextInputScreen input) current = input.parent();
         if(current instanceof AdvancedContraptionControllerScreen screen && screen.matchesController(payload.target().pos(), payload.target().subLevelId()))
             screen.acceptLuaPeripherals(payload.catalog());
-        AccDisplayGuiProjection.applyLuaPeripherals(payload);
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyLuaPeripherals(payload);
+
     }
 
     void acceptTargetPreviews(CompoundTag frames){
@@ -24164,7 +25160,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     public static void applyTargetPreviews(com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerTargetPreviewPayload payload){
         if(Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen screen && screen.matchesController(payload.target().pos(), payload.target().subLevelId()))
             screen.acceptTargetPreviews(payload.previews());
-        AccDisplayGuiProjection.applyTargetPreviews(payload);
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyTargetPreviews(payload);
+
     }
 
     private void requestTargetPreviews(){
@@ -24192,8 +25189,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             screen.applyProjectionGraphActionResult(requestId, success, message,
                     serverRevision, saveAttempted, graphSaved, diagnostics);
         }
-        AccDisplayGuiProjection.applyGraphActionResult(controllerPos, controllerSubLevelId,
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyGraphActionResult(controllerPos, controllerSubLevelId,
                 requestId, success, message, serverRevision, saveAttempted, graphSaved, diagnostics);
+
     }
 
     // Receive the authoritative configuration snapshot used by the SCM modal.
@@ -24361,8 +25359,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 && screen.matchesController(controllerPos, controllerSubLevelId)) {
             screen.applyProjectionGraphHistory(entries, message, restoredGraph);
         }
-        AccDisplayGuiProjection.applyGraphHistory(controllerPos, controllerSubLevelId,
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyGraphHistory(controllerPos, controllerSubLevelId,
                 entries, message, restoredGraph);
+
     }
 
     // Apply the projection graph history
@@ -24400,8 +25399,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 && screen.matchesController(controllerPos, controllerSubLevelId)) {
             screen.applyProjectionSharedGraphManifests(entries, message, conflictingName, graphTag);
         }
-        AccDisplayGuiProjection.applySharedGraphManifests(controllerPos, controllerSubLevelId,
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applySharedGraphManifests(controllerPos, controllerSubLevelId,
                 entries, message, conflictingName, graphTag);
+
     }
 
     // Apply the projection shared graph manifests
@@ -24456,8 +25456,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 && screen.matchesController(controllerPos, controllerSubLevelId)) {
             screen.applyProjectionPublicGraphShare(available, completed, success, message, url);
         }
-        AccDisplayGuiProjection.applyPublicGraphShare(controllerPos, controllerSubLevelId,
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(controllerPos, controllerSubLevelId,
                 available, completed, success, message, url);
+
     }
 
     // Apply the projection public graph share
@@ -26191,16 +27192,17 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         syncHudFields();
     }
 
+
     // Size the designer to the complete selected display surface
     private void syncDisplayWidgetCanvas(AdvancedGraphDocument.Node node){
-        AccDisplayBlockEntity display = hudConnectedDisplay(node);
+        var display = hudConnectedDisplay(node);
         if(display == null) return;
         hudDisplayColumns = Math.max(1, display.networkWidth());
         hudDisplayRows = Math.max(1, display.networkHeight());
-        hudDisplayHalfHeight = AccDisplaySurfaceLayout.visiblePixelsPerRow(display.getBlockState())
-                < AccDisplayBlockEntity.PIXELS_PER_BLOCK;
+        hudDisplayHalfHeight = display.surfacePixelHeight() + com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS * 2
+                < display.networkHeight() * com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK;
         hudDisplayTaskbarPixels = display.displayFrame().getList("Sources", Tag.TAG_COMPOUND).size() > 1
-                ? AccDisplayBlockEntity.TASKBAR_PIXELS : 0;
+                ? com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.TASKBAR_PIXELS : 0;
         int height = Math.max(1, display.surfacePixelHeight() - hudDisplayTaskbarPixels);
         if(WidgetCanvasProjection.canvasWidth(node.data()) == display.surfacePixelWidth()
                 && WidgetCanvasProjection.canvasHeight(node.data()) == height) return;
@@ -26208,8 +27210,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         AdvancedDisplayWidgets.resizeCanvas(node, display.surfacePixelWidth(), height);
     }
 
+
+
     // Resolve the same target used by the display widget runtime
-    private AccDisplayBlockEntity hudConnectedDisplay(AdvancedGraphDocument.Node node){
+    private com.rieno.gadgetsandgizmos.lib.control.ControlDisplay hudConnectedDisplay(AdvancedGraphDocument.Node node){
         if(node == null || !"acc_display_widget".equals(node.type()) || minecraft == null || minecraft.level == null) return null;
         CompoundTag target = node.data().getCompound("TargetData");
         var controller = menu.getMenuConfigTargetBlockEntity();
@@ -26220,9 +27224,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(!target.contains("BlockPos")) return null;
         ControllerDiscoveryNode discovery = ControllerDiscoveryNode.fromTag(target);
         var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(minecraft.level, node, discovery);
-        if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof AccDisplayBlockEntity display)) return null;
+
+        if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof com.rieno.gadgetsandgizmos.lib.control.ControlDisplay display)) return null;
         return display.networkRoot();
     }
+
 
     private int hudDisplayTaskbarHeight(){
         return hudDisplayTaskbarPixels;
@@ -26237,7 +27243,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Share the graph's navigation transform without changing its saved viewport
     private GraphViewport hudPreviewViewport(AdvancedGraphDocument.Node node, UiRect canvas){
         boolean display = "acc_display_widget".equals(node.type());
-        int border = display ? AccDisplayBlockEntity.BORDER_PIXELS * 2 : 0;
+        int border = display ? com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS * 2 : 0;
         int width = WidgetCanvasProjection.canvasWidth(node.data()) + border;
         int height = WidgetCanvasProjection.canvasHeight(node.data()) + border + (display ? hudDisplayTaskbarHeight() : 0);
         GuiCanvasTransform fit = GuiCanvasTransform.fit(width, height, canvas.width(), canvas.height(), 10, Float.MAX_VALUE);
@@ -26359,6 +27365,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             field.setWidth(rangeFieldWidth);
             field.setVisible(hudOpen && !hudDataBindings && "slider".equals(type));
         }
+        hudResetTime.setX(fieldX + fieldWidth - 64);
+        hudResetTime.setY(propertyTop + 194);
+        hudResetTime.setWidth(64);
+        hudResetTime.setVisible(hudOpen && !hudDataBindings && "text_input".equals(type));
         if(hudStyleDropdownOpen) for(EditBox field : hudFields()) field.setVisible(false);
     }
 
@@ -26385,13 +27395,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudMinimum.setValue(compactNumber(elm.getDouble("Min")));
         hudMaximum.setValue(compactNumber(elm.getDouble("Max")));
         hudStep.setValue(compactNumber(elm.getDouble("Step")));
+        hudResetTime.setValue(compactNumber(elm.getDouble("ResetTime")));
         syncingHudFields = false;
     }
 
     // Get the HUD fields
     private List<EditBox> hudFields() {
         return List.of(hudText, hudTexture, hudWidth, hudHeight,
-                hudRotation, hudScale, hudBorderWidth, hudMinimum, hudMaximum, hudStep);
+                hudRotation, hudScale, hudBorderWidth, hudMinimum, hudMaximum, hudStep, hudResetTime);
     }
 
     // Update the HUD text field
@@ -26721,6 +27732,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             }
         }
         if (AdvancedHudInteractiveStyles.supports(type)) drawHudPalette(graphics, selected, mouseX, mouseY);
+        if("text_input".equals(type)){
+            UiRect reset = hudTextResetBounds();
+            drawHudButton(graphics, font, reset.x(), reset.y(), reset.width(), reset.height(),
+                    Component.literal("Reset: " + (selected.getBoolean("Reset") ? "On" : "Off")), reset.contains(mouseX, mouseY), true);
+            graphics.drawString(font, "Reset Time (s)", reset.right() + 8, propertyTop + 180, 0xFFF3EEE4, false);
+        }
     }
 
     // Draw dropdowns above the canvas and the designer's text fields
@@ -26853,6 +27870,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             default -> {
             }
         }
+        if("text_input".equals(elm.getString("Type"))) properties.addAll(List.of("Reset", "ResetTime"));
         if("dropdown".equals(elm.getString("Type"))) properties.add(0, DropdownOptions.PROPERTY);
         return properties;
     }
@@ -26885,6 +27903,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             case "H" -> "Height";
             case AdvancedHudCameraSource.PROPERTY -> "Camera Source";
             case "Options" -> "Options (List / Map)";
+            case "ResetTime" -> "Reset Time (seconds)";
             default -> humanPort(property);
         };
     }
@@ -27478,6 +28497,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 return true;
             }
             // ------------------------------------------------PROPERTY CONTROLS-------------------------------------------------
+            if(selected != null && "text_input".equals(selected.getString("Type"))
+                    && hudTextResetBounds().contains(mouseX, mouseY)){
+                checkpoint();
+                selected.putBoolean("Reset", !selected.getBoolean("Reset"));
+                return true;
+            }
             if(selected != null && AdvancedHudCameraSource.TYPE.equals(selected.getString("Type"))
                     && hudPortBtnBounds().contains(mouseX, mouseY)){
                 openHudCameraPicker(hudNode(), selected);
@@ -27717,6 +28742,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudFontStyleDropdownOpen = false;
         hudStyleDropdownOpen = false;
         syncHudFields();
+    }
+
+    private UiRect hudTextResetBounds(){
+        UiRect sidebar = hudSidebarBounds();
+        return new UiRect(sidebar.x() + 8, hudPropTop(sidebar) + 184, (sidebar.width() - 24) / 2, 20);
     }
 
     // Get the HUD prop top
@@ -28146,7 +29176,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         try{
             graphics.pose().translate(x, y, 0);
             graphics.pose().scale((float)zoom, (float)zoom, 1);
-            gradientEditor(node).render(graphics, ThrusterDyeScreen.GRADIENT_HANDLE, ThrusterDyeScreen.GRADIENT_SELECTED_HANDLE);
+            gradientEditor(node).render(graphics, com.rieno.gadgetsandgizmos.lib.client.ui.GradientEditorHandles.NORMAL, com.rieno.gadgetsandgizmos.lib.client.ui.GradientEditorHandles.SELECTED);
             graphics.pose().translate(12, nodeBodyTopUnits(node) + 72, 0);
             graphics.pose().scale(.7F, .7F, 1);
             graphics.drawString(font, "Ctrl+click: add | Shift+step: remove", 0, 0, 0xFFB8C4CF, false);
@@ -28343,6 +29373,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void loadPortInspectorPins(){
         if(inspectorPinsLoaded) return;
         inspectorPinsLoaded = true;
+        if(tutorialSandbox){ inspectorPins = GraphPortInspectorPins.inMemory(); return; }
         try{
             inspectorPins = new GraphPortInspectorPins(minecraft.gameDirectory.toPath().resolve("config")
                     .resolve(CreateThrusters.MOD_ID).resolve("advanced_controller_port_inspectors.json"));
@@ -28637,7 +29668,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (current instanceof AdvancedContraptionControllerScreen screen) {
             screen.applyProjectionHudImageCatalog(uploadedName, message, uploadResult);
         }
-        AccDisplayGuiProjection.applyHudImageCatalog(uploadedName, message, uploadResult);
+if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(uploadedName, message, uploadResult);
+
     }
 
     // Apply the projection HUD image catalog
@@ -28790,13 +29822,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Get the HUD preview x
     private int hudPreviewX(AdvancedGraphDocument.Node node, UiRect canvas){
         return (int)Math.round(hudPreviewViewport(node, canvas).screenX(
-                "acc_display_widget".equals(node.type()) ? AccDisplayBlockEntity.BORDER_PIXELS : 0));
+                "acc_display_widget".equals(node.type()) ? com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS : 0));
     }
 
     // Get the HUD preview y
     private int hudPreviewY(AdvancedGraphDocument.Node node, UiRect canvas){
         return (int)Math.round(hudPreviewViewport(node, canvas).screenY(
-                "acc_display_widget".equals(node.type()) ? AccDisplayBlockEntity.BORDER_PIXELS : 0));
+                "acc_display_widget".equals(node.type()) ? com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS : 0));
     }
 
     // Paint the editor canvas separately from selection outlines and resize handles
@@ -29762,6 +30794,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     @Override
     public void removed() {
         sendDraftVisibility(false);
+        if(tutorialLua != null){ tutorialLua.close(); tutorialLua = null; }
         saveLuaWorkspace();
         if(luaEditor != null){
             luaEditor.workspace().blur();
@@ -29785,7 +30818,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(playerSelectModal != null) playerSelectModal.cancel();
         if(hudColorPicker != null) hudColorPicker.cancel();
         AnalogueContraptionControllerClientHandler.clearOpenMenuHardwareControllerInput(menu);
-        ControllerGraphWebServer.clearOpenGraph();
+        if (!tutorialSandbox) ControllerGraphWebServer.clearOpenGraph();
         for (Set<String> bindings : activeGraphKeyBindings.values()) {
             for (String binding : bindings) {
                 PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
@@ -30287,5 +31320,563 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                             : AdvancedControllerV2Theme.MUTED);
         }
     }
+
+    // Load worker pod implementations only when that optional content is registered
+    private WorkerTargets workerTargets;
+    private WorkerTargets workerTargets(){
+        if(workerTargets == null) workerTargets = new WorkerTargets();
+        return workerTargets;
+    }
+
+    private final class WorkerTargets{
+        private List<WorkerTargetChoice> loadWorkerTargetChoices(String nodeId, String port) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_24
+            AdvancedGraphDocument.Node node = findNode(nodeId);
+            if (isWorkerReturnPodPicker(node, port)) {
+                List<WorkerTargetChoice> choices = new ArrayList<>();
+                for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : workerPods()) {
+                    UUID subLevelId = SimulatedHelper.getContainingSubLevelId(pod);
+                    WorkerEndpointSnapshot snapshot = new WorkerEndpointSnapshot(pod.podId(), subLevelId,
+                            pod.getBlockPos(), "Worker Pod " + pod.podId().toString().substring(0, 8),
+                            "createthrusters:worker_pod", false, false, List.of());
+                    ControllerDiscoveryNode target = new ControllerDiscoveryNode("worker:pod:" + pod.podId(),
+                            ControllerDiscoveryKind.MACHINE, subLevelId == null ? "worker:world" : "worker:" + subLevelId,
+                            snapshot.blockId(), snapshot.label(), subLevelId, snapshot.position());
+                    choices.add(new WorkerTargetChoice(snapshot, target));
+                }
+                return List.copyOf(choices);
+            }
+            Map<UUID, WorkerEndpointSnapshot> snapshots = new LinkedHashMap<>();
+            List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = nodeId == null || nodeId.isBlank()
+                    ? (workerPod() == null ? List.of() : List.of(workerPod())) : workerPods();
+            for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : pods) {
+                for (WorkerEndpointSnapshot snapshot : pod.endpointSnapshots()) {
+                    snapshots.putIfAbsent(snapshot.id(), snapshot);
+                }
+            }
+            return snapshots.values().stream()
+                    .filter(AdvancedContraptionControllerScreen.this::workerEndpointLinkedByScm)
+                    .filter(snapshot -> !workerStorageTargetPicker(node, port) || snapshot.storageSelectorEligible())
+                    .sorted(Comparator.comparing(WorkerEndpointSnapshot::label, String.CASE_INSENSITIVE_ORDER))
+                    .map(snapshot -> new WorkerTargetChoice(snapshot, workerTargetDiscoveryNode(snapshot)))
+                    .toList();
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_24
+        }
+
+        private void loadDrawWorkerGraphWorkspace(GuiGraphics graphics, int mouseX, int mouseY) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_25
+            int left = graphLeft();
+            int top = graphTop();
+            int right = graphRight();
+            int bottom = graphBottom();
+            graphics.fill(left, top, right, bottom,
+                    v2Ui ? AdvancedControllerV2Theme.CANVAS_BACKGROUND : 0xFF101820);
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            int cardWidth = Math.min(430, Math.max(180, right - left - 48));
+            int cardX = left + Math.max(24, (right - left - cardWidth) / 2);
+            int cardY = top + 34;
+            renderAdvancedPanel(graphics, cardX, cardY, cardWidth, 164);
+            graphics.drawString(font, "Worker Base Station", cardX + 14, cardY + 11,
+                    interfaceAccentTextColor(), false);
+            if (pod == null) {
+                graphics.drawString(font, "Attach a Worker Pod or add one to the Linker in SCM mode.",
+                        cardX + 14, cardY + 42, interfaceSecondaryColor(), false);
+                return;
+            }
+            var profile = pod.profile();
+            var task = pod.task();
+            graphics.drawString(font, "Assigned", cardX + 14, cardY + 39, interfaceMutedColor(), false);
+            graphics.drawString(font, pod.workerSnapshots().size() + " mannequins", cardX + 104, cardY + 39,
+                    interfaceSecondaryColor(), false);
+            graphics.drawString(font, "Status", cardX + 14, cardY + 59, interfaceMutedColor(), false);
+            graphics.drawString(font, trim(pod.status(), 44), cardX + 104, cardY + 59,
+                    interfaceSecondaryColor(), false);
+            graphics.drawString(font, "Resource", cardX + 14, cardY + 79, interfaceMutedColor(), false);
+            graphics.drawString(font, task.resource().type().id() + "  " + task.resource().id(),
+                    cardX + 104, cardY + 79, interfaceSecondaryColor(), false);
+            graphics.drawString(font, "Progress", cardX + 14, cardY + 99, interfaceMutedColor(), false);
+            graphics.drawString(font, task.completedAmount() + " / " + task.requestedAmount(),
+                    cardX + 104, cardY + 99, interfaceSecondaryColor(), false);
+            int progressX = cardX + 14;
+            int progressY = cardY + 124;
+            int progressWidth = cardWidth - 28;
+            graphics.fill(progressX, progressY, progressX + progressWidth, progressY + 9,
+                    v2Ui ? AdvancedControllerV2Theme.PANEL_BACKGROUND : 0xFF18232D);
+            double progress = task.requestedAmount() <= 0L ? 0.0D
+                    : (double) task.completedAmount() / (double) task.requestedAmount();
+            graphics.fill(progressX + 1, progressY + 1,
+                    progressX + 1 + (int) Math.round((progressWidth - 2) * Mth.clamp(progress, 0.0D, 1.0D)),
+                    progressY + 8, interfaceAccentTextColor());
+            graphics.drawString(font,
+                    "Workers transfer items, fluids, FE and fuel between smart or manifested storage.",
+                    cardX + 14, cardY + 144, interfaceMutedColor(), false);
+            drawWorkerEndpoints(graphics, pod, cardX, cardY + 180, cardWidth);
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_25
+        }
+
+        private void loadDrawWorkerSidebars(GuiGraphics graphics, int mouseX, int mouseY) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_26
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            if (!leftSidebarCollapsed) {
+                int left = layoutLeft();
+                renderSidebarPanel(graphics, left, TOOLBAR_HEIGHT, LEFT_WIDTH,
+                        height - TOOLBAR_HEIGHT);
+                graphics.drawString(font, "Base Stations", left + 10, TOOLBAR_HEIGHT + 12,
+                        interfaceAccentTextColor(), false);
+                List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerPods();
+                if (pods.isEmpty()) {
+                    graphics.drawString(font, "No linked pod", left + 12, TOOLBAR_HEIGHT + 42,
+                            interfaceMutedColor(), false);
+                }
+                for (int index = 0; index < pods.size(); index++) {
+                    com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity listed = pods.get(index);
+                    UiRect row = workerPodRowBounds(index);
+                    renderAdvancedPanel(graphics, row.x(), row.y(), row.width(), row.height());
+                    if (index == selectedWorkerPod) {
+                        graphics.renderOutline(row.x(), row.y(), row.width(), row.height(),
+                                interfaceAccentTextColor());
+                    }
+                    graphics.drawString(font, "Worker Pod " + (index + 1), row.x() + 8, row.y() + 4,
+                            interfaceSecondaryColor(), false);
+                    graphics.drawString(font, listed.workerSnapshots().size() + " workers - " + trim(listed.status(), 18),
+                            row.x() + 8, row.y() + 16, interfaceMutedColor(), false);
+                }
+            }
+            if (rightSidebarCollapsed || graphProfilerActive()) {
+                setWorkerEditorsVisible(false);
+                return;
+            }
+            int right = graphRight();
+            int panelWidth = layoutRight() - right;
+            renderSidebarPanel(graphics, right, TOOLBAR_HEIGHT, panelWidth,
+                    height - TOOLBAR_HEIGHT);
+            graphics.drawString(font, "Worker Setup", right + 10, TOOLBAR_HEIGHT + 12,
+                    interfaceAccentTextColor(), false);
+            setWorkerEditorsVisible(true);
+            positionWorkerEditors(right + 8, panelWidth - 16);
+            graphics.drawString(font, "Name", right + 8, TOOLBAR_HEIGHT + 38,
+                    interfaceMutedColor(), false);
+            graphics.drawString(font, "Resource ID", right + 8, TOOLBAR_HEIGHT + 82,
+                    interfaceMutedColor(), false);
+            graphics.drawString(font, "Amount", right + 8, TOOLBAR_HEIGHT + 126,
+                    interfaceMutedColor(), false);
+            drawWorkerButton(graphics, workerJobBounds(), "Job: " + workerJob.id(), mouseX, mouseY);
+            drawWorkerButton(graphics, workerTypeBounds(), "Type: " + workerResourceType.id(), mouseX, mouseY);
+            drawWorkerButton(graphics, workerModeBounds(), "Mode: " + workerMode.id(), mouseX, mouseY);
+            drawWorkerButton(graphics, workerSourceBounds(),
+                    "From: " + workerEndpointLabel(workerSourceEndpoint), mouseX, mouseY);
+            if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
+                drawWorkerButton(graphics, workerProcessorBounds(),
+                        "Machine: " + workerEndpointLabel(workerProcessorEndpoint), mouseX, mouseY);
+            }
+            drawWorkerButton(graphics, workerDestinationBounds(),
+                    (workerMode == WorkerWorkOrder.Mode.FROG_PORT ? "Frog Port: " : "To: ")
+                            + workerEndpointLabel(workerDestinationEndpoint), mouseX, mouseY);
+            drawWorkerButton(graphics, workerResourceBrowseBounds(), "...", mouseX, mouseY);
+            if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
+                graphics.drawString(font, "Output Resource", right + 8, TOOLBAR_HEIGHT + 314,
+                        interfaceMutedColor(), false);
+                graphics.drawString(font, "Output Amount", right + 8, TOOLBAR_HEIGHT + 358,
+                        interfaceMutedColor(), false);
+                drawWorkerButton(graphics, workerOutputBrowseBounds(), "...", mouseX, mouseY);
+            }
+            drawWorkerButton(graphics, workerEnabledBounds(), workerEnabled ? "Enabled" : "Disabled", mouseX, mouseY);
+            drawWorkerButton(graphics, workerConfiguredSelectionBounds(),
+                    "Configure Workers: " + configuredWorkerIds.size(), mouseX, mouseY);
+            drawWorkerButton(graphics, workerSaveBounds(), "Apply Worker", mouseX, mouseY);
+            drawWorkerButton(graphics, workerRosterBounds(),
+                    "Assign Mannequins: " + pod.assignedWorkerIds().size(), mouseX, mouseY);
+            if (!workerValidationMessage.isBlank()) {
+                graphics.drawString(font, trim(workerValidationMessage, 28), right + 8,
+                        workerSaveBounds().y() + 26, 0xFFFFA05A, false);
+            }
+        }
+
+        private List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> loadWorkerPods() {
+            AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
+            return controller == null ? List.of() : com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity.linkedPods(controller);
+        }
+
+        private com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity loadWorkerPod() {
+            List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerPods();
+            if (pods.isEmpty()) return null;
+            selectedWorkerPod = Mth.clamp(selectedWorkerPod, 0, pods.size() - 1);
+            return pods.get(selectedWorkerPod);
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_26
+        }
+
+        private Direction loadWorkerPodDirection() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_27
+            AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity selected = workerPod();
+            if (controller == null || selected == null) return Direction.NORTH;
+            BlockPos offset = selected.getBlockPos().subtract(controller.getBlockPos());
+            return Direction.getNearest(offset.getX(), offset.getY(), offset.getZ());
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_27
+        }
+
+        private void loadSelectWorkerPod(int index) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_28
+            List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerPods();
+            if (index < 0 || index >= pods.size()) return;
+            selectedWorkerPod = index;
+            loadWorkerPodConfiguration(pods.get(index));
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_28
+        }
+
+        private boolean loadClickWorkerGraphWorkspace(double mouseX, double mouseY, int button) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_29
+            if (handleSidebarHandleClick(mouseX, mouseY, button)) return true;
+            if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
+            if (!leftSidebarCollapsed) {
+                List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerPods();
+                for (int index = 0; index < pods.size(); index++) {
+                    if (workerPodRowBounds(index).contains(mouseX, mouseY)) {
+                        selectWorkerPod(index);
+                        return true;
+                    }
+                }
+            }
+            if (rightSidebarCollapsed) return true;
+            for (EditBox editor : List.of(workerName, workerResource, workerAmount,
+                    workerOutputResource, workerOutputAmount)) {
+                if (editor.mouseClicked(mouseX, mouseY, button)) {
+                    editor.setFocused(true);
+                    setFocused(editor);
+                    return true;
+                }
+            }
+            if (workerJobBounds().contains(mouseX, mouseY)) {
+                WorkerProfile.Job[] jobs = WorkerProfile.Job.values();
+                workerJob = jobs[(workerJob.ordinal() + 1) % jobs.length];
+                return true;
+            }
+            if (workerTypeBounds().contains(mouseX, mouseY)) {
+                WorkerResourceType[] types = WorkerResourceType.values();
+                workerResourceType = types[(workerResourceType.ordinal() + 1) % types.length];
+                if (workerResourceType == WorkerResourceType.ENERGY) {
+                    workerResource.setValue("neoforge:energy");
+                }
+                return true;
+            }
+            if (workerModeBounds().contains(mouseX, mouseY)) {
+                WorkerWorkOrder.Mode[] modes = WorkerWorkOrder.Mode.values();
+                do{
+                    workerMode = modes[(workerMode.ordinal() + 1) % modes.length];
+                }while(workerMode == WorkerWorkOrder.Mode.LOOKUP_RECIPE
+                        || workerMode == WorkerWorkOrder.Mode.LOOKUP_PROCESSING_RECIPE);
+                setWorkerEditorsVisible(true);
+                return true;
+            }
+            if (workerSourceBounds().contains(mouseX, mouseY)) {
+                openWorkerTargetPicker("", "source");
+                return true;
+            }
+            if (workerProcessorBounds().contains(mouseX, mouseY)
+                    && (workerMode == WorkerWorkOrder.Mode.PROCESS
+                    || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT)) {
+                openWorkerTargetPicker("", "processor");
+                return true;
+            }
+            if (workerDestinationBounds().contains(mouseX, mouseY)) {
+                openWorkerTargetPicker("", "destination");
+                return true;
+            }
+            if (workerResourceBrowseBounds().contains(mouseX, mouseY)) {
+                openWorkerResourcePicker("", "", false, workerResourceType);
+                return true;
+            }
+            if (workerOutputBrowseBounds().contains(mouseX, mouseY)
+                    && (workerMode == WorkerWorkOrder.Mode.PROCESS
+                    || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT)) {
+                openWorkerResourcePicker("", "", true, workerResourceType);
+                return true;
+            }
+            if (workerEnabledBounds().contains(mouseX, mouseY)) {
+                workerEnabled = !workerEnabled;
+                return true;
+            }
+            if (workerConfiguredSelectionBounds().contains(mouseX, mouseY)) {
+                openWorkerSelection("", false);
+                return true;
+            }
+            if (workerSaveBounds().contains(mouseX, mouseY)) {
+                saveWorkerConfiguration();
+                return true;
+            }
+            if (workerRosterBounds().contains(mouseX, mouseY)) {
+                openWorkerSelection("", true);
+                return true;
+            }
+            setFocused(null);
+            return true;
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_29
+        }
+
+        private void loadSaveWorkerConfiguration() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_30
+            ResourceLocation resourceId = ResourceLocation.tryParse(workerResource.getValue().strip());
+            if (resourceId == null) {
+                workerValidationMessage = "Invalid resource id";
+                return;
+            }
+            long amount;
+            try {
+                amount = Long.parseLong(workerAmount.getValue());
+            } catch (NumberFormatException ignored) {
+                workerValidationMessage = "Invalid amount";
+                return;
+            }
+            if (amount <= 0L) {
+                workerValidationMessage = "Amount must be positive";
+                return;
+            }
+            ResourceLocation outputResourceId = ResourceLocation.tryParse(workerOutputResource.getValue().strip());
+            if (outputResourceId == null) outputResourceId = resourceId;
+            long outputAmount = 0L;
+            if (workerMode == WorkerWorkOrder.Mode.PROCESS || workerMode == WorkerWorkOrder.Mode.AUTO_CRAFT) {
+                try {
+                    outputAmount = Long.parseLong(workerOutputAmount.getValue());
+                } catch (NumberFormatException ignored) {
+                    workerValidationMessage = "Invalid output amount";
+                    return;
+                }
+                if (outputAmount <= 0L) {
+                    workerValidationMessage = "Output amount must be positive";
+                    return;
+                }
+            }
+            MenuConfigTarget target = MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId());
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            if (pod == null) return;
+            List<UUID> assignedWorkers = List.copyOf(pod.assignedWorkerIds());
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.WorkerPodConfigPayload(target, pod.podId(),
+                    assignedWorkers, List.copyOf(configuredWorkerIds), true,
+                    workerName.getValue(), workerJob, workerResourceType, resourceId, amount, workerEnabled,
+                    workerMode, workerSourceEndpoint, workerDestinationEndpoint, workerProcessorEndpoint,
+                    outputResourceId, outputAmount));
+            workerValidationMessage = "Configuration applied";
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_30
+        }
+
+        private UUID loadCycleWorkerEndpoint(UUID current) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_31
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            if (pod == null || pod.endpointSnapshots().isEmpty()) return null;
+            List<UUID> endpoints = pod.endpointSnapshots().stream().map(WorkerEndpointSnapshot::id).toList();
+            if (current == null) return endpoints.getFirst();
+            int index = endpoints.indexOf(current);
+            return index < 0 || index + 1 >= endpoints.size() ? null : endpoints.get(index + 1);
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_31
+        }
+
+        private String loadWorkerEndpointLabel(UUID endpointId) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_32
+            if (endpointId == null) return "Automatic";
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            if (pod == null) return "Unavailable";
+            return pod.endpointSnapshots().stream()
+                    .filter(endpoint -> endpoint.id().equals(endpointId))
+                    .map(endpoint -> trim(endpoint.label(), 18))
+                    .findFirst().orElse("Unavailable");
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_32
+        }
+
+        private List<WorkerResourceChoice> loadWorkerResourceChoices() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_33
+            Map<ResourceLocation, Long> choices = new LinkedHashMap<>();
+            if (workerResourcePickerOutput) {
+                if (workerResourcePickerType == WorkerResourceType.ITEM) {
+                    BuiltInRegistries.ITEM.keySet().stream()
+                            .filter(id -> !(BuiltInRegistries.ITEM.get(id) instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem))
+                            .forEach(id -> choices.put(id, 0L));
+                } else if (workerResourcePickerType == WorkerResourceType.FLUID
+                        || workerResourcePickerType == WorkerResourceType.FUEL) {
+                    BuiltInRegistries.FLUID.keySet().stream()
+                            .filter(id -> BuiltInRegistries.FLUID.get(id) != Fluids.EMPTY)
+                            .forEach(id -> choices.put(id, 0L));
+                } else {
+                    choices.put(ResourceLocation.fromNamespaceAndPath("neoforge", "energy"), 0L);
+                }
+            } else {
+                List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerResourcePickerNode.isBlank()
+                        ? (workerPod() == null ? List.of() : List.of(workerPod())) : workerPods();
+                for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : pods) {
+                    for (WorkerEndpointSnapshot endpoint : pod.endpointSnapshots()) {
+                        for (WorkerEndpointSnapshot.ResourceAmount amount : endpoint.resources()) {
+                            boolean matchingType = amount.resource().type() == workerResourcePickerType
+                                    || workerResourcePickerType == WorkerResourceType.FUEL
+                                    && amount.resource().type() == WorkerResourceType.FLUID;
+                            if (amount.amount() <= 0L || !matchingType) continue;
+                            choices.merge(amount.resource().id(), amount.amount(), Long::sum);
+                        }
+                    }
+                }
+            }
+            String query = workerResourceSearch.getValue().strip().toLowerCase(Locale.ROOT);
+            var itemFilter = ItemSearchQuery.compile(query);
+            return choices.entrySet().stream()
+                    .map(entry -> new WorkerResourceChoice(entry.getKey(),
+                            workerResourceDisplayName(entry.getKey(), workerResourcePickerType), entry.getValue()))
+                    .filter(entry -> {
+                        if(query.isBlank()) return true;
+                        if(workerResourcePickerType == WorkerResourceType.ITEM){
+                            return itemFilter.test(workerItemSearchEntries.computeIfAbsent(entry.id(),
+                                    id -> ItemSearchQuery.item(id, new ItemStack(BuiltInRegistries.ITEM.get(id)))));
+                        }
+                        return entry.label().toLowerCase(Locale.ROOT).contains(query)
+                                || entry.id().toString().toLowerCase(Locale.ROOT).contains(query);
+                    })
+                    .sorted(Comparator.comparing(WorkerResourceChoice::label, String.CASE_INSENSITIVE_ORDER)
+                            .thenComparing(choice -> choice.id().toString()))
+                    .toList();
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_33
+        }
+
+        private void loadOpenWorkerSelection(String nodeId, String port, boolean roster) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_34
+            workerSelectionOpen = true;
+            workerSelectionRoster = roster;
+            workerSelectionNode = nodeId == null ? "" : nodeId;
+            workerSelectionPort = port == null || port.isBlank() ? "workers" : port;
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPod();
+            workerSelectionPod = pod == null ? null : pod.podId();
+            workerSelection.clear();
+            if (!workerSelectionNode.isBlank()) {
+                AdvancedGraphDocument.Node node = findNode(workerSelectionNode);
+                if (node != null) {
+                    ListTag ids = node.data().getList("WorkerIds", Tag.TAG_STRING);
+                    for (int index = 0; index < ids.size(); index++) {
+                        try {
+                            workerSelection.add(UUID.fromString(ids.getString(index)));
+                        } catch (IllegalArgumentException ignored) {
+                        }
+                    }
+                }
+            } else if (roster && pod != null) {
+                workerSelection.addAll(pod.assignedWorkerIds());
+            } else {
+                workerSelection.addAll(configuredWorkerIds);
+            }
+            workerSelectionScroll = 0;
+            setWorkerEditorsVisible(false);
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_34
+        }
+
+        private List<WorkerChoice> loadWorkerChoices() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_35
+            List<com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity> pods = workerSelectionNode.isBlank()
+                    ? selectedWorkerPods() : workerPods();
+            Map<UUID, WorkerChoice> choices = new LinkedHashMap<>();
+            for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : pods) {
+                for (WorkerStatusSnapshot snapshot : pod.workerSnapshots()) {
+                    choices.put(snapshot.workerId(), WorkerChoice.from(snapshot));
+                }
+                if (!workerSelectionRoster) continue;
+                UUID subLevelId = SimulatedHelper.getContainingSubLevelId(pod);
+                for (com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity mannequin : pod.assignableMannequins()) {
+                    choices.putIfAbsent(mannequin.getUUID(), WorkerChoice.from(mannequin, subLevelId));
+                }
+            }
+            return choices.values().stream()
+                    .sorted(Comparator.comparing(WorkerChoice::name, String.CASE_INSENSITIVE_ORDER))
+                    .toList();
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_35
+        }
+
+        private void loadApplyWorkerSelection() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_36
+            if (!workerSelectionNode.isBlank()) {
+                AdvancedGraphDocument.Node node = findNode(workerSelectionNode);
+                if (node == null) return;
+                checkpoint();
+                ListTag ids = new ListTag();
+                workerSelection.forEach(id -> ids.add(StringTag.valueOf(id.toString())));
+                node.data().put("WorkerIds", ids);
+                String port = nodeInputs(node).containsKey(workerSelectionPort) ? workerSelectionPort : "workers";
+                String type = nodeInputs(node).getOrDefault(port, "string");
+                putInputDefault(node, port, type, workerSelection.isEmpty()
+                        ? "All assigned workers" : workerSelection.size() + " selected workers");
+                selectOnly(node.id());
+                syncInspector();
+                return;
+            }
+            if (!workerSelectionRoster) {
+                configuredWorkerIds.clear();
+                configuredWorkerIds.addAll(workerSelection);
+                return;
+            }
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = selectedWorkerPods().stream().findFirst().orElse(null);
+            if (pod == null) return;
+            configuredWorkerIds.retainAll(workerSelection);
+            sendWorkerRoster(pod, List.copyOf(workerSelection));
+            workerValidationMessage = "Worker roster applied";
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_36
+        }
+
+        private void loadApplyWorkerSkin(WorkerChoice worker) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_37
+            if (worker == null || workerSkinName == null || workerSkinLookupPending) return;
+            com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod = workerPodFor(worker.id());
+            if (pod == null) {
+                workerSkinLookupSuccess = false;
+                workerSkinLookupMessage = "Worker Pod unavailable";
+                return;
+            }
+            MenuConfigTarget target = MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId());
+            workerSkinLookupWorker = worker.id();
+            workerSkinLookupPending = true;
+            workerSkinLookupSuccess = false;
+            workerSkinLookupMessage = "Looking up player...";
+            PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.WorkerSkinChangePayload(target, pod.podId(), worker.id(),
+                    workerSkinName.getValue()));
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_37
+        }
+
+        private void loadDrawWorkerGraphNetwork(GuiGraphics graphics) {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_38
+            if (rightSidebarCollapsed) return;
+            int right = graphRight();
+            renderSidebarPanel(graphics, right, TOOLBAR_HEIGHT, layoutRight() - right, height - TOOLBAR_HEIGHT);
+            graphics.drawString(font, "Worker Network", right + 10, TOOLBAR_HEIGHT + 12,
+                    interfaceAccentTextColor(), false);
+            int y = TOOLBAR_HEIGHT + 34;
+            Map<UUID, WorkerEndpointSnapshot> endpoints = new LinkedHashMap<>();
+            for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : workerPods()) {
+                for (WorkerEndpointSnapshot endpoint : pod.endpointSnapshots()) endpoints.putIfAbsent(endpoint.id(), endpoint);
+            }
+            for (WorkerEndpointSnapshot endpoint : endpoints.values()) {
+                if (y + 28 > height) break;
+                graphics.drawString(font, trim(endpoint.label(), 26), right + 10, y,
+                        interfaceSecondaryColor(), false);
+                String summary = endpoint.resources().isEmpty() ? "Machine / empty" : endpoint.resources().stream()
+                        .limit(1).map(resource -> resource.resource().id() + " " + resource.amount())
+                        .findFirst().orElse("Machine / empty");
+                graphics.drawString(font, trim(summary, 29), right + 14, y + 12,
+                        interfaceMutedColor(), false);
+                y += 30;
+            }
+            if (endpoints.isEmpty()) {
+                graphics.drawString(font, "Link targets in SCM mode.", right + 10, y,
+                        interfaceMutedColor(), false);
+            }
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_38
+        }
+
+        private List<WorkerChoice> loadWorkerGraphWorkers() {
+            // Consumer integration: addon_AdvancedContraptionControllerScreen_39
+            Map<UUID, WorkerChoice> workers = new LinkedHashMap<>();
+            for (com.rieno.gadgetsandgizmos.content.WorkerPodBlockEntity pod : workerPods()) {
+                for (WorkerStatusSnapshot snapshot : pod.workerSnapshots()) {
+                    workers.put(snapshot.workerId(), WorkerChoice.from(snapshot));
+                }
+            }
+            return workers.values().stream()
+                    .sorted(Comparator.comparing(WorkerChoice::name, String.CASE_INSENSITIVE_ORDER))
+                    .toList();
+            // End consumer integration: addon_AdvancedContraptionControllerScreen_39
+        }
+    }
+
 
 }

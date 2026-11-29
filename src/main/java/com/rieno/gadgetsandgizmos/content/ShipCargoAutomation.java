@@ -100,7 +100,9 @@ public final class ShipCargoAutomation{
                 fluids(storage).stream().mapToLong(FluidStack::getAmount).sum(), energy(storage));
     }
 
+    // Consumer integration: addon_ShipCargoAutomation_1
     static boolean isBurnableItem(ItemStack stack){ return stack != null && !stack.isEmpty() && ThrusterBlockEntity.canUseAsSolidFuel(stack); }
+    // End consumer integration: addon_ShipCargoAutomation_1
 
     // Retain the loaded-body helper used by non-routing ship diagnostics
     public static List<BlockEntity> shipBlockEntities(AdvancedContraptionControllerBlockEntity controller){
@@ -121,10 +123,13 @@ public final class ShipCargoAutomation{
         if(level == null) return Pool.EMPTY;
         List<Pool> pools = new ArrayList<>();
         BlockEntity selected = SimulatedHelper.findLoadedBlockEntityExact(level, dock.subLevelId(), dock.pos());
-        if(selected instanceof ShipDockBlockEntity shipDock){
+// Consumer integration: addon_ShipCargoAutomation_2
+if(selected instanceof ShipDockBlockEntity shipDock){
             pools.add(shipDock.networkStorage());
             pools.add(com.rieno.gadgetsandgizmos.lib.inventory.ContainerNetworkAccess.pool(shipDock));
         }
+// End consumer integration: addon_ShipCargoAutomation_2
+
         if(dock.hasDockingConnector()){
             var connector = SimulatedHelper.findLoadedBlockEntityExact(level, dock.connectorSubLevelId(), dock.connectorPos());
             pools.add(com.rieno.gadgetsandgizmos.lib.compat.simulated.SimulatedConnectorStorage.localResources(connector));

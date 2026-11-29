@@ -90,7 +90,7 @@ public final class AdvancedGraphCatalog {
                              boolean stateful) {
     }
 
-    private static final GraphNodeRegistry REGISTRY = GraphApi.nodes();
+    private static final GraphNodeRegistry REGISTRY = GraphApi.nodes("createthrusters");
     private static final Map<String, Definition> EDITOR_DEFINITIONS = new LinkedHashMap<>();
     private static final Map<String, MathGraphNodes.Node> MATH_NODES = mathNodes();
     private static final List<com.rieno.gadgetsandgizmos.lib.graph.GraphCollectionNodes.Node> COLLECTION_NODES =
@@ -127,6 +127,9 @@ public final class AdvancedGraphCatalog {
 
     // Initialize the shared state
     static {
+        // Consumer integration: controller_node_namespace_alias
+        com.rieno.gadgetsandgizmos.lib.graph.GraphNodeNamespaceAliases.register("createthrusters", "advancedcontrolcomputer");
+        // End consumer integration: controller_node_namespace_alias
         register("event_tick", "events", GraphPortOrder.ports(), GraphPortOrder.ports("exec", "exec"), false);
         REGISTRY.register(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.definition("createthrusters"));
         register("camera", "controller", GraphPortOrder.ports(
@@ -171,15 +174,15 @@ public final class AdvancedGraphCatalog {
         register("constant_number", "core", GraphPortOrder.ports(), GraphPortOrder.ports("value", "number"), false);
         var command = com.rieno.gadgetsandgizmos.lib.graph.CommandGraphNode.definition("createthrusters");
         REGISTRY.register(command);
-        GraphApi.runtimes().register(command.id(), com.rieno.gadgetsandgizmos.lib.graph.CommandGraphNode::execute);
+        GraphApi.runtimes("createthrusters").register(command.id(), com.rieno.gadgetsandgizmos.lib.graph.CommandGraphNode::execute);
         var time = com.rieno.gadgetsandgizmos.lib.graph.TimeGraphNode.definition("createthrusters");
         REGISTRY.register(time);
-        GraphApi.runtimes().register(time.id(), com.rieno.gadgetsandgizmos.lib.graph.TimeGraphNode::execute);
+        GraphApi.runtimes("createthrusters").register(time.id(), com.rieno.gadgetsandgizmos.lib.graph.TimeGraphNode::execute);
         com.rieno.gadgetsandgizmos.lib.graph.GraphNodePresentationRegistry.register(time.id(),
                 com.rieno.gadgetsandgizmos.lib.graph.TimeGraphNode.presentation());
         var pressure = com.rieno.gadgetsandgizmos.lib.graph.DimensionPressureGraphNode.definition("createthrusters");
         REGISTRY.register(pressure);
-        GraphApi.runtimes().register(pressure.id(), com.rieno.gadgetsandgizmos.lib.graph.DimensionPressureGraphNode::execute);
+        GraphApi.runtimes("createthrusters").register(pressure.id(), com.rieno.gadgetsandgizmos.lib.graph.DimensionPressureGraphNode::execute);
         com.rieno.gadgetsandgizmos.lib.graph.GraphNodePresentationRegistry.register(pressure.id(),
                 com.rieno.gadgetsandgizmos.lib.graph.DimensionPressureGraphNode.presentation());
         register("constant_boolean", "core", GraphPortOrder.ports(), GraphPortOrder.ports("value", "boolean"), false);
@@ -281,7 +284,9 @@ public final class AdvancedGraphCatalog {
                 GraphPortOrder.ports("value", "number", "disturbance", "number"), true);
         for(MathGraphNodes.Node math : MATH_NODES.values()){
             REGISTRY.register(math.definition());
-            GraphApi.runtimes().register(math.definition().id(), math.executor());
+            GraphApi.runtimes("createthrusters").register(math.definition().id(), math.executor());
+            var presentation = MathGraphNodes.presentation(math.definition().id());
+            if(presentation != null) com.rieno.gadgetsandgizmos.lib.graph.GraphNodePresentationRegistry.register(math.definition().id(), presentation);
         }
         register("vector_multiply", "math", GraphPortOrder.ports("a", "map", "b", "map"), GraphPortOrder.ports("value", "map"), false);
         register("vector_subtract", "math", GraphPortOrder.ports("a", "map", "b", "map"), GraphPortOrder.ports("value", "map"), false);
@@ -333,15 +338,15 @@ public final class AdvancedGraphCatalog {
                 GraphPortOrder.ports("Matches", "list", "Found", "boolean"), false);
         register("convert_type", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports("value", "string"), false);
         register("createthrusters:length", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports("length", "number"), false);
-        GraphApi.runtimes().register("createthrusters:length", (ctx, inputs) ->
+        GraphApi.runtimes("createthrusters").register("createthrusters:length", (ctx, inputs) ->
                 Map.of("length", GraphValue.number(GraphDataOperations.length(inputs.get("value")))));
         register("createthrusters:strip_json", "data", GraphPortOrder.ports("value", "string"), GraphPortOrder.ports("value", "string"), false);
-        GraphApi.runtimes().register("createthrusters:strip_json", (ctx, inputs) ->
+        GraphApi.runtimes("createthrusters").register("createthrusters:strip_json", (ctx, inputs) ->
                 Map.of("value", GraphValue.string(GraphDataOperations.stripJson(
                         inputs.getOrDefault("value", GraphValue.string("")).asString()))));
         for(var collection : COLLECTION_NODES){
             REGISTRY.register(collection.definition());
-            GraphApi.runtimes().register(collection.definition().id(), collection.executor());
+            GraphApi.runtimes("createthrusters").register(collection.definition().id(), collection.executor());
         }
         register("list_create", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports("list", "list"), false);
         register("list_get", "data", GraphPortOrder.ports("list", "list", "index", "number"), GraphPortOrder.ports("value", "any"), false);
@@ -391,10 +396,10 @@ public final class AdvancedGraphCatalog {
                 GraphPortOrder.ports("data", "map"), false);
         var target = TargetGraphNodes.targetDefinition("createthrusters");
         REGISTRY.register(target);
-        GraphApi.runtimes().register(target.id(), TargetGraphNodes::target);
+        GraphApi.runtimes("createthrusters").register(target.id(), TargetGraphNodes::target);
         var targets = TargetGraphNodes.getTargetsDefinition("createthrusters");
         REGISTRY.register(targets);
-        GraphApi.runtimes().register(targets.id(), TargetGraphNodes::getTargets);
+        GraphApi.runtimes("createthrusters").register(targets.id(), TargetGraphNodes::getTargets);
         register("set_block_data", "data", GraphPortOrder.ports("exec", "exec", "target", "target",
                 "merge_like_ports", "boolean", GraphSignalRange.REDSTONE_SIGNAL_PORT, "number"),
                 GraphPortOrder.ports("exec", "exec", "success", "boolean"), false);
@@ -669,6 +674,13 @@ public final class AdvancedGraphCatalog {
                 Map.entry("collision_distance_up", "number"),
                 Map.entry("collision_distance_down", "number"),
                 Map.entry("collision_scan_range", "number"),
+                Map.entry("lidar_count", "number"),
+                Map.entry("lidar_detected", "boolean"),
+                Map.entry("lidar_detection_count", "number"),
+                Map.entry("lidar_nearest_distance", "number"),
+                Map.entry("lidar_nearest_type", "string"),
+                Map.entry("lidar_nearest_id", "string"),
+                Map.entry("lidar_nearest_name", "string"),
                 Map.entry("navigation_target_distance", "number")), false);
         register("shipping_travel_metrics", "ship_control", GraphPortOrder.ports(), GraphPortOrder.entries(
                 Map.entry("shipping_active", "boolean"),
@@ -822,8 +834,9 @@ public final class AdvancedGraphCatalog {
                         Map.entry("remaining_items", "item_payload"),
                         Map.entry("failure_reason", "failure_reason")), true);
         register("worker_move_to", "worker_actions", GraphPortOrder.entries(
-                Map.entry("exec", "exec"), Map.entry("worker", "worker"), Map.entry("target", "target"), Map.entry("entity", "entity"),
-                Map.entry("position", "position"), Map.entry("target_mode", "string"),
+                Map.entry("exec", "exec"), Map.entry("worker", "worker"), Map.entry("target_mode", "string"),
+                Map.entry("target", "target"), Map.entry("player", "player"), Map.entry("entity", "entity"),
+                Map.entry("position", "position"),
                 Map.entry("stopping_distance", "number"), Map.entry("follow_moving_target", "boolean"),
                 Map.entry("timeout", "number")), GraphPortOrder.entries(Map.entry("arrived", "exec"),
                 Map.entry("failed", "exec"), Map.entry("failure_reason", "failure_reason")), true);
@@ -874,7 +887,7 @@ public final class AdvancedGraphCatalog {
 
     // Get the tracking outputs
     private static Map<String, String> trackingOutputs() {
-        return GraphPortOrder.entries(
+        return EntityTelemetryApi.availableFields(GraphPortOrder.entries(
                 Map.entry("available", "boolean"),
                 Map.entry("holding_player", "boolean"),
                 Map.entry("on_lectern", "boolean"),
@@ -890,7 +903,7 @@ public final class AdvancedGraphCatalog {
                 Map.entry("wearer_name", "string"),
                 Map.entry("wearer_uuid", "string"),
                 Map.entry("player_name", "string"),
-                Map.entry("player_uuid", "string"));
+                Map.entry("player_uuid", "string")));
     }
 
     // Get the goggles tracking outputs
@@ -945,6 +958,22 @@ public final class AdvancedGraphCatalog {
 
     // Retain saved definitions while hiding disabled types from creation and node libraries
     public static boolean isNodeDisabled(String type){
+        if(type == null) return true;
+        var def = REGISTRY.get(type);
+        boolean worker = type.equals("worker") || type.startsWith("worker_")
+                || def != null && def.category().startsWith("worker");
+        if(worker && (!net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "worker_pod"))
+                || !com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("worker_pod"))) return true;
+        if(("ship_tracker".equals(type) || "createthrusters:dimension_pressure".equals(type))
+                && !net.neoforged.fml.ModList.get().isLoaded("sable")) return true;
+        if(type.startsWith("display_link") && !net.neoforged.fml.ModList.get().isLoaded("create")) return true;
+        if(("wireless_frequency_input".equals(type) || "wireless_frequency_output".equals(type))
+                && !com.rieno.gadgetsandgizmos.lib.control.WirelessSignals.isAvailable()) return true;
+        if((isShipControlType(type) || isShippingScheduleControlType(type))
+                && (!net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "ship_control_module"))
+                || !com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("ship_control_module"))) return true;
         return "createthrusters:command".equals(type) && !com.rieno.gadgetsandgizmos.config.CTConfigs.commandNodesEnabled();
     }
 
@@ -958,8 +987,15 @@ public final class AdvancedGraphCatalog {
         };
     }
 
+    // Import portable node types without rewriting block IDs or arbitrary graph strings
+    public static String localNodeType(String id){
+        return com.rieno.gadgetsandgizmos.lib.graph.GraphNodeNamespaceAliases.resolve(id,
+                com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID, type -> REGISTRY.get(type) != null);
+    }
+
     // Get the advanced graph catalog value
     public static Definition get(String id) {
+        id = localNodeType(id);
         if ("json_split".equals(id)) id = "split_list";
         GraphNodeDefinition definition = REGISTRY.get(id);
         return definition == null ? null : fromLibraryDefinition(definition);
@@ -1488,6 +1524,9 @@ public final class AdvancedGraphCatalog {
             }
         }
         Map<String, String> ports = mergePorts(baseOutputs, dynamicOutputs, node, true);
+        if(Set.of("camera", "controller_tracker", "portable_tracker").contains(node.type())){
+            ports = EntityTelemetryApi.availableFields(ports);
+        }
         if("bounded_loop".equals(node.type())){
             Map<String, String> ordered = new LinkedHashMap<>();
             for(String port : List.of("exec", "body", "complete", "index")) ordered.put(port, ports.get(port));

@@ -1,0 +1,87 @@
+{
+  "render_type": "minecraft:cutout_mipped",
+  "textures": {
+    "light": "createthrusters:block/compute_module/slot_light_unlit",
+    "particle": "createthrusters:block/compute_module/base"
+  },
+  "elements": [
+    {
+      "name": "slot_4",
+      "from": [
+        7,
+        5,
+        -0.005
+      ],
+      "to": [
+        8,
+        6,
+        -0.005
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          6,
+          4,
+          0
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "texture": "#light"
+        },
+        "east": {
+          "uv": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "texture": "#light"
+        },
+        "south": {
+          "uv": [
+            0,
+            1,
+            1,
+            2
+          ],
+          "texture": "#light"
+        },
+        "west": {
+          "uv": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "texture": "#light"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "texture": "#light"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "texture": "#light"
+        }
+      }
+    }
+  ]
+}

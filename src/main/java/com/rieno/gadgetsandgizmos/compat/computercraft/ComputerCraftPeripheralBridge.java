@@ -70,7 +70,7 @@ final class ComputerCraftPeripheralBridge{
             var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), null, selections.get(reference));
             if(resolved == null) continue;
             var target = resolved.level().getBlockEntity(resolved.pos());
-            if(target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){ var root = display.networkRoot(); if(root != null) target = root; }
+            if(net.neoforged.fml.ModList.get().isLoaded("create")) target = DisplayTargets.root(target);
             if(target != null) return target;
         }
         return null;
@@ -116,6 +116,14 @@ final class ComputerCraftPeripheralBridge{
         if(controller == null || controller.isRemoved() || !(controller.getLevel() instanceof ServerLevel)) return List.of();
         Map<String, ComputerCraftPeripheralHub.Target> targets = new LinkedHashMap<>();
         selections.clear();
+        try{
+            var volumes = controller.getComputeVolumes();
+            for(var volume : volumes){
+                var target = com.rieno.gadgetsandgizmos.lib.compat.computercraft.ComputeDriveTarget.of(volume,
+                        com.rieno.gadgetsandgizmos.lib.control.ComputeResources.mountPath(volumes, volume));
+                targets.put(target.key(), target);
+            }
+        }catch(java.io.IOException ignored){}
         Map<String, ContraptionNetworkLinkerData.LinkedTarget> linkedTargets = new LinkedHashMap<>();
         controller.getLinkedTargets().forEach(target -> linkedTargets.put(ContraptionNetworkLinkerData.nodeIdForTarget(target), target));
         // Prefer current linker labels over older controller copies without expanding the allowed target set
@@ -124,6 +132,7 @@ final class ComputerCraftPeripheralBridge{
             if(linkedTargets.containsKey(id)) linkedTargets.put(id, target);
         }
         for(var linked : linkedTargets.values()){
+            if(linked.mode() == ContraptionNetworkLinkerData.LinkMode.SCM) continue;
             var target = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(linked),
                     linked.mode().discoveryKind(), "", linked.blockId(), linked.label(),
                     linked.subLevelId(), linked.blockPos());
@@ -206,14 +215,23 @@ final class ComputerCraftPeripheralBridge{
         }
         String key = level.dimension().location() + "/" + resolved.pos().asLong() + "/" + side;
         if(targets.containsKey(key)) return;
-        Map<String, ComputerCraftPeripheralHub.Method> methods = new LinkedHashMap<>();
-        ServerContext.get(level.getServer()).peripheralMethods().getSelfMethods(peripheral)
-                .forEach((name, method) -> methods.put(name,
-                        (target, computer, ctx, args) -> method.apply(target, ctx, computer, args)));
+        Map<String, ComputerCraftPeripheralHub.Method> methods = com.rieno.gadgetsandgizmos.lib.compat.computercraft.ComputerCraftPeripheralMethods.bind(level.getServer(), peripheral);
         targets.put(key, new ComputerCraftPeripheralHub.Target(key, peripheral, methods, aliases, references));
     }
 
     private static AdvancedGraphDocument.Node selection(CompoundTag data){
         return new AdvancedGraphDocument.Node("", "", "", 0, 0, data);
     }
+    // Resolve optional display networks without loading their Create base class on CC-only servers
+    private static final class DisplayTargets{
+        static net.minecraft.world.level.block.entity.BlockEntity root(net.minecraft.world.level.block.entity.BlockEntity target){
+if(target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){
+                var root = display.networkRoot();
+                if(root != null) return root;
+            }
+
+            return target;
+        }
+    }
+
 }

@@ -21,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
         targets = {
                 "dev.propulsionteam.propulsionsimulated.content.thruster.creative_thruster.CreativeThrusterBlockEntity",
                 "dev.propulsionteam.propulsionsimulated.content.thruster.thruster.creative_thruster.CreativeThrusterBlockEntity",
-                "dev.propulsionteam.propulsionsimulated.content.thruster.thruster.ThrusterBlockEntity"
+                "dev.propulsionteam.propulsionsimulated.content.thruster.thruster.ThrusterBlockEntity",
+                "dev.propulsionteam.propulsionsimulated.content.thruster.solid_fuel_thruster.SolidFuelThrusterBlockEntity"
         },
         remap = false
 )

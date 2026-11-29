@@ -1,0 +1,24 @@
+{
+  "type": "createthrusters:media_upgrade",
+  "category": "misc",
+  "pattern": [
+    "BGB",
+    "GCG",
+    "BGB"
+  ],
+  "key": {
+    "B": {
+      "item": "createthrusters:blackstone_alloy"
+    },
+    "G": {
+      "item": "minecraft:gold_nugget"
+    },
+    "C": {
+      "item": "createthrusters:ssd_tier_2"
+    }
+  },
+  "result": {
+    "id": "createthrusters:ssd_tier_3",
+    "count": 1
+  }
+}

@@ -15,8 +15,6 @@ import com.rieno.gadgetsandgizmos.lib.graph.GraphHostServices;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphNodeDefinition;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphNodePresentationRegistry;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
-import net.minecraft.nbt.CompoundTag;
-
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -79,11 +77,11 @@ public final class FlightControlNodes{
                 }
                 List<GraphNodePresentationRegistry.Section> sections = new ArrayList<>();
                 groups.forEach((id, ports) -> sections.add(new GraphNodePresentationRegistry.Section(id, title(id), ports)));
-                GraphApi.nodes().register(new GraphNodeDefinition(type, "flight_control", inputs,
+                GraphApi.nodes("createthrusters").register(new GraphNodeDefinition(type, "flight_control", inputs,
                         Map.of("available", "boolean", "active", "boolean", "component", "string", "telemetry", "map",
                                 "profile", "map", "status", "string"), true));
                 GraphNodePresentationRegistry.register(type, new GraphNodePresentationRegistry.Presentation(defaults, sections, options));
-                GraphApi.runtimes().register(type, (ctx, vals) -> ctx.service(GraphHostServices.NODE_OUTPUTS)
+                GraphApi.runtimes("createthrusters").register(type, (ctx, vals) -> ctx.service(GraphHostServices.NODE_OUTPUTS)
                         .map(outputs -> outputs.snapshot(ctx.nodeId()))
                         .orElse(Map.of("available", GraphValue.bool(false), "active", GraphValue.bool(false),
                                 "component", GraphValue.string(ctx.nodeId()),

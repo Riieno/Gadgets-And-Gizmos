@@ -12,8 +12,6 @@ import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlock;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ControllerEmbeddedMount;
-import com.rieno.gadgetsandgizmos.content.PortableAdvancedContraptionControllerBlockEntity;
-import com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.control.AnalogueChannel;
 import com.rieno.gadgetsandgizmos.lib.control.AnalogueControlChannel;
 import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
@@ -21,12 +19,11 @@ import com.rieno.gadgetsandgizmos.lib.control.CustomKeyEntry;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import com.simibubi.create.content.decoration.copycat.CopycatModel;
-import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import dev.engine_room.flywheel.lib.model.baked.PartialModel;
-import net.createmod.catnip.render.CachedBuffers;
+import net.minecraft.resources.ResourceLocation;
+import com.rieno.gadgetsandgizmos.lib.client.render.ModelParts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -61,7 +58,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 // Draw the controller's levers, buttons and labels from its live channel state
-public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRenderer<AnalogueContraptionControllerBlockEntity> {
+public class AnalogueContraptionControllerRenderer implements BlockEntityRenderer<AnalogueContraptionControllerBlockEntity> {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -102,27 +99,27 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
     private static final Quaternionf CLOCK_FACE_ROTATION_X = Axis.XP.rotationDegrees(-45.0f);
     private static final Quaternionf FACE_BACK_ROTATION = Axis.YP.rotationDegrees(180.0f);
     private static final Quaternionf[][] FACING_ROTATIONS = createFacingRotations();
-    private static final List<PartialModel> BUTTON_MODELS = List.of(
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_1,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_2,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_3,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_4,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_5,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_6,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_7,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_8,
-            CTPartialModels.ANALOGUE_CONTROLLER_BUTTON_9
+    private static final List<ResourceLocation> BUTTON_MODELS = List.of(
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_1,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_2,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_3,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_4,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_5,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_6,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_7,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_8,
+            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_9
     );
-    private static final List<PartialModel> ADVANCED_BUTTON_MODELS = List.of(
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_1,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_2,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_3,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_4,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_5,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_6,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_7,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_8,
-            CTPartialModels.ADVANCED_CONTROLLER_BUTTON_9
+    private static final List<ResourceLocation> ADVANCED_BUTTON_MODELS = List.of(
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_1,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_2,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_3,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_4,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_5,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_6,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_7,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_8,
+            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_9
     );
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -160,8 +157,9 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
 
     // Draw the analogue contraption controller
     @Override
-    protected void renderSafe(AnalogueContraptionControllerBlockEntity be, float partialTicks, PoseStack ms,
+    public void render(AnalogueContraptionControllerBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource bufferSource, int light, int overlay) {
+        if(!be.hasLevel() || be.isRemoved()) return;
         BlockState state = be.getBlockState();
         if(be instanceof AdvancedContraptionControllerBlockEntity advanced) AdvancedControllerHolograms.render(advanced, ms, bufferSource);
         if (be instanceof AdvancedContraptionControllerBlockEntity advanced
@@ -171,8 +169,12 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
         renderEmbeddedBlock(be, ms, bufferSource, light, overlay);
 
         int animatedPartLight = light;
-        boolean portable = be instanceof PortableAnalogueContraptionControllerBlockEntity
-                || be instanceof PortableAdvancedContraptionControllerBlockEntity;
+        boolean portable =
+// Consumer integration: addon_AnalogueContraptionControllerRenderer_1
+be instanceof com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionControllerBlockEntity
+                || be instanceof com.rieno.gadgetsandgizmos.content.PortableAdvancedContraptionControllerBlockEntity
+// End consumer integration: addon_AnalogueContraptionControllerRenderer_1
+;
         ms.pushPose();
         applyFacing(ms, state);
         try {
@@ -180,9 +182,9 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
                 boolean advanced = be instanceof AdvancedContraptionControllerBlockEntity;
                 if (state.getValue(AnalogueContraptionControllerBlock.EMBEDDED_SLAB)) {
                     VertexConsumer cutout = bufferSource.getBuffer(RenderType.cutoutMipped());
-                    PartialModel body = advanced
-                            ? CTPartialModels.ADVANCED_CONTRAPTION_CONTROLLER_BODY
-                            : CTPartialModels.ANALOGUE_CONTRAPTION_CONTROLLER_BODY;
+                    ResourceLocation body = advanced
+                            ? ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_BODY
+                            : ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_BODY;
                     renderPartial(body, state, ms, cutout, animatedPartLight, overlay);
                 }
                 if (!advanced) {
@@ -196,10 +198,10 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
             VertexConsumer cutout = bufferSource.getBuffer(RenderType.cutoutMipped());
             AnimationState animationState = resolveAnimationState(be);
             boolean advanced = be instanceof AdvancedContraptionControllerBlockEntity;
-            PartialModel throttle = advanced ? CTPartialModels.ADVANCED_CONTROLLER_THROTTLE : CTPartialModels.ANALOGUE_CONTROLLER_THROTTLE;
-            PartialModel joystick = advanced ? CTPartialModels.ADVANCED_CONTROLLER_JOYSTICK : CTPartialModels.ANALOGUE_CONTROLLER_JOYSTICK;
-            PartialModel clock = advanced ? CTPartialModels.ADVANCED_CONTROLLER_CLOCK : CTPartialModels.ANALOGUE_CONTROLLER_CLOCK;
-            List<PartialModel> buttons = advanced ? ADVANCED_BUTTON_MODELS : BUTTON_MODELS;
+            ResourceLocation throttle = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_THROTTLE : ControllerModelParts.ANALOGUE_CONTROLLER_THROTTLE;
+            ResourceLocation joystick = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_JOYSTICK : ControllerModelParts.ANALOGUE_CONTROLLER_JOYSTICK;
+            ResourceLocation clock = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_CLOCK : ControllerModelParts.ANALOGUE_CONTROLLER_CLOCK;
+            List<ResourceLocation> buttons = advanced ? ADVANCED_BUTTON_MODELS : BUTTON_MODELS;
 
             renderRotatedPart(ms, cutout, state, animatedPartLight, overlay, throttle,
                 THROTTLE_PIVOT_X, THROTTLE_PIVOT_Y, THROTTLE_PIVOT_Z,
@@ -312,6 +314,7 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
         Minecraft minecraft = Minecraft.getInstance();
         BakedModel model = minecraft.getBlockRenderer().getBlockModel(embeddedState);
         BlockEntity preview = be.getEmbeddedBlockEntityPreview();
+        com.rieno.gadgetsandgizmos.lib.client.render.BlockEntityModelLayerRenderer.renderItems(preview, ms, bufferSource, light, overlay);
         if (EmbeddedCopycatsKineticRenderer.render(
                 preview, embeddedState, ms, bufferSource, light, overlay)) {
             embeddedRenderCaches.remove(be);
@@ -424,9 +427,9 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
             }
         }
         BlockState material = be.getEmbeddedSlabMaterial();
-        return material == null
+        return material == null || !net.neoforged.fml.ModList.get().isLoaded("create")
                 ? ModelData.EMPTY
-                : ModelData.builder().with(CopycatModel.MATERIAL_PROPERTY, material).build();
+                : com.rieno.gadgetsandgizmos.lib.client.create.CopycatModelData.material(material);
     }
 
     // Store the embedded block render view
@@ -519,9 +522,9 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
     // Draw the placed ometer shells
     private void renderPlacedOmeterShells(PoseStack ms, VertexConsumer consumer, BlockState state,
                                           int light, int overlay) {
-        renderPartial(CTPartialModels.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_1,
+        renderPartial(ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_1,
                 state, ms, consumer, light, overlay);
-        renderPartial(CTPartialModels.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_0,
+        renderPartial(ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_0,
                 state, ms, consumer, light, overlay);
     }
 
@@ -548,7 +551,7 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
     }
 
     // Draw the buttons
-    private void renderButtons(List<PartialModel> models, boolean[] buttonPressed, PoseStack ms, VertexConsumer consumer,
+    private void renderButtons(List<ResourceLocation> models, boolean[] buttonPressed, PoseStack ms, VertexConsumer consumer,
                                BlockState state, int light, int overlay) {
         for (int idx = 0; idx < models.size(); idx++) {
             boolean pressed = idx < buttonPressed.length && buttonPressed[idx];
@@ -563,7 +566,7 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
 
     // Render a controller joystick
     private void renderJoystick(PoseStack ms, VertexConsumer consumer, BlockState state, int light, int overlay,
-                                PartialModel model, float stickX, float stickZ) {
+                                ResourceLocation model, float stickX, float stickZ) {
         ms.pushPose();
         rotateAroundPivot(ms, JOYSTICK_PIVOT_X, JOYSTICK_PIVOT_Y, JOYSTICK_PIVOT_Z);
         ms.mulPose(Axis.ZP.rotationDegrees(stickX * JOYSTICK_MAX_TILT));
@@ -575,7 +578,7 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
 
     // Draw the rotated part
     private void renderRotatedPart(PoseStack ms, VertexConsumer consumer, BlockState state, int light, int overlay,
-                                   PartialModel model, float pivotX, float pivotY, float pivotZ,
+                                   ResourceLocation model, float pivotX, float pivotY, float pivotZ,
                                    org.joml.Quaternionf rotation) {
         ms.pushPose();
         rotateAroundPivot(ms, pivotX, pivotY, pivotZ);
@@ -586,12 +589,9 @@ public class AnalogueContraptionControllerRenderer extends SafeBlockEntityRender
     }
 
     // Draw the partial
-    private void renderPartial(PartialModel model, BlockState state, PoseStack ms, VertexConsumer consumer,
+    private void renderPartial(ResourceLocation model, BlockState state, PoseStack ms, VertexConsumer consumer,
                                int light, int overlay) {
-        CachedBuffers.partial(model, state)
-                .light(light)
-                .overlay(overlay)
-                .renderInto(ms, consumer);
+        ModelParts.render(model, state, ms, consumer, light, overlay);
     }
 
     // Draw the clock text

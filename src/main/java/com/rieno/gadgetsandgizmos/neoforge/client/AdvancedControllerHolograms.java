@@ -10,7 +10,6 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlock;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedDisplayWidgets;
@@ -44,7 +43,7 @@ final class AdvancedControllerHolograms{
     static void render(AdvancedContraptionControllerBlockEntity controller, PoseStack poses, MultiBufferSource buffers){
         if(!controller.hasClientHologramWidgets()) return;
         AnalogueContraptionControllerClientHandler.ensureRuntimeBaseline(controller, -1);
-        int ppb = AccDisplayBlockEntity.PIXELS_PER_BLOCK;
+        int ppb = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK;
         var font = Minecraft.getInstance().font;
         for(var node : controller.clientHudNodes()){
             if(!AdvancedDisplayWidgets.isUntargetedHologram(node, value(controller, node, "target"))

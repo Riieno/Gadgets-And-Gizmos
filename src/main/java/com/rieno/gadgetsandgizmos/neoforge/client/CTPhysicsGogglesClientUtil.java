@@ -9,7 +9,7 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.registry.CTItems;
-import com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -60,11 +60,11 @@ public final class CTPhysicsGogglesClientUtil {
         if (player == null) {
             return false;
         }
-        if (com.rieno.gadgetsandgizmos.content.PhysicsGogglesItem.isFunctionalGoggles(
+        if (com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(
                 player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD))) {
             return true;
         }
-        return CURIOS.isWearing(player) || ACCESSORIES.isWearing(player);
+        return !CURIOS.wornStack(player).isEmpty() || !ACCESSORIES.wornStack(player).isEmpty();
     }
 
     // Get the worn physics goggles stack
@@ -73,7 +73,7 @@ public final class CTPhysicsGogglesClientUtil {
             return ItemStack.EMPTY;
         }
         ItemStack head = player.getItemBySlot(EquipmentSlot.HEAD);
-        if (com.rieno.gadgetsandgizmos.content.PhysicsGogglesItem.isFunctionalGoggles(head)) {
+        if (com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(head)) {
             return head;
         }
         ItemStack curios = CURIOS.wornStack(player);
@@ -100,12 +100,12 @@ public final class CTPhysicsGogglesClientUtil {
         }
 
         Level level = minecraft.level;
-        return level != null && SableLevelApi.containing(level, hitResult.getLocation()) != null;
+        return level != null && WorldSpaces.containingId(level, net.minecraft.core.BlockPos.containing(hitResult.getLocation())) != null;
     }
 
     // Check if the player is on a sublevel
     private static boolean isOnSubLevel(LocalPlayer player) {
-        return SableLevelApi.tracking(player) != null;
+        return WorldSpaces.trackingId(player) != null;
     }
 
     // Handle the curios reflection
@@ -150,15 +150,11 @@ public final class CTPhysicsGogglesClientUtil {
                 }
                 Object inventory = curiosInventory.get();
                 Method findFirstCurio = inventory.getClass().getMethod("findFirstCurio", Item.class);
-                Optional<?> match = CTItems.PHYSICS_GOGGLES == null ? Optional.empty()
-                        : (Optional<?>) findFirstCurio.invoke(inventory, CTItems.PHYSICS_GOGGLES.get());
-                if (match.isEmpty() && CTItems.PILOT_CAP != null) {
-                    match = (Optional<?>) findFirstCurio.invoke(inventory, CTItems.PILOT_CAP.get());
+                for(var item : com.rieno.gadgetsandgizmos.lib.control.ControllerWearables.items()){
+                    Optional<?> match = (Optional<?>)findFirstCurio.invoke(inventory, item);
+                    if(match.isPresent()) return stackFromSlotResult(match.get());
                 }
-                if (match.isEmpty()) {
-                    return ItemStack.EMPTY;
-                }
-                return stackFromSlotResult(match.get());
+                return ItemStack.EMPTY;
             } catch (ReflectiveOperationException ignored) {
                 return ItemStack.EMPTY;
             }
@@ -206,15 +202,11 @@ public final class CTPhysicsGogglesClientUtil {
                     return ItemStack.EMPTY;
                 }
                 Method firstEquippedMethod = capabilityClass.getMethod("getFirstEquipped", Item.class);
-                Object slotEntryReference = CTItems.PHYSICS_GOGGLES == null ? null
-                        : firstEquippedMethod.invoke(capability, CTItems.PHYSICS_GOGGLES.get());
-                if (slotEntryReference == null && CTItems.PILOT_CAP != null) {
-                    slotEntryReference = firstEquippedMethod.invoke(capability, CTItems.PILOT_CAP.get());
+                for(var item : com.rieno.gadgetsandgizmos.lib.control.ControllerWearables.items()){
+                    Object slotEntryReference = firstEquippedMethod.invoke(capability, item);
+                    if(slotEntryReference != null) return stackFromSlotResult(slotEntryReference);
                 }
-                if (slotEntryReference == null) {
-                    return ItemStack.EMPTY;
-                }
-                return stackFromSlotResult(slotEntryReference);
+                return ItemStack.EMPTY;
             } catch (ReflectiveOperationException ignored) {
                 return ItemStack.EMPTY;
             }

@@ -9,7 +9,6 @@ package com.rieno.gadgetsandgizmos.util;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
-import com.rieno.gadgetsandgizmos.content.ScorchingOxidizedSolidFuelItem;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -175,7 +174,9 @@ public final class ThrusterFuelData {
             return null;
         }
         ResourceLocation id = stack.getItem().builtInRegistryHolder().key().location();
-        if(stack.getItem() instanceof ScorchingOxidizedSolidFuelItem) return null;
+        // Consumer integration: addon_ThrusterFuelData_1
+        if(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.ScorchingOxidizedSolidFuelItem) return null;
+        // End consumer integration: addon_ThrusterFuelData_1
         return solidItemProfiles.get(id);
     }
 

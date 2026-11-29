@@ -96,7 +96,8 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
 
     private static final String COMPUTER_SOURCE = "computercraft";
     private static final double NOZZLE_EMITTER_OFFSET = 0.56D;
-    private static final double NOZZLE_HEIGHT_OFFSET = -0.31D;
+    // Align the plume with the nozzle opening along the model's up face
+    private static final double NOZZLE_HEIGHT_OFFSET = -0.31D + 1.5D / 16.0D;
     private static final int LINK_RECEIVER_REFRESH_TICKS = 5;
     private static final Direction[] NOZZLES = {
             Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST

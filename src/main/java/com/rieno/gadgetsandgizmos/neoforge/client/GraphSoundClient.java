@@ -20,7 +20,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
+import com.rieno.gadgetsandgizmos.lib.compat.OptionalSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 
@@ -28,7 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 // Play and stop graph-requested sounds by their runtime handle
-@EventBusSubscriber(modid = CreateThrusters.MOD_ID, value = Dist.CLIENT)
+@OptionalSubscriber(modid = CreateThrusters.MOD_ID, value = Dist.CLIENT)
 public final class GraphSoundClient {
     /*--------------------------------------------------------##---------------------------------------------------------
 

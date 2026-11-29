@@ -83,6 +83,7 @@ public final class AdvancedControllerNamedEventBus {
     private static synchronized void installTransport() {
         if (transportSubscription == null) {
             transportSubscription = NamedEventBus.subscribe(TRANSPORT_ID,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "acc"),
                     AdvancedControllerNamedEventBus::receive);
         }
     }
