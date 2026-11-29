@@ -30,3 +30,6 @@
 /CONTRIBUTING.md
 !/build.bat
 !/wiki-changes.md
+/src/docs
+build.bat
+wiki-changes.md
