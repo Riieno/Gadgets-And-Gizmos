@@ -36,74 +36,35 @@ repositories {
         url = 'https://maven.theillusivec4.top/'
     }
     maven {
-        name = 'Modrinth'
-        url = 'https://api.modrinth.com/maven'
-    }
-    maven {
         name = 'Shedaniel'
         url = 'https://maven.shedaniel.me/'
     }
 }
 
 def libsDir = file('libs')
-def powerGridJar = providers.gradleProperty('powergrid_jar')
-        .orElse('G:/Minecraft/Instances/Addon Dev/mods/powergrid-mc1.21.1-0.6.2.jar')
+def libraryProjectDir = file(library_project_dir)
+ext.modDependencyCatalogFile = new File(libraryProjectDir, 'gradle/mod-dependencies.json')
+apply from: new File(libraryProjectDir, 'gradle/mod-dependencies.gradle')
 
-// Prefer an explicit compatibility jar, then local dependencies, then the development instance
-def letItWalkJar = providers.gradleProperty('let_it_walk_jar')
-        .orElse(providers.provider {
-            def candidates = [libsDir, file('G:/Minecraft/Instances/Addon Dev/mods')].collect { dir ->
-                fileTree(dir) {
-                    include 'let_it_walk*.jar'
-                    exclude '*-sources.jar', '*-javadoc.jar'
-                }.files
-            }.find { !it.isEmpty() } ?: []
-            if(candidates.size() > 1){
-                throw new GradleException('Multiple Let It Walk jars found. Select one with -Plet_it_walk_jar=<path>.')
-            }
-            return candidates.isEmpty() ? new File(libsDir, 'let_it_walk.jar').absolutePath : candidates.first().absolutePath
-        })
-
-// Resolve the compatibility ABI without requiring Flight Control in a local Minecraft instance
-// act82pgK is the NeoForge 1.21.1 release of Flight Control 0.7.7
+// Each release is pinned in the library's shared dependency catalog
+def compileModIds = [
+        'accessories', 'accessories_compat', 'aeroclaims', 'aeroworks', 'aero_cam_sync',
+        'computercraft', 'create', 'createaddition', 'diesel', 'propulsion',
+        'navigator', 'create_connected', 'aeronautics', 'offroad', 'simulated',
+        'kotlin', 'mixinsquared', 'owo', 'ponder', 'sable_companion',
+        'sable', 'coasters', 'synaxis', 'toms_storage', 'veil',
+        'powergrid', 'let_it_walk', 'registrate'
+]
+def runtimeModIds = [
+        'accessories', 'accessories_compat', 'aeroworks', 'aero_cam_sync', 'computercraft',
+        'create', 'createaddition', 'diesel', 'propulsion', 'navigator',
+        'create_connected', 'curios', 'aeronautics_bundle', 'kotlin', 'owo',
+        'ponder', 'sable_companion', 'sable', 'coasters', 'synaxis',
+        'toms_storage'
+]
 def flightControlDependency = 'maven.modrinth:IGVrnkhH:act82pgK'
 def flightControlJar = providers.gradleProperty('flight_control_jar')
-def requiredSableJar = file("libs/sable-neoforge-${minecraft_version}-${sable_version}.jar")
-// The newest nightly wins; older Propulsion jars stay in libs untouched but leave the classpath
-def propulsionNightlyJar = file('libs/createpropulsion-nightly-2.0-9938dd7b.jar')
-def propulsionReleaseJar = file('libs/createpropulsion-1.1.5.jar')
-def localJars = fileTree(libsDir) {
-    include '*.jar'
-    exclude 'aeroclaims-*.jar', 'open-parties-and-claims-*.jar'
-    exclude 'create_flight_control-*.jar'
-    exclude 'sable-neoforge-*.jar'
-    exclude "${library_archive_name}-*.jar"
-}
-def localRuntimeJars = fileTree(libsDir) {
-    include '*.jar'
-    exclude 'aeroclaims-*.jar', 'open-parties-and-claims-*.jar'
-    exclude 'MixinSquared-*.jar'
-    exclude 'veil-neoforge-*.jar'
-    exclude 'sable-neoforge-*.jar'
-    exclude "${library_archive_name}-*.jar"
-}
-def selectedLocalJars = propulsionNightlyJar.isFile()
-        ? localJars.filter { !it.name.startsWith('createpropulsion-') || it.name == propulsionNightlyJar.name } : localJars
-def selectedLocalRuntimeJars = propulsionNightlyJar.isFile()
-        ? localRuntimeJars.filter { !it.name.startsWith('createpropulsion-') || it.name == propulsionNightlyJar.name } : localRuntimeJars
-// Select either supported Propulsion build without moving or replacing local jars
-if(providers.gradleProperty('propulsion_jar').isPresent()){
-    def selectedPropulsionJar = files(providers.gradleProperty('propulsion_jar').get())
-    selectedLocalJars = selectedLocalJars.filter { !it.name.startsWith('createpropulsion-') }.plus(selectedPropulsionJar)
-    selectedLocalRuntimeJars = selectedLocalRuntimeJars.filter { !it.name.startsWith('createpropulsion-') }.plus(selectedPropulsionJar)
-}
-// Validate native CC compatibility against a selected local version without replacing dependency jars
-if(providers.gradleProperty('computercraft_jar').isPresent()){
-    def selectedComputerCraftJar = files(providers.gradleProperty('computercraft_jar').get())
-    selectedLocalJars = selectedLocalJars.filter { !it.name.startsWith('cc-tweaked-') }.plus(selectedComputerCraftJar)
-    selectedLocalRuntimeJars = selectedLocalRuntimeJars.filter { !it.name.startsWith('cc-tweaked-') }.plus(selectedComputerCraftJar)
-}
-def libraryProjectDir = file(library_project_dir)
+
 def librarySourceDir = new File(libraryProjectDir, 'src')
 def librarySourceAvailable = librarySourceDir.isDirectory()
 def siblingLibraryJarFile = new File(libraryProjectDir,
@@ -235,14 +196,8 @@ def buildLibrary = tasks.register('buildLibrary', Exec) {
 }
 
 def validateLocalDependencies = tasks.register('validateLocalDependencies') {
+    dependsOn tasks.named('validateLocalModDependencies')
     doLast {
-        if (!requiredSableJar.isFile()) {
-            throw new GradleException("Missing Sable ${sable_version} jar: ${requiredSableJar}")
-        }
-        if(!file(letItWalkJar.get()).isFile()){
-            throw new GradleException("Missing Let It Walk compile dependency: ${letItWalkJar.get()}. "
-                    + 'Place its jar in libs or set -Plet_it_walk_jar=<path>.')
-        }
         if (!librarySourceAvailable && !libraryJarFile.isFile()) {
             throw new GradleException("Missing library source directory ${librarySourceDir} and fallback library jar ${libraryJarFile}")
         }
@@ -250,16 +205,8 @@ def validateLocalDependencies = tasks.register('validateLocalDependencies') {
 }
 
 dependencies {
-    if(providers.gradleProperty('simulated_coasters_jar').isPresent()){
-        runtimeOnly files(providers.gradleProperty('simulated_coasters_jar').get())
-    }
-    compileOnly files(letItWalkJar)
-    compileOnly files(powerGridJar)
-    compileOnly selectedLocalJars
-    compileOnly fileTree(libsDir) { include 'aeroclaims-*.jar' }
-    compileOnly files(selectedLocalJars.files.findAll { it.name.startsWith('create-') }.collect { jar ->
-        zipTree(jar).matching { include 'META-INF/jarjar/Registrate-*.jar' }
-    })
+    compileModIds.each { id -> compileOnly(modDependency(id)) }
+    runtimeModIds.each { id -> runtimeOnly(modDependency(id)) }
     if(flightControlJar.isPresent()){
         compileOnly files(flightControlJar.get())
     }else{
@@ -269,7 +216,6 @@ dependencies {
         if(flightControlJar.isPresent()) runtimeOnly files(flightControlJar.get())
         else runtimeOnly(flightControlDependency) { transitive = false }
     }
-    compileOnly files(requiredSableJar)
     compileOnly files(libraryJarFile)
     compileOnly 'mezz.jei:jei-1.21.1-neoforge-api:19.27.0.340'
     compileOnly 'dev.emi:emi-neoforge:1.1.22+1.21.1'
@@ -279,8 +225,6 @@ dependencies {
     compileOnly "dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}"
     compileOnly 'top.theillusivec4.curios:curios-neoforge:9.5.1+1.21.1'
     compileOnly('org.appliedenergistics:appliedenergistics2:19.2.17') { transitive = false }
-    runtimeOnly selectedLocalRuntimeJars
-    runtimeOnly files(requiredSableJar)
     runtimeOnly files(libraryJarFile)
     runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
 }
@@ -305,7 +249,7 @@ tasks.named('compileDocgenJava') {
 def documentationLibraries = layout.buildDirectory.dir('documentation-libraries')
 tasks.register('prepareDocumentationLibraries', Copy) {
     if(librarySourceAvailable) dependsOn buildLibrary
-    from zipTree(localJars.find { it.name.startsWith("create-${minecraft_version}-") })
+    from({ zipTree(modDependencyFile('create')) })
     from({ zipTree(libraryJarFile) })
     include 'META-INF/jarjar/*.jar'
     into documentationLibraries
@@ -385,30 +329,6 @@ processResources {
         name = 'target_modal_3d.png'
     }
 }
-
-// Synchronize shared controller implementations before either distribution compiles
-def accProjectDir = file('../Advanced-Control-Computer')
-def syncAccSources = tasks.register('syncAccSources', Exec) {
-    group = 'build'
-    description = 'Synchronizes shared ACC sources in both directions and rejects conflicting edits.'
-    onlyIf { accProjectDir.isDirectory() && !providers.gradleProperty('skip_acc_sync').map { it.toBoolean() }.getOrElse(false) }
-    commandLine providers.gradleProperty('python_executable').getOrElse('python'),
-            new File(libraryProjectDir, 'gradle/source_sync.py').absolutePath, file('acc-sync.json').absolutePath
-}
-tasks.withType(JavaCompile).configureEach { dependsOn syncAccSources }
-tasks.named('processResources') { dependsOn syncAccSources }
-tasks.register('buildAcc', Exec) {
-    group = 'build'
-    description = 'Builds the standalone ACC from synchronized sources.'
-    dependsOn syncAccSources, buildLibrary
-    onlyIf { accProjectDir.isDirectory() }
-    workingDir accProjectDir
-    def wrapper = new File(accProjectDir, System.getProperty('os.name').toLowerCase().contains('windows') ? 'gradlew.bat' : 'gradlew')
-    commandLine(System.getProperty('os.name').toLowerCase().contains('windows')
-            ? ['cmd', '/c', wrapper.absolutePath, 'build', '-Pskip_acc_sync=true', '--console=plain']
-            : [wrapper.absolutePath, 'build', '-Pskip_acc_sync=true', '--console=plain'])
-}
-tasks.named('build') { dependsOn tasks.named('buildAcc') }
 
 apply from: new File(libraryProjectDir, 'gradle/optional-modules.gradle')
 

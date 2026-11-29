@@ -28,6 +28,5 @@
 /reference_assets/
 /website/storage/manifests/*.json
 /CONTRIBUTING.md
-!/acc-sync.json
 !/build.bat
 !/wiki-changes.md
