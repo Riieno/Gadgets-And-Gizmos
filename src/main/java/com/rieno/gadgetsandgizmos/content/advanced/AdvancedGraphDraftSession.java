@@ -120,7 +120,13 @@ public final class AdvancedGraphDraftSession{
         return true;
     }
 
-    public void tick(long tick){ session.tick(tick); }
+    public void tick(long tick){
+        session.tick(tick);
+        var graph = session.graph();
+        if(graph != null && session.visible()) controller.getComputeBudget().preview(this, graph.totalNodeCount(), graph.totalEdgeCount(),
+                followingApplied ? controller.graphLoadNanos() : controller.getComputeBudget().load(runtime.computeLoadNanos()));
+        else controller.getComputeBudget().removePreview(this);
+    }
     public void visible(boolean val){ session.visible(val); }
     public long revision(){ return session.revision(); }
 
@@ -189,6 +195,7 @@ public final class AdvancedGraphDraftSession{
     public void close(){
         if(closed) return;
         closed = true;
+        controller.getComputeBudget().removePreview(this);
         profiling(false);
         inputSubscription.close();
         chatSubscription.close();

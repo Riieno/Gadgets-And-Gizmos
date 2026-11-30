@@ -34,7 +34,7 @@ public class AdvancedContraptionControllerBlock extends AnalogueContraptionContr
 
     // Initialize the advanced contraption controller block
     public AdvancedContraptionControllerBlock(Properties properties) {
-        super(properties);
+        super(properties.dynamicShape());
     }
 
     // Record the player placing the ACC before it joins a ship

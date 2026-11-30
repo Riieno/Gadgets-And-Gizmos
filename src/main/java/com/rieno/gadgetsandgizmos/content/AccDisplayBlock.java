@@ -292,7 +292,7 @@ public class AccDisplayBlock extends HorizontalDirectionalBlock
     // Create the block entity
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new AccDisplayBlockEntity(pos, state);
+        return AccDisplayBlockEntity.create(pos, state);
     }
 
     // Invalidate panel dimensions when block updates arrive on either side

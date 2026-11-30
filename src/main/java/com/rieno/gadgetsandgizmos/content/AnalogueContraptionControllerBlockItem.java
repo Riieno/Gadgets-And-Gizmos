@@ -104,24 +104,7 @@ public class AnalogueContraptionControllerBlockItem extends CTTooltipBlockItem {
             return embeddedPlacement;
         }
 
-        ControllerDiscoveryNode target = classifyTarget(ctx.getLevel(), ctx.getClickedPos());
-        if (target == null) {
-            return super.useOn(ctx);
-        }
-
-        if (ctx.getLevel().isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
-
-        ItemStack stack = ctx.getItemInHand();
-        Player player = ctx.getPlayer();
-        boolean added = storeCapturedTarget(stack, target, ctx.getLevel());
-        if (player != null) {
-            player.displayClientMessage(Component.translatable(
-                    added ? "createthrusters.analogue_controller.capture.added" : "createthrusters.analogue_controller.capture.already_added",
-                    target.label()).withStyle(added ? ChatFormatting.GOLD : ChatFormatting.GRAY), true);
-        }
-        return InteractionResult.SUCCESS;
+        return super.useOn(ctx);
     }
 
     // Try to place embedded

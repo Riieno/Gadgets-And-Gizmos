@@ -314,6 +314,10 @@ be instanceof com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionCont
         Minecraft minecraft = Minecraft.getInstance();
         BakedModel model = minecraft.getBlockRenderer().getBlockModel(embeddedState);
         BlockEntity preview = be.getEmbeddedBlockEntityPreview();
+        if(preview instanceof com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.Tickable){
+            com.rieno.gadgetsandgizmos.lib.client.render.EmbeddedBlockRenderer.render(be, 0, ms, bufferSource, light, overlay);
+            return;
+        }
         com.rieno.gadgetsandgizmos.lib.client.render.BlockEntityModelLayerRenderer.renderItems(preview, ms, bufferSource, light, overlay);
         if (EmbeddedCopycatsKineticRenderer.render(
                 preview, embeddedState, ms, bufferSource, light, overlay)) {

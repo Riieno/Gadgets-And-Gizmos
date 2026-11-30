@@ -410,6 +410,10 @@ public final class AdvancedGraphCatalog {
                 Map.entry("target", "target"), Map.entry("visible", "boolean"),
                 Map.entry("offset_x", "number"), Map.entry("offset_y", "number"), Map.entry("offset_z", "number"),
                 Map.entry("size_x", "number"), Map.entry("size_y", "number"), Map.entry("projection_rotation", "number")), GraphPortOrder.ports("widget", "widget"), true);
+        register("compute_cluster_stats", "data", GraphPortOrder.ports(), GraphPortOrder.ports("clusters", "map", "total", "map"), false);
+        GraphApi.runtimes("createthrusters").register("compute_cluster_stats", com.rieno.gadgetsandgizmos.lib.graph.ComputeClusterGraphNodes::execute);
+        register("acc_display_compute_module_stats", "hud", GraphPortOrder.ports("target", "target", "visible", "boolean"),
+                GraphPortOrder.ports("display", "target"), true);
         register("acc_display_graph", "hud", GraphPortOrder.ports(
                 "target", "target", "visible", "boolean", "x", "number", "y", "number",
                 "width", "number", "height", "number", "scale", "number",
@@ -1765,6 +1769,8 @@ public final class AdvancedGraphCatalog {
             case "advanced_hud_element" -> "Advanced HUD Element";
             case "acc_display_widget" -> "ACC Display Widget";
             case "acc_hologram_widget" -> "ACC Hologram Widget";
+            case "compute_cluster_stats" -> "Compute Cluster Stats";
+            case "acc_display_compute_module_stats" -> "ACC Display Compute Module Stats";
             case "acc_display_graph" -> "ACC Display Node Graph";
             case "acc_display_plotter" -> "ACC Display Function Plotter";
             case "acc_display_external" -> "ACC Display External Source";

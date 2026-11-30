@@ -183,7 +183,7 @@ public final class CTItems {
             : register("acc_display_half_panel", () -> new CTTooltipBlockItem(CTBlocks.ACC_DISPLAY_HALF_PANEL.get(), new Item.Properties()));
     @Nullable
     public static final DeferredItem<BlockItem> ACC_DISPLAY_SLAB = CTBlocks.ACC_DISPLAY_SLAB == null ? null
-            : register("acc_display_slab", () -> new CTTooltipBlockItem(CTBlocks.ACC_DISPLAY_SLAB.get(), new Item.Properties()));
+            : register("acc_display_slab", () -> new com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlockItem(CTBlocks.ACC_DISPLAY_SLAB.get(), new Item.Properties()));
     @Nullable
     public static final DeferredItem<BlockItem> UNIVERSAL_DISPLAY_ADAPTER = CTBlocks.UNIVERSAL_DISPLAY_ADAPTER == null ? null
             : register("universal_display_adapter", () -> new CTTooltipBlockItem(

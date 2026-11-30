@@ -473,6 +473,7 @@ public final class GraphRuntime {
 
     // Sample unconnected ports through an isolated evaluation without stepping the applied scheduler
     public void sampleRuntimePorts(UUID playerId){
+        previewFrame = null; previewFrameProgram = null; functionPreviewFrame = null;
         AdvancedGraphDocument graph = compiledProgram.graph();
         publishDraftStatuses();
         withInteractionPlayer(playerId, () -> {
@@ -890,10 +891,11 @@ public final class GraphRuntime {
 
     // Stop outputs and Lua sessions once when the graph's load exceeds the available CPU budget
     public boolean checkComputeRequirements(AdvancedGraphDocument graph){
+        if(controller != null && controller.computeResourcesDetached()) return false;
         if(controller != null && controller.getLevel() != null && !controller.getLevel().isClientSide){
             programFor(graph);
             var budget = controller.getComputeBudget();
-            boolean cpuRequired = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().cpu();
+            boolean cpuRequired = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().cpu() || budget.monitoring();
             if(cpuRequired != budgetProfiling){
                 budgetProfiling = cpuRequired;
                 if(cpuRequired ? graphProfiler == null : profileObservers == 0) resetGraphProfiler();
@@ -1446,6 +1448,7 @@ public final class GraphRuntime {
     }
 
     private void resetPreviewSample(AdvancedGraphDocument graph){
+        functionPreviewFrame = null;
         previewFrameProgram = null;
         CompiledProgram program = programForPreview(graph);
         previewFrame = new Frame(program, false);
@@ -1815,10 +1818,11 @@ public final class GraphRuntime {
     // Get the function program for preview
     private CompiledProgram functionProgramForPreview(
             AdvancedGraphDocument graph, String functionId) {
-        int fingerprint = graph.simulationFingerprint();
+        int fingerprint = graph.programFingerprint();
         if (functionPreviewProgram != null && functionPreviewSource == graph
                 && functionPreviewId.equals(functionId)
                 && functionPreviewFingerprint == fingerprint) {
+            if(functionPreviewFrame == null) functionPreviewFrame = new Frame(functionPreviewProgram, false);
             return functionPreviewProgram;
         }
         AdvancedGraphDocument scoped = graph.copy();
@@ -3327,6 +3331,7 @@ public final class GraphRuntime {
                 }
                 yield AdvancedGraphDocument.Value.number(0);
             }
+            case "acc_display_compute_module_stats" -> new AdvancedGraphDocument.Value("target", node.data().getCompound("TargetData").copy());
             case "advanced_hud_element", "acc_display_widget", "acc_hologram_widget" -> {
                 if("widget".equals(port) && "widget".equals(node.outputTypes().get(port))){
                     yield widgetValue(frame, node, operations);
@@ -3972,6 +3977,8 @@ public final class GraphRuntime {
             }
             // Get the service
             @Override public <T> Optional<T> service(GraphServiceKey<T> key) {
+                if(controller != null && com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.SERVICE.equals(key))
+                    return Optional.of(key.type().cast(controller));
                 if(GraphHostServices.LEVEL.equals(key) && controller != null && controller.getLevel() != null){
                     return Optional.of(key.type().cast(controller.getLevel()));
                 }
@@ -4273,6 +4280,7 @@ public final class GraphRuntime {
     }
 
     private static boolean snapshotPreviewOutput(NodeInstruction node, String port){
+        if("compute_cluster_stats".equals(node.type()) || AdvancedGraphFunctions.CALL_TYPE.equals(node.type())) return false;
         if(com.rieno.gadgetsandgizmos.lib.graph.GraphWidgetValue.isGeneratedOutput(node.outputTypes(), port)) return false;
         if(com.rieno.gadgetsandgizmos.lib.graph.HudInteractionPorts.isValueType(node.data(), port, AdvancedHudDropdown.TYPE)) return false;
         AdvancedGraphCatalog.Definition definition = AdvancedGraphCatalog.get(node.type());
@@ -5922,6 +5930,8 @@ public final class GraphRuntime {
                 nodes.put(src.id(), node);
                 if ("variable_get".equals(src.type())
                         || "display_link_input".equals(src.type())
+                        || "compute_cluster_stats".equals(src.type())
+                        || AdvancedGraphFunctions.CALL_TYPE.equals(src.type())
                         || "camera".equals(src.type())
                         || "ship_tracker".equals(src.type())
                         || "portable_tracker".equals(src.type())
@@ -5978,7 +5988,7 @@ public final class GraphRuntime {
                             "acc_display_graph", "acc_display_plotter", "acc_display_external",
                             "acc_display_camera_source",
                             "acc_display_crn", "acc_display_shipping_information",
-                            "acc_display_scm_information" ->
+                            "acc_display_scm_information", "acc_display_compute_module_stats" ->
                             hudNodes.add(node);
                     default -> {
                     }

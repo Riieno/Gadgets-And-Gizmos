@@ -18,6 +18,9 @@ public final class AccDisplayInteractionEvents{
         if(!event.getEntity().getMainHandItem().isEmpty()) return;
         var display = AccDisplayBlock.findDisplay(event.getLevel(), event.getPos());
         if(display == null || event.getFace() != display.getBlockState().getValue(AccDisplayBlock.FACING)) return;
+        if(display.getBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock
+                && event.getEntity().pick(event.getEntity().blockInteractionRange(), 1, false) instanceof net.minecraft.world.phys.BlockHitResult hit
+                && !com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock.screenHit(display, hit)) return;
         event.setCanceled(true);
         if(event.getLevel().isClientSide || event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
         var target = ViewInteractionContext.pick(event.getEntity());

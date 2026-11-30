@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // Resolve an ACC's CPU, RAM and SSD budget from its graph, built-in hardware and connected module cluster
@@ -38,15 +39,18 @@ public final class AccComputeBudget{
     public static final String INTERNAL_STORAGE_LABEL = "Internal Storage";
     public static final String BUILT_IN_LABEL = "Built-in";
     public static final String BUILT_IN_SSD_LABEL = "Built-in + SSD";
-    private static final int REFRESH_TICKS = 20;
+    private static final int REFRESH_TICKS = 5;
     private final AdvancedContraptionControllerBlockEntity controller;
     private volatile ComputeBudget.Report report = ComputeBudget.Report.NONE;
     private volatile long reservedStorage;
     private long refreshed = Long.MIN_VALUE;
-    // Drive usage reads the file system, so it is sampled less often than the rest of the budget
-    private static final int FILE_REFRESH_TICKS = 100;
-    private long filesRefreshed = Long.MIN_VALUE;
-    private long cachedFiles, cachedInternalFiles;
+    private boolean detached, monitoring;
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload workload = new com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload();
+    private volatile Map<String, Object> statistics = Map.of();
+    public boolean monitoring(){ return monitoring; }
+    public Map<String, Object> statistics(){ return statistics; }
+    public void resume(){ detached = false; refreshed = Long.MIN_VALUE; }
+
 
 /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -78,14 +82,13 @@ public final class AccComputeBudget{
     // Refresh the CPU load from the running graph so editors see it change every publication
     public ComputeBudget.Report liveReport(){
         var current = report;
-        if(!current.required().cpu()) return current;
-        return new ComputeBudget.Report(current.required(), current.cpuCapacity(), controller.graphLoadNanos(), current.ramCapacity(),
+        return new ComputeBudget.Report(current.required(), current.cpuCapacity(), Math.max(current.cpuLoad(), controller.graphLoadNanos()), current.ramCapacity(),
                 current.ramReserved(), current.ssdCapacity(), current.ssdUsed());
     }
 
     public void tick(long gameTime){
         var level = controller.getLevel();
-        if(level == null || level.isClientSide || level.getServer() == null) return;
+        if(detached || level == null || level.isClientSide || level.getServer() == null) return;
         if(refreshed != Long.MIN_VALUE && gameTime >= refreshed && gameTime - refreshed < REFRESH_TICKS) return;
         refreshed = gameTime;
         refresh(level.getServer());
@@ -93,13 +96,8 @@ public final class AccComputeBudget{
 
     // Publish this ACC's demand to the shared cluster pool and cache the budget left for it
     public void refresh(MinecraftServer server){
+        if(detached) return;
         var required = requirements();
-        if(!required.any()){
-            ComputeResourcePool.remove(controller);
-            report = ComputeBudget.Report.NONE;
-            reservedStorage = 0;
-            return;
-        }
         var modules = controller.getComputeModules();
         var installed = ComputeBudget.capacity(ComputeResources.hardware(modules));
         var shared = ComputeResourcePool.shared(server, controller, modules);
@@ -108,37 +106,41 @@ public final class AccComputeBudget{
         int nodes = Math.max(draftNodes, controller.graphNodeCount(false));
         int wires = Math.max(controller.graphEdgeCount(true), controller.graphEdgeCount(false));
         long ramReserved = controller.hasShipControlModule() ? SHIP_CONTROL_MODULE_RAM : 0;
-        long load = controller.graphLoadNanos();
+        var demand = workload.combined(server.getTickCount(), new com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload.Sample(
+                nodes, wires, draftNodes, controller.graphLoadNanos()));
+        nodes = demand.nodes(); wires = demand.wires(); draftNodes = demand.storageNodes();
+        long load = demand.cpuNanos();
         long files = 0, internalFiles = 0;
-        if(required.ssd()){
-            reservedStorage = ComputeBudget.storageBytes(draftNodes) + shared.ssdBytes();
-            long time = server.getTickCount();
-            if(filesRefreshed == Long.MIN_VALUE || time < filesRefreshed || time - filesRefreshed >= FILE_REFRESH_TICKS){
-                filesRefreshed = time;
-                cachedFiles = 0;
-                cachedInternalFiles = 0;
-                try{
-                    var internal = internalVolume(server);
-                    cachedInternalFiles = ScriptStorageCapacity.of(internal.storage(), "").used();
-                    for(var volume : volumes(server, ComputeResources.volumes(server, () -> modules))){
-                        if(volume.storage() instanceof ScriptPooledStorage pool) cachedFiles += pool.fileUsed();
-                    }
-                }catch(IOException | RuntimeException ex){
-                    cachedFiles = Math.max(cachedFiles, builtIn.ssdBytes() + installed.ssdBytes());
-                }
-            }
-            files = cachedFiles;
-            internalFiles = cachedInternalFiles;
-        }else reservedStorage = 0;
+        monitoring = !modules.isEmpty();
+        var media = com.rieno.gadgetsandgizmos.lib.control.ComputeMediaUsage.files(server, modules);
+        var internal = !modules.isEmpty() || required.ssd()
+                ? com.rieno.gadgetsandgizmos.lib.control.ComputeMediaUsage.internal(server, internalStorageId(), builtIn.ssdBytes())
+                : new com.rieno.gadgetsandgizmos.lib.control.ComputeMediaUsage.Sample(0, true);
+        internalFiles = internal.used();
+        files = media.ssd() + internalFiles;
+        if(required.ssd() && (!media.ready() || !internal.ready())) files = Math.max(files, builtIn.ssdBytes() + installed.ssdBytes());
+        reservedStorage = ComputeBudget.storageBytes(draftNodes) + shared.ssdBytes();
         report = new ComputeBudget.Report(required,
                 Math.max(0, builtIn.cpuNanos() + installed.cpuNanos() - shared.cpuNanos()), load,
                 Math.max(0, builtIn.ramBytes() + installed.ramBytes() - shared.ramBytes()), ramReserved,
                 builtIn.ssdBytes() + installed.ssdBytes(), files + shared.ssdBytes());
         ComputeResourcePool.publish(server, controller, modules, new ComputeBudget.Resources(load,
                 ComputeBudget.ramBytes(nodes, wires, ramReserved), ComputeBudget.storageBytes(draftNodes) + internalFiles), builtIn);
+        statistics = com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.capture(server, controller.getComputeClusters());
     }
 
-    public void remove(){ ComputeResourcePool.remove(controller); }
+    public void preview(Object owner, int nodes, int wires, long load){
+        if(detached || controller.getLevel() == null || controller.getLevel().getServer() == null) return;
+        workload.publish(owner, controller.getLevel().getServer().getTickCount(),
+                new com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload.Sample(nodes, wires, nodes, load));
+    }
+    public void removePreview(Object owner){ workload.remove(owner); }
+
+    public void remove(){
+        detached = true; monitoring = false; statistics = Map.of(); reservedStorage = 0;
+        workload.clear();
+        ComputeResourcePool.remove(controller);
+    }
 
     public boolean cpuAllows(long load){ return report.cpuAllows(load); }
 

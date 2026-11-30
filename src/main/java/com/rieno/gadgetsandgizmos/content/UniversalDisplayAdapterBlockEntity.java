@@ -367,7 +367,8 @@ public final class UniversalDisplayAdapterBlockEntity extends SmartBlockEntity {
         }
         for (Direction dir : Direction.values()) {
             BlockEntity candidate = level.getBlockEntity(worldPosition.relative(dir));
-            if (candidate instanceof AccDisplayBlockEntity display) {
+            var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(candidate, AccDisplayBlockEntity.class);
+            if (display != null) {
                 String mode = requestedAccDisplayMode();
                 if (applyRequestedMode && !mode.isBlank()) {
                     display.requestDisplayPresentation(mode);
@@ -396,7 +397,8 @@ public final class UniversalDisplayAdapterBlockEntity extends SmartBlockEntity {
             for (Direction dir : Direction.values()) {
                 BlockEntity candidate = currentLevel.getBlockEntity(
                         worldPosition.relative(dir));
-                if (candidate instanceof AccDisplayBlockEntity display) {
+                var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(candidate, AccDisplayBlockEntity.class);
+                if (display != null) {
                     adjacentDisplays.add(display);
                 }
             }

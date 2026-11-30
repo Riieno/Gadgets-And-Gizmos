@@ -24,7 +24,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
 
 // Double Create's configured capacity for every block in a Smart Tank multiblock
-public class SmartTankBlockEntity extends MultiFluidTankBlockEntity implements MountedTabletState.Host, LocalResourceStorage, FluidExtractionPolicy, FuelResourceStorage, BlockEntityDataProvider, ContainerDataSource{
+public class SmartTankBlockEntity extends MultiFluidTankBlockEntity implements MountedTabletState.Host, com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage, BlockEntityDataProvider, ContainerDataSource{
     @Override public java.util.List<net.minecraft.world.level.block.entity.BlockEntity> dataContainers(){
         return level != null && level.isClientSide ? java.util.List.of(this) : ContainerStorageNetworks.connected(this);
     }
@@ -73,15 +73,10 @@ public class SmartTankBlockEntity extends MultiFluidTankBlockEntity implements M
     }
 
     public void selectFluid(boolean fuel, String id){
-        id = id == null ? "" : id;
-        var selected = id.isBlank() ? null : net.minecraft.resources.ResourceLocation.tryParse(id);
-        if(!id.isBlank() && (selected == null || !net.minecraft.core.registries.BuiltInRegistries.FLUID.containsKey(selected)
-                || net.minecraft.core.registries.BuiltInRegistries.FLUID.get(selected) == net.minecraft.world.level.material.Fluids.EMPTY)){
-            throw new IllegalArgumentException("Choose a registered fluid");
-        }
+        String selected = com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage.registeredFluid(id);
         for(var member : members()) if(member instanceof SmartTankBlockEntity tank){
-            if(fuel) tank.fuelFluid = selected == null ? "" : selected.toString();
-            else tank.pumpFluid = selected == null ? "" : selected.toString();
+            if(fuel) tank.fuelFluid = selected;
+            else tank.pumpFluid = selected;
             tank.setChanged();
             tank.sendData();
         }

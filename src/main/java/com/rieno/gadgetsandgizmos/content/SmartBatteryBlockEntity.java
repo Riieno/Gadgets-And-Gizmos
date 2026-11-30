@@ -29,7 +29,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.phys.AABB;
 
 // Store FE across a vault-shaped multiblock without exposing an item inventory
-public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implements LongEnergyStorage, MountedTabletState.Host, LocalResourceStorage, TransferTrackedStorage, ElectricalStorage, ContainerDataSource {
+public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implements com.rieno.gadgetsandgizmos.lib.power.EnergyItemStorage, LongEnergyStorage, MountedTabletState.Host, LocalResourceStorage, TransferTrackedStorage, ElectricalStorage, ContainerDataSource {
     @Override public List<BlockEntity> dataContainers(){
         return level != null && level.isClientSide ? List.of(this) : ContainerStorageNetworks.connected(this);
     }

@@ -1,0 +1,41 @@
+sourceSets {
+    accDisplayStackChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccDisplayStackChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/GraphFunctionRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/DockTransitChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+tasks.register('accDisplayStackChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.AccDisplayStackChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('accDisplayStackChecks') }
+
+tasks.register('graphFunctionRuntimeChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.GraphFunctionRuntimeChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.named('check') { dependsOn tasks.named('graphFunctionRuntimeChecks') }
+
+ tasks.register('dockTransitChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.DockTransitChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.named('check') { dependsOn tasks.named('dockTransitChecks') }

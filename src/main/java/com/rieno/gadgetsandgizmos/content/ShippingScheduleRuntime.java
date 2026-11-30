@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.scm.ScmDockingNavigation;
 import com.rieno.gadgetsandgizmos.lib.navigation.WaypointSplineData;
 import com.rieno.gadgetsandgizmos.lib.compat.simulated.SimulatedDockingApi;
 import com.rieno.gadgetsandgizmos.compat.createrailwaysnavigator.RailwayNavigatorGraphCompat;
@@ -3488,9 +3489,13 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 || ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock));
         if(usesConnectorlessDockAxis(dock)){
             if(!connectorlessDockTargetReached(dock, connectorlessNavigationTarget(dock))) return;
-        }else if(handoff ? !(dock.approachPath().configured() ? controller.shipApproachEntryOverlaps(NAVIGATION_COMMAND, dock)
-                : controller.shipSurfaceDockHandoffReached(ROUTE_TERMINAL_COMMAND, dock, currentShipConnectorIndex))
-                : !controller.isShipControlGraphCommandComplete(ROUTE_TERMINAL_COMMAND, "ship_navigate")) return;
+        }else{
+            boolean entryOverlaps = handoff && (dock.approachPath().configured()
+                    ? controller.shipApproachEntryOverlaps(NAVIGATION_COMMAND, dock)
+                    : controller.shipSurfaceDockHandoffReached(ROUTE_TERMINAL_COMMAND, dock, currentShipConnectorIndex));
+            if(!ScmDockingNavigation.entryTransitReached(
+                    controller.isShipControlGraphCommandComplete(ROUTE_TERMINAL_COMMAND, "ship_navigate"), entryOverlaps)) return;
+        }
         routeTerminalTransitPending = false;
         status = usesPhysicalDocking(dock)
                 ? "Assigning a docking connector at " + dock.name()
@@ -3867,17 +3872,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         lastTargetRefreshTick = controller.getLevel().getGameTime();
         Map<String, Double> values = new LinkedHashMap<>(Map.of(
                 "x", approach.x, "y", approach.y, "z", approach.z,
-                "speed", routeSpeed, "tolerance", 1.25D,
+                "speed", routeSpeed, "tolerance", ScmDockingNavigation.ENTRY_TOLERANCE,
                 "avoid_collisions", 1.0D, "lock_rotation", 0.0D));
         if(dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)) values.put("tolerance", 0.1D);
-        Vec3 facing = dock.connectorFacing().scale(-1.0D);
-        Vec3 up = dock.connectorUp();
-        values.put("target_direction_x", facing.x);
-        values.put("target_direction_y", facing.y);
-        values.put("target_direction_z", facing.z);
-        values.put("target_up_x", up.x);
-        values.put("target_up_y", up.y);
-        values.put("target_up_z", up.z);
+        values.putAll(ScmDockingNavigation.targetParameters(
+                approach, dock.connectorFacing(), dock.connectorUp(), false));
         if (!useDockingConnector) {
             values.put("schedule_route_entry", (double) currentEntry);
         }

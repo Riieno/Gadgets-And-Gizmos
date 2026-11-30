@@ -27,6 +27,7 @@ public record AccDisplayCameraControlPayload(MenuConfigTarget target, CompoundTa
             if(!(ctx.player() instanceof ServerPlayer player) || payload.target() == null
                     || payload.source() == null || payload.input() == null) return;
             var be = SimulatedHelper.findLoadedBlockEntityExact(player.level(), payload.target().subLevelId(), payload.target().pos());
+            be = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(be, AccDisplayBlockEntity.class);
             if(be instanceof AccDisplayBlockEntity display){
                 display.submitCameraControls(player, ViewReference.fromTag(payload.source()), ViewControlInput.fromTag(payload.input()));
             }

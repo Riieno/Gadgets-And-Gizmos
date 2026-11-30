@@ -65,7 +65,7 @@ public final class AccContentRegistry{
     public static final DeferredItem<ContraptionNetworkLinkerItem> NETWORK_LINKER = CTFeatureToggles.isItemEnabled("contraption_network_linker")
             ? ITEMS.register("contraption_network_linker", () -> new ContraptionNetworkLinkerItem(new Item.Properties().stacksTo(1))) : null;
     public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE_ITEM = SHIP_CONTROL_MODULE != null && CTFeatureToggles.isItemEnabled("ship_control_module")
-            ? ITEMS.register("ship_control_module", () -> new CTTooltipBlockItem(SHIP_CONTROL_MODULE.get(), new Item.Properties())) : null;
+            ? ITEMS.register("ship_control_module", () -> new com.rieno.gadgetsandgizmos.content.ShipControlModuleBlockItem(SHIP_CONTROL_MODULE.get(), new Item.Properties())) : null;
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AdvancedContraptionControllerBlockEntity>> ADVANCED_CONTROLLER_ENTITY = ADVANCED_CONTROLLER == null ? null
             : ENTITIES.register("advanced_contraption_controller", () -> BlockEntityType.Builder.of(AdvancedContraptionControllerBlockEntity::new, ADVANCED_CONTROLLER.get()).build(null));

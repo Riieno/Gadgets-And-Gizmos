@@ -153,7 +153,8 @@ public class ComputeModuleBlock extends HorizontalDirectionalBlock implements co
         if(held.getItem() instanceof ComputeModuleBlockItem || held.getItem() instanceof ContraptionNetworkLinkerItem
                 || held.is(net.neoforged.neoforge.common.Tags.Items.TOOLS_WRENCH)) return false;
         BlockState state = module.getBlockState();
-        var local = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ());
+        var local = hit.getLocation().subtract(pos.getX(), pos.getY(), pos.getZ())
+                .subtract(com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.offset(module));
         int layer = state.getValue(STACKED) && local.y >= .5D ? 1 : 0;
         double offset = layer == 1 || state.getValue(ON_SCM) ? .5D : 0;
         int slot = SLOTS.slotAt(local, state.getValue(FACING), offset);
@@ -198,7 +199,8 @@ public class ComputeModuleBlock extends HorizontalDirectionalBlock implements co
                 && !com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityContentsDrops.isPreserved(module))
             com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityContentsDrops.drop(level, pos, module.takeRemovalDrops());
         if(!level.isClientSide && state.getBlock() != next.getBlock() && state.getValue(ON_SCM)
-                && !moving && !MOVING.get().contains(pos) && !isShipControlModule(next))
+                && !moving && !MOVING.get().contains(pos) && !isShipControlModule(next)
+                && !(next.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface && surface.preservesControlModule(next)))
             ShipPermissions.unclaim(level, pos);
         super.onRemove(state, level, pos, next, moving);
     }

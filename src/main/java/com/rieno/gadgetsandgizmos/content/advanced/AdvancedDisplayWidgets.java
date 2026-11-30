@@ -28,7 +28,9 @@ public final class AdvancedDisplayWidgets{
                 target == null ? null : target.type(), target == null ? null : target.payload());
         if(!binding.contains("BlockPos")) return appearance;
         var resolved = com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(level, node, com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode.fromTag(binding));
-if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity block)) return appearance;
+var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(
+                resolved == null ? null : resolved.level().getBlockEntity(resolved.pos()), com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.class);
+        if(block == null) return appearance;
 
         return canvasAppearance(node.data(), true, block.networkRoot());
     }

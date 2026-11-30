@@ -5967,7 +5967,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         for (ShipControlMap.AccDisplay display : accUpdates) {
             BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
                     level, display.subLevelId(), display.blockPosition());
-if (blockEntity instanceof AccDisplayBlockEntity accDisplay) {
+var accDisplay = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+if (accDisplay != null) {
                 accDisplay.acceptShipInitializationProgress(
                         visible, percent, progressStatus);
             }
@@ -8036,7 +8037,8 @@ if (blockEntity instanceof ThrusterBlockEntity thruster) {
                     calibrationCrnDisplays.add(new ShipControlMap.CrnDisplay(
                             subLevel.getUniqueId(), blockEntity.getBlockPos()));
                 }
-if (blockEntity instanceof AccDisplayBlockEntity display
+var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+if (display != null
                         && display.isNetworkRoot()) {
                     calibrationAccDisplays.add(new ShipControlMap.AccDisplay(
                             subLevel.getUniqueId(), display.getBlockPos()));
@@ -9921,7 +9923,8 @@ if (blockEntity instanceof AccDisplayBlockEntity display
                     crnDisplays.add(new ShipControlMap.CrnDisplay(
                             body.getUniqueId(), blockEntity.getBlockPos()));
                 }
-if (blockEntity instanceof AccDisplayBlockEntity display
+var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+if (display != null
                         && display.isNetworkRoot()) {
                     accDisplays.add(new ShipControlMap.AccDisplay(
                             body.getUniqueId(), display.getBlockPos()));
@@ -10866,7 +10869,8 @@ if (blockEntity instanceof AccDisplayBlockEntity display
         for (ShipControlMap.AccDisplay display : currentMap.accDisplays()) {
             BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(
                     level, display.subLevelId(), display.blockPosition());
-            if (!(blockEntity instanceof AccDisplayBlockEntity accDisplay)) {
+            var accDisplay = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+            if (accDisplay == null) {
                 continue;
             }
             boolean displayAvailable = com.rieno.gadgetsandgizmos.lib.display.ShipInformationDisplayModes.isAvailable(
@@ -13508,8 +13512,7 @@ if (blockEntity instanceof AccDisplayBlockEntity display
         ScmControlMode.ControlOutput output = surfaceDocking ? mode.navigate(input, nativePilotDockHeading(command, forwardWorld))
                 : followingApproach || aligningEntry ? mode.navigate(input, routeHeading) : mode.navigate(input);
         if(mode instanceof ScmPilotNavigationMode pilot){
-            Vec3 pilotOffset = command.targetPoint().dockingConnector()
-                    ? command.targetPosition().subtract(telemetry.position()) : error;
+            Vec3 pilotOffset = error;
             double speed = Math.min(command.targetSpeed(), speedPlan.permittedSpeed());
             if(pilot.usesSurfaceNavigation()) speed = Math.min(speed, command.targetSpeed() * output.driveStrength());
             pilotNavigation = new ScmPilotControl.Navigation(pilotOffset, dockRelativeTelemetry(telemetry, command, guidance).velocity(),
@@ -13928,11 +13931,14 @@ if (blockEntity instanceof AccDisplayBlockEntity display
     }
 
     // Check whether a connector approach owns docking collision scope
-    private static boolean dockingCaptureCommand(ActiveShipCommand command) {
-        return command != null && ("ship_dock".equals(command.type())
-                || "ship_navigate".equals(command.type())
-                && command.targetPoint().dockingConnector()
-                && command.targetConnectorIndex() >= 0);
+    private boolean dockingCaptureCommand(ActiveShipCommand command){
+        if(command == null) return false;
+        if("ship_dock".equals(command.type())) return true;
+        if(!"ship_navigate".equals(command.type()) || !command.targetPoint().dockingConnector()
+                || command.targetConnectorIndex() < 0) return false;
+        if(isDockingAxisApproach(command)) return true;
+        var route = authoredDockRoutes.get(commandKey(command.id(), command.type()));
+        return route != null && route.captured();
     }
 
     // Resolve only the selected connector's parent body for a docking command

@@ -269,6 +269,10 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private final GraphRuntime graphRuntime = new GraphRuntime(this);
     private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter shipControlLoad = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter();
     private final com.rieno.gadgetsandgizmos.acc.AccComputeBudget computeBudget = new com.rieno.gadgetsandgizmos.acc.AccComputeBudget(this);
+    private volatile boolean computeTearingDown;
+    private long computeClusterTick = Long.MIN_VALUE;
+    private volatile List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Cluster> computeClusters = List.of();
+    private volatile List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModule> computeModules = List.of();
     private final DisplayLinkInbox displayLinkInbox = new DisplayLinkInbox();
     private ServerChatApi.Subscription chatSubscription;
     private final com.rieno.gadgetsandgizmos.lib.plot.PlotPointTimeline plotPoints =
@@ -2152,7 +2156,8 @@ if (pods.stream().noneMatch(WorkerPodBlockEntity::hasAvailableWorker)) return;
     // Discover the ACC display targets
     private List<ControllerDiscoveryNode> discoverAccDisplayTargets() {
         Map<String, ControllerDiscoveryNode> nodes = new LinkedHashMap<>();
-        for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.adjacent(this)) nodes.put(node.nodeId(), node);
+        for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.connected(this,
+                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP)) nodes.put(node.nodeId(), node);
         if(net.neoforged.fml.ModList.get().isLoaded("create")){
             for(var node : new DisplayDiscovery().discoverAccDisplayTargets()) nodes.putIfAbsent(node.nodeId(), node);
         }
@@ -2227,7 +2232,8 @@ if (pods.stream().noneMatch(WorkerPodBlockEntity::hasAvailableWorker)) return;
     // Add the display target
     private static void addDisplayTarget(Map<BlockPos, ControlDisplay> displays,
                                          @Nullable BlockEntity candidate) {
-        if (!(candidate instanceof ControlDisplay display)) {
+        var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(candidate, ControlDisplay.class);
+        if (display == null) {
             return;
         }
         ControlDisplay root = display.networkRoot();
@@ -2434,15 +2440,34 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
 
     @Override
     public void onLoad(){
+        computeTearingDown = false; computeClusterTick = Long.MIN_VALUE; computeBudget.resume();
         super.onLoad();
         com.rieno.gadgetsandgizmos.lib.view.BlockShapeInteractionTarget.register(this);
     }
 
     // Discover the currently available physical and linked compute clusters
-    public List<com.rieno.gadgetsandgizmos.lib.multiblock.ConnectedBlockGroup> getComputeMultiblocks(){
-        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.groups(this,
-                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+    public List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Cluster> getComputeClusters(){
+        if(computeTearingDown || level == null || isRemoved() || isDestructiveRemovalPending()) return List.of();
+        if(!level.isClientSide && level.getServer() != null && !level.getServer().isSameThread()) return computeClusters;
+        if(computeClusterTick != level.getGameTime()){
+            computeClusterTick = level.getGameTime();
+            computeClusters = com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.clusters(this,
+                    getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+            computeModules = computeClusters.stream().flatMap(cluster -> cluster.modules().stream()).distinct().toList();
+        }
+        return computeClusters;
     }
+    public List<com.rieno.gadgetsandgizmos.lib.multiblock.ConnectedBlockGroup> getComputeMultiblocks(){
+        return getComputeClusters().stream().map(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Cluster::group).toList();
+    }
+    public boolean hasComputeClusters(){
+        return com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.available(getComputeClusters(), linkerDiscoveryNodes());
+    }
+    public List<ControllerDiscoveryNode> getComputeClusterTargets(){
+        return com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.targets(getComputeClusters());
+    }
+    @Override public Map<String, Object> computeClusterStatistics(){ return computeBudget.statistics(); }
+    public boolean computeResourcesDetached(){ return computeTearingDown; }
 
     private List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link> computeModuleLinks(){
         var links = new ArrayList<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link>();
@@ -2456,8 +2481,8 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     }
 
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModule> getComputeModules(){
-        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.modules(this,
-                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
+        getComputeClusters();
+        return computeTearingDown || level == null || isRemoved() || isDestructiveRemovalPending() ? List.of() : computeModules;
     }
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeResources.Hardware> getComputeUpgrades(){
         return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.hardware(getComputeModules());
@@ -2493,10 +2518,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         return computeBudget.volumes(getLevel().getServer(),
                 com.rieno.gadgetsandgizmos.lib.control.ComputeResources.volumes(getLevel().getServer(), this::getComputeModules));
     }
-    public int getComputeModuleCount(){
-        return com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.moduleCount(this,
-                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, computeModuleLinks());
-    }
+    public int getComputeModuleCount(){ return getComputeModules().stream().mapToInt(com.rieno.gadgetsandgizmos.lib.control.UpgradeModule::moduleCount).sum(); }
 
     // Check if this has ship control module
     public boolean hasShipControlModule() {
@@ -4643,6 +4665,8 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
             shipControlRuntime.suspendForAssemblyTransfer();
             return;
         }
+        computeTearingDown = true;
+        computeBudget.remove();
         ShipPermissions.unclaim(getLevel(), getBlockPos());
         releaseAccDisplays();
         shipControlRuntime.close();
@@ -4663,6 +4687,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Remove the advanced contraption controller
     @Override
     public void remove() {
+        computeTearingDown = true; computeBudget.remove();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.remove(this);
         releaseAccDisplays();
@@ -4677,6 +4702,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Handle the chunk unloaded event
     @Override
     public void onChunkUnloaded() {
+        computeTearingDown = true; computeBudget.remove();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.suspend(this);
         workerRecipeLookup.clear();
@@ -6761,7 +6787,7 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
     private @Nullable UniversalDisplayAdapterBlockEntity displayAdapter(AdvancedGraphDocument.Node node) {
         TargetAccess target = displayTarget(node);
         if(target == null) return null;
-        BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
+        BlockEntity blockEntity = target.blockEntity();
         return blockEntity instanceof UniversalDisplayAdapterBlockEntity adapter
                 ? adapter : null;
     }
@@ -6795,7 +6821,8 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
             if (binding == null || !binding.contains("BlockPos")) continue;
             TargetAccess access = displayTarget(node);
             BlockEntity blockEntity = access == null ? null : access.level().getBlockEntity(access.pos());
-            if (!(blockEntity instanceof ControlDisplay display) || display.isRemoved()) {
+            var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, ControlDisplay.class);
+            if (display == null || display.isRemoved()) {
                 if(blockEntity == null || blockEntity.isRemoved()) accDisplayTargetsUnavailable = true;
                 continue;
             }
@@ -7030,7 +7057,7 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
             if(groupedPorts.getAllKeys().stream().anyMatch(ContainerData::isDataPort)){
                 var target = cachedGraphTarget(node);
                 if(target != null) storage = ContainerData.capture(
-                        target.level().getBlockEntity(target.pos()), target.side());
+                        target.blockEntity(), target.side());
             }
             for (String field : groupedPorts.getAllKeys()) {
                 GraphValue reading = storage != null && storage.readableData().containsKey(field) ? storage.read(field) : null;
@@ -7056,8 +7083,8 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
 
         TargetAccess target = cachedGraphTarget(node);
         if (target == null) return AdvancedGraphDocument.Value.number(0);
-        BlockState state = target.level().getBlockState(target.pos());
-        BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
+        BlockState state = target.blockState();
+        BlockEntity blockEntity = target.blockEntity();
         if ("discovered_target_input".equals(node.type()) && "value".equals(port)) {
             boolean redstone = state.isSignalSource()
                     || (net.neoforged.fml.ModList.get().isLoaded("create") && blockEntity instanceof com.simibubi.create.content.redstone.link.RedstoneLinkBlockEntity);
@@ -7222,8 +7249,9 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         if (target == null) {
             return false;
         }
-        BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
-        if (!(blockEntity instanceof ControlDisplay display)) {
+        BlockEntity blockEntity = target.blockEntity();
+        var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, ControlDisplay.class);
+        if (display == null) {
             return false;
         }
         display.setDisplayMode(mode);
@@ -7431,12 +7459,12 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         activePorts = safePorts;
         values = safeValues::get;
         // Write block state and specialized integrations
-        BlockState state = target.level().getBlockState(target.pos());
-        BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
+        BlockState state = target.blockState();
+        BlockEntity blockEntity = target.blockEntity();
         if ("set_block_data".equals(node.type())) {
             String aeroworksSection = configureAeroworksGraphSection(node, blockEntity);
             CompoundTag writablePorts = graphDataPorts(
-                    target.level(), target.pos(), true, aeroworksSection);
+                    target.level(), target.pos(), true, aeroworksSection, target.blockEntity());
             for (String port : activePorts) {
                 if (!GraphSignalRange.REDSTONE_SIGNAL_PORT.equals(port) && !writablePorts.contains(port)) {
                     return false;
@@ -7451,8 +7479,8 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         }
         boolean changed = BlockStateDataAccess.write(target.level(), target.pos(), stateWrites);
         if (changed) {
-            state = target.level().getBlockState(target.pos());
-            blockEntity = target.level().getBlockEntity(target.pos());
+            state = target.blockState();
+            blockEntity = target.blockEntity();
         }
         TargetAccess attachedTarget = resolveAttachedLinkerTarget(node, target);
         boolean nixieTarget = CreateNixieTubeGraphCompat.isTarget(attachedTarget.level(), attachedTarget.pos());
@@ -7764,7 +7792,7 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
                 continue;
             }
             if (target == null) continue;
-            BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
+            BlockEntity blockEntity = target.blockEntity();
             if (!BlockEntityDataAdapterRegistry.isDataSchemaReady(blockEntity)) continue;
             long revision = BlockEntityDataAdapterRegistry.dataSchemaRevision(blockEntity);
             if (!node.data().contains(GRAPH_DATA_SCHEMA_REVISION_TAG, Tag.TAG_LONG)
@@ -7814,7 +7842,7 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
             }
             TargetAccess target = resolveGraphTarget(node);
             if (target == null) continue;
-            BlockEntity blockEntity = target.level().getBlockEntity(target.pos());
+            BlockEntity blockEntity = target.blockEntity();
             if ((getData || setData) && !BlockEntityDataAdapterRegistry.isDataSchemaReady(blockEntity)) {
                 continue;
             }
@@ -7822,7 +7850,7 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
                     ? configureAeroworksGraphSection(node, blockEntity)
                     : null;
             CompoundTag ports = getData || setData
-                    ? graphDataPorts(target.level(), target.pos(), writable, aeroworksSection)
+                    ? graphDataPorts(target.level(), target.pos(), writable, aeroworksSection, target.blockEntity())
                     : graphDirectAxisPorts(blockEntity, writable);
             if (getData || setData) {
                 ports = configureDataPortGroups(node, ports, blockEntity, writable);
@@ -7831,12 +7859,12 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
             }
             restoreInlineMapPorts(node, ports, !writable);
             CompoundTag labels = getData && !writable
-                    ? graphReadableDataPortLabels(target.level(), target.pos())
+                    ? graphReadableDataPortLabels(target.level(), target.pos(), target.blockEntity())
                     : new CompoundTag();
             node.data().remove("OutputLabels");
             node.data().put(writable ? "DynamicInputs" : "DynamicOutputs", ports);
             node.data().put(writable ? "InputOptions" : "OutputOptions",
-                    graphDataPortOptions(target.level(), target.pos(), writable));
+                    graphDataPortOptions(target.level(), target.pos(), writable, target.blockEntity()));
             if (writable) {
                 restoreInlineMapInputOptions(node);
             }
@@ -7894,7 +7922,7 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
             }
             GraphDataTarget resolved = resolveGraphDataTarget(level, node, target);
             if(resolved == null) return null;
-            BlockEntity blockEntity = resolved.level().getBlockEntity(resolved.pos());
+            BlockEntity blockEntity = resolved.blockEntity();
             if(!BlockEntityDataAdapterRegistry.isDataSchemaReady(blockEntity)) return null;
             revisions.putLong(target.nodeId(), BlockEntityDataAdapterRegistry.dataSchemaRevision(blockEntity));
         }
@@ -8233,11 +8261,11 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         } else {
             GraphDataTarget resolved = resolveGraphDataTarget(ownerLevel, node, target);
             if (resolved == null) return null;
-            ports = graphDataPorts(resolved.level(), resolved.pos(), writable);
-            if (!writable) labels = graphReadableDataPortLabels(resolved.level(), resolved.pos());
+            ports = graphDataPorts(resolved.level(), resolved.pos(), writable, null, resolved.blockEntity());
+            if (!writable) labels = graphReadableDataPortLabels(resolved.level(), resolved.pos(), resolved.blockEntity());
             if (writable){
-                options = graphDataPortOptions(resolved.level(), resolved.pos(), true);
-                configureGraphInputVisibility(node, resolved.level().getBlockEntity(resolved.pos()), target.nodeId());
+                options = graphDataPortOptions(resolved.level(), resolved.pos(), true, resolved.blockEntity());
+                configureGraphInputVisibility(node, resolved.blockEntity(), target.nodeId());
             }
         }
         List<GraphTargetPortLayout.Port> entries = new ArrayList<>();
@@ -8281,13 +8309,21 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         boolean faceProxy = ContraptionNetworkLinkerData.isFaceProxyId(target.nodeId())
                 || targetLevel.getBlockState(targetPos).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface;
         if(!faceProxy){
-            return targetLevel.getBlockState(targetPos).isAir() ? null : new GraphDataTarget(targetLevel, targetPos, side);
+            if(targetLevel.getBlockState(targetPos).isAir()) return null;
+            var resolved = new GraphDataTarget(targetLevel, targetPos, side, logicalTargetBlockId(blockEntity, target));
+            return resolved.blockId() != null && resolved.blockEntity() == null ? null : resolved;
         }
         if(side == null) return null;
         var body = target.subLevelId();
         BlockPos attachedPos = new FaceBoundSignalRoute(targetPos, side).resolveSupport(
                 pos -> com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(targetLevel, body, pos) ? targetLevel.getBlockState(pos) : null);
         return attachedPos == null ? null : new GraphDataTarget(targetLevel, attachedPos, side);
+    }
+
+    private static String logicalTargetBlockId(BlockEntity physical, ControllerDiscoveryNode selected){
+        if(selected.kind() == ControllerDiscoveryKind.DISPLAY) return selected.blockId();
+        var component = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.findBlock(physical, selected.blockId());
+        return component == null || component == physical ? null : selected.blockId();
     }
 
     // Get one data target's selected or deterministic linker face
@@ -8354,7 +8390,12 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
     public static CompoundTag graphReadableDataPortLabels(Level level, BlockPos pos) {
         CompoundTag labels = new CompoundTag();
         if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return labels;
-        LinkedTypewriterGraphCompat.readableLabels(level.getBlockEntity(pos)).forEach(labels::putString);
+        return graphReadableDataPortLabels(level, pos, level.getBlockEntity(pos));
+    }
+
+    public static CompoundTag graphReadableDataPortLabels(Level level, BlockPos pos, @Nullable BlockEntity blockEntity){
+        CompoundTag labels = new CompoundTag();
+        LinkedTypewriterGraphCompat.readableLabels(blockEntity).forEach(labels::putString);
         return labels;
     }
 
@@ -8364,8 +8405,14 @@ if (CTBlockEntities.ACC_DISPLAY != null && blockEntity instanceof ControlDisplay
         // Resolve the target and its block state ports
         CompoundTag ports = new CompoundTag();
         if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return ports;
-        BlockState state = level.getBlockState(pos);
-        BlockEntity blockEntity = level.getBlockEntity(pos);
+        return graphDataPorts(level, pos, writable, aeroworksSectionId, level.getBlockEntity(pos));
+    }
+
+    public static CompoundTag graphDataPorts(Level level, BlockPos pos, boolean writable,
+                                             @Nullable String aeroworksSectionId, @Nullable BlockEntity blockEntity) {
+        CompoundTag ports = new CompoundTag();
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return ports;
+        BlockState state = blockEntity == null ? level.getBlockState(pos) : blockEntity.getBlockState();
         AeroworksControllerCompat.ConsoleSection aeroworksSection =
                 AeroworksControllerCompat.resolveConsoleSection(blockEntity, aeroworksSectionId);
         // Limit Aeroworks console sections to their own schema
@@ -8719,8 +8766,13 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     public static CompoundTag graphDataPortOptions(Level level, BlockPos pos, boolean writable) {
         CompoundTag opts = new CompoundTag();
         if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return opts;
-        BlockState state = level.getBlockState(pos);
-        BlockEntity blockEntity = level.getBlockEntity(pos);
+        return graphDataPortOptions(level, pos, writable, level.getBlockEntity(pos));
+    }
+
+    public static CompoundTag graphDataPortOptions(Level level, BlockPos pos, boolean writable, @Nullable BlockEntity blockEntity) {
+        CompoundTag opts = new CompoundTag();
+        if (level == null || pos == null || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(level, null, pos)) return opts;
+        BlockState state = blockEntity == null ? level.getBlockState(pos) : blockEntity.getBlockState();
         BlockStateDataAccess.options(state, writable).forEach((port, entries) -> {
             ListTag values = new ListTag();
             entries.forEach(value -> values.add(StringTag.valueOf(value)));
@@ -8985,7 +9037,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         }
         TargetAccess target = resolveGraphTarget(selected);
         if(target == null) return null;
-        return target.level().getBlockEntity(target.pos()) instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera ? camera : null;
+        return target.blockEntity() instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera ? camera : null;
     }
 
     // Read backend interaction ownership through the same loaded target used for graph signals
@@ -9058,6 +9110,10 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         }
         BlockEntity blockEntity =
                 SimulatedHelper.findLoadedBlockEntityExact(level, discovery.subLevelId(), discovery.blockPos());
+        if(discovery.kind() == ControllerDiscoveryKind.DISPLAY){
+            var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+            if(display != null) blockEntity = display;
+        }
         Level targetLevel = blockEntity != null && blockEntity.getLevel() != null
                 ? blockEntity.getLevel()
                 : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(level, discovery.subLevelId());
@@ -9090,7 +9146,8 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         BlockPos targetPos = blockEntity != null ? blockEntity.getBlockPos() : discovery.blockPos();
         Direction face = isPickedGraphTarget(discovery)
                 ? SubLevelBlockTargetApi.resolveFace(level, resolvedReference) : configuredDirection(node, "face");
-        TargetAccess target = new TargetAccess(targetLevel, targetPos, face);
+        TargetAccess target = new TargetAccess(targetLevel, targetPos, face, logicalTargetBlockId(blockEntity, discovery));
+        if(target.blockId() != null && target.blockEntity() == null) return null;
         return resolveAttachedDataTarget(node, target);
     }
 
@@ -10559,11 +10616,29 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     }
 
     // Expose target
-    private record TargetAccess(Level level, BlockPos pos, @Nullable Direction side) {
+    private record TargetAccess(Level level, BlockPos pos, @Nullable Direction side, @Nullable String blockId) {
+        public TargetAccess(Level level, BlockPos pos, @Nullable Direction side){ this(level, pos, side, null); }
+        public BlockEntity blockEntity(){
+            var physical = level.getBlockEntity(pos);
+            return blockId == null ? physical : com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.findBlock(physical, blockId);
+        }
+        public BlockState blockState(){
+            var entity = blockEntity();
+            return entity == null ? level.getBlockState(pos) : entity.getBlockState();
+        }
     }
 
     // Expose one resolved data target
-    public record GraphDataTarget(Level level, BlockPos pos, @Nullable Direction side) {
+    public record GraphDataTarget(Level level, BlockPos pos, @Nullable Direction side, @Nullable String blockId) {
+        public GraphDataTarget(Level level, BlockPos pos, @Nullable Direction side){ this(level, pos, side, null); }
+        public BlockEntity blockEntity(){
+            var physical = level.getBlockEntity(pos);
+            return blockId == null ? physical : com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.findBlock(physical, blockId);
+        }
+        public BlockState blockState(){
+            var entity = blockEntity();
+            return entity == null ? level.getBlockState(pos) : entity.getBlockState();
+        }
     }
 
     // Get the controller manifest kind

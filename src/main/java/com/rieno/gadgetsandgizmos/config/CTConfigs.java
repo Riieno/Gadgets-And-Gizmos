@@ -423,6 +423,7 @@ public final class CTConfigs {
         public final ModConfigSpec.BooleanValue requiresCpu;
         public final ModConfigSpec.BooleanValue requiresRam;
         public final ModConfigSpec.BooleanValue requiresSsd;
+        public final ModConfigSpec.BooleanValue computeModuleTopBlockDisplay;
         // Advanced controller max nodes
         public final ModConfigSpec.IntValue advancedControllerMaxNodes;
         // Enable experimental SCM IK
@@ -672,6 +673,10 @@ public final class CTConfigs {
 
             // ------------------------------------CONTROLLERS / TABLETS------------------------------------
             builder.comment("Advanced Contraption Controller graph limits").push("advanced_controller");
+            computeModuleTopBlockDisplay = builder
+                    .comment("[Experimental] Render an automatic, non-interactive ACC Display Slab on exposed Compute Modules. Shows installed cluster hardware usage; placing a block above hides it without affecting placement.")
+                    .translation("createthrusters.configuration.computeModuleTopBlockDisplay")
+                    .define("computeModuleTopBlockDisplay", false);
             requiresCpu = builder
                     .comment("Requires CPU. Enforce the ACC CPU budget: graphs whose average load exceeds the built-in 500 MHz CPU plus connected CPUs do not execute. Linked bidirectionally to Server > Features > Items > CPU Upgrades; disabled when Compute Modules are disabled.")
                     .translation("createthrusters.configuration.requiresCpu")

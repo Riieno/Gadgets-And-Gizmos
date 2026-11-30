@@ -275,6 +275,7 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
     private @Nullable CompoundTag embeddedBlockEntityData;
     // Current embedded block entity preview
     private final RevisionSnapshotCache<BlockEntity> embeddedBlockEntityPreview = new RevisionSnapshotCache<>();
+    private @Nullable BlockEntity liveEmbeddedChild;
     private @Nullable CompoundTag unavailableEmbeddedBlockState;
     // Tracks whether embedded block is being restored
     private boolean restoringEmbeddedBlock;
@@ -382,13 +383,31 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
         }
     }
 
+    @Override public com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockShapes.Snapshot getEmbeddedBlockShapeSnapshot(){
+        return com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockShapes.snapshot(
+                embeddedSlabState, embeddedBlockEntityData, net.minecraft.world.phys.Vec3.ZERO);
+    }
+
     // Get the embedded block entity preview
     public @Nullable BlockEntity getEmbeddedBlockEntityPreview() {
         if (level == null || embeddedSlabState == null || embeddedBlockEntityData == null) {
             return null;
         }
-        return embeddedBlockEntityPreview.get(level, 0, () -> EmbeddedCopycatBlockSnapshot.createPreview(
+        var child = embeddedBlockEntityPreview.get(level, 0, () -> EmbeddedCopycatBlockSnapshot.createPreview(
                 level, worldPosition, embeddedSlabState, embeddedBlockEntityData));
+        if(liveEmbeddedChild != child){
+            if(liveEmbeddedChild != null) liveEmbeddedChild.setRemoved();
+            liveEmbeddedChild = child;
+        }
+        com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.register(this, child);
+        return child;
+    }
+
+    @Override public void updateEmbeddedBlockEntity(BlockEntity child){
+        embeddedSlabState = child.getBlockState();
+        embeddedBlockEntityData = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.snapshot(child, false);
+        setChanged();
+        if(level != null && !level.isClientSide) sendData();
     }
 
     // Get the embedded consumed items
@@ -488,6 +507,7 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
             return;
         }
         super.tick();
+        com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.tick(this);
 
         if (!remapAssemblyBindingsIfReady()) {
             return;
@@ -3063,6 +3083,11 @@ if (level == null || level.isClientSide
         super.write(tag, provider, clientPacket);
         CompoundTag physical = new CompoundTag();
         writeControllerPhysicalState(physical, provider);
+        if(clientPacket){
+            var child = getEmbeddedBlockEntityPreview();
+            if(child != null) physical.put(EMBEDDED_BLOCK_ENTITY_TAG,
+                    com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.snapshot(child, true));
+        }
         tag.put(ControllerPhysicalState.TAG_KEY, physical);
         SubLevelSchematicSerializationContext schematicContext =
                 (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
@@ -3699,7 +3724,16 @@ if (level == null || level.isClientSide
 
         if(!Objects.equals(previousState, embeddedSlabState) || !Objects.equals(previousMaterial, embeddedSlabMaterial)
                 || !Objects.equals(previousData, embeddedBlockEntityData)
-                || !Objects.equals(previousUnavailable, unavailableEmbeddedBlockState)) embeddedBlockEntityPreview.invalidate();
+                || !Objects.equals(previousUnavailable, unavailableEmbeddedBlockState)){
+            if(level != null && level.isClientSide && liveEmbeddedChild instanceof com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.Tickable
+                    && Objects.equals(previousState, embeddedSlabState) && embeddedBlockEntityData != null){
+                liveEmbeddedChild.handleUpdateTag(embeddedBlockEntityData.copy(), provider);
+            }else{
+                if(liveEmbeddedChild != null) liveEmbeddedChild.setRemoved();
+                liveEmbeddedChild = null;
+                embeddedBlockEntityPreview.invalidate();
+            }
+        }
 
         // ------------------------------------CHANNELS AND AXES------------------------------------
         CompoundTag channelsTag = tag.getCompound("Channels");

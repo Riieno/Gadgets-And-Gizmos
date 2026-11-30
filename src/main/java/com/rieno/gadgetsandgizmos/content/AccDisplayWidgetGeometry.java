@@ -56,7 +56,7 @@ public final class AccDisplayWidgetGeometry{
         var type = ((AccDisplayBlock)state.getBlock()).displayType();
         double ppb = com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK;
         Vec3 center = Vec3.atLowerCornerOf(display.getBlockPos()).add(0.5,
-                verticalCenter(type, state.getValue(AccDisplayBlock.Y_ALIGNMENT)) - (display.networkHeight() - 1) * 0.5, 0.5)
+                verticalCenter(type, state.getValue(AccDisplayBlock.Y_ALIGNMENT)) + AccDisplaySlabBlock.offset(state) - (display.networkHeight() - 1) * 0.5, 0.5)
                 .add(right.scale((display.networkWidth() - 1) * 0.5))
                 .add(Vec3.atLowerCornerOf(facing.getNormal()).scale(-renderPlane(type, state.getValue(AccDisplayBlock.Z_ALIGNMENT))));
         Vec3 topLeft = center.subtract(right.scale(display.surfacePixelWidth() / (2 * ppb)))

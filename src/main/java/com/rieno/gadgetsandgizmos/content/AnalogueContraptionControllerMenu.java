@@ -338,7 +338,9 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
         Map<String, ControllerDiscoveryNode> targets = new LinkedHashMap<>();
         for (ControllerDiscoveryNode node : getInitialStoredTargets()) targets.putIfAbsent(node.nodeId(), node);
         for (ControllerDiscoveryNode node : getInitialLinkerTargets()) targets.putIfAbsent(node.nodeId(), node);
-        for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.adjacent(getMenuConfigTargetBlockEntity())) targets.putIfAbsent(node.nodeId(), node);
+        var target = getMenuConfigTargetBlockEntity();
+        if(target != null) for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.connected(target,
+                target.getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP)) targets.putIfAbsent(node.nodeId(), node);
         return List.copyOf(targets.values());
     }
 

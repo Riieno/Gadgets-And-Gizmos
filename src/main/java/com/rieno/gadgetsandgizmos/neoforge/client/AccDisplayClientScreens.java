@@ -94,7 +94,8 @@ public final class AccDisplayClientScreens {
         var mc = Minecraft.getInstance();
         if(mc.level == null || mc.player == null) return false;
         var display = AccDisplayBlock.findDisplay(mc.level, hit.getBlockPos());
-        if(display == null || hit.getDirection() != display.getBlockState().getValue(AccDisplayBlock.FACING)) return false;
+        if(display == null || hit.getDirection() != display.getBlockState().getValue(AccDisplayBlock.FACING)
+                || !com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock.screenHit(display, hit)) return false;
         if(!AccDisplayGuiProjection.interact(display, hit, 0))
             PacketDistributor.sendToServer(new AccDisplayAttackPayload(MenuConfigTarget.of(display.getBlockPos(),
                     SimulatedHelper.getContainingSubLevelId(display))));

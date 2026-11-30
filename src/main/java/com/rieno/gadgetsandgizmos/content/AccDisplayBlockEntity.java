@@ -69,6 +69,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 // Own one connected ACC display surface and the presentation data shared across its panels
 public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ControlDisplay, MultiblockOutlineTargets.Source,
+        com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.Tickable,
         com.rieno.gadgetsandgizmos.lib.network.BlockEntitySnapshotChannel.Source {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -206,6 +207,18 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     =======================================================================================================================
 
     ------------------------------------------------------------##-----------------------------------------------------*/
+
+    public static AccDisplayBlockEntity create(BlockPos pos, BlockState state){
+        return state.getBlock() instanceof AccDisplaySlabBlock ? new AccDisplaySlabBlockEntity(pos, state) : new AccDisplayBlockEntity(pos, state);
+    }
+
+    @Override public void tickEmbedded(){ tickServer(level, worldPosition, getBlockState(), this); }
+    @Override public void setChanged(){
+        if(!com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.save(this)) super.setChanged();
+    }
+    @Override public void sendData(){
+        if(!com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.save(this)) super.sendData();
+    }
 
     // Invalidate cached panel dimensions after chunks and assembly transfers load
     @Override
@@ -395,7 +408,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             for (int x = 0; x < cachedNetworkWidth; x++) {
                 BlockPos pos = worldPosition.below(y).relative(screenRight(), x);
                 LevelChunk chunk = loadedChunk(pos);
-                BlockEntity blockEntity = chunk == null ? null : chunk.getBlockEntity(pos);
+                BlockEntity blockEntity = chunk == null ? null : AccDisplayBlock.findDisplay(level, pos);
                 if (blockEntity instanceof AccDisplayBlockEntity display) {
                     display.shipInformationDisplayMode = mode;
                     display.shipInformationModeConfigured = configured;
@@ -440,6 +453,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
      public static void tickServer(Level level, BlockPos pos, BlockState state,
                                   AccDisplayBlockEntity display) {
         if(AccDisplayControllerRegistry.isStopping(level)) return;
+        com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.tick(display);
         if(++display.sourceDiscoveryTicks >= SOURCE_DISCOVERY_TICKS){
             display.sourceDiscoveryTicks = 0;
             if(display.isNetworkRoot()) display.queueDisplayRefresh();
@@ -904,7 +918,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     // Collect the affected root
     private static void collectAffectedRoot(
             @Nullable BlockEntity candidate, java.util.Set<AccDisplayBlockEntity> roots) {
-        if (!(candidate instanceof AccDisplayBlockEntity display)) {
+        var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(candidate, AccDisplayBlockEntity.class);
+        if (display == null) {
             return;
         }
         display.networkGeometryDirty = true;
@@ -952,7 +967,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             root = root.relative(screenLeft());
         }
         LevelChunk chunk = loadedChunk(root);
-        BlockEntity blockEntity = chunk == null ? null : chunk.getBlockEntity(root);
+        BlockEntity blockEntity = chunk == null ? null : AccDisplayBlock.findDisplay(level, root);
         return blockEntity instanceof AccDisplayBlockEntity display ? display : null;
     }
 
@@ -1059,7 +1074,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     public boolean isSurfaceSlider(BlockHitResult hit){
         var root = networkRoot();
         if(root == null || !"widgets".equals(root.displayFrame.getString("Mode"))) return false;
-        var clicked = level.getBlockEntity(hit.getBlockPos());
+        var clicked = AccDisplayBlock.findDisplay(level, hit.getBlockPos());
         if(!(clicked instanceof AccDisplayBlockEntity display) || display.networkRoot() != root) return false;
         var point = root.contentPoint(root.screenPoint(display, hit));
         var widget = root.surfaceWidgetAt(root.widgetNodes(), point);
@@ -1467,7 +1482,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         DisplaySurfaceProjection.VisiblePoint point =
                 DisplaySurfaceProjection.normalizedVisiblePoint(
                         worldPosition, clicked.worldPosition, screenRight(),
-                        SimulatedHelper.toBlockLocalHitPosition(clicked, hit),
+                        SimulatedHelper.toBlockLocalHitPosition(clicked, hit).subtract(0, AccDisplaySlabBlock.offset(clicked.getBlockState()), 0),
                         networkWidth(), networkHeight(), PIXELS_PER_BLOCK, BORDER_PIXELS,
                         AccDisplaySurfaceLayout.visiblePixelsPerRow(getBlockState()),
                         AccDisplaySurfaceLayout.srcTopPixels(getBlockState()));
@@ -1551,8 +1566,11 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         if (chunk == null) {
             return false;
         }
-        BlockState other = chunk.getBlockState(pos);
+        var display = AccDisplayBlock.findDisplay(level, pos);
+        if(display == null) return false;
+        BlockState other = display.getBlockState();
         return own.getBlock() == other.getBlock()
+                && AccDisplaySlabBlock.offset(own) == AccDisplaySlabBlock.offset(other)
                 && own.getValue(AccDisplayBlock.FACING) == other.getValue(AccDisplayBlock.FACING)
                 && own.getValue(AccDisplayBlock.SIDE) == other.getValue(AccDisplayBlock.SIDE)
                 && own.getValue(AccDisplayBlock.Y_ALIGNMENT) == other.getValue(AccDisplayBlock.Y_ALIGNMENT)
@@ -1928,7 +1946,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
                         || "acc_display_external".equals(node.type())
                         || "acc_display_camera_source".equals(node.type())
                         || isShippingInformationNode(node)
-                        || "acc_display_scm_information".equals(node.type()))
+                        || "acc_display_scm_information".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))
                 .toList();
         boolean sharedValuesRequired = widgetsVisible || standaloneNodes.isEmpty() || standaloneNodes.stream()
                 .anyMatch(node -> "acc_display_graph".equals(node.type())
@@ -1988,6 +2006,16 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             frame.putString("State", "crn");
             populateCrnFrame(frame, controller, contentNode, inputs, outputs);
             putContentLayout(frame, contentNode, inputs, outputs);
+            return frame;
+        }
+        if(contentNode != null && "acc_display_compute_module_stats".equals(contentNode.type())){
+            frame.putString("State", "compute");
+            frame.putString("ContentNode", contentNode.id());
+            var target = inputs.get(contentNode.id() + ":target");
+            if(target == null) target = AdvancedGraphDocument.Value.fromTag(contentNode.data().getCompound("Defaults").getCompound("target"));
+            var selected = com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.selected(controller.computeClusterStatistics(), com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime.toLibraryValue(target));
+            frame.put(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.TAG,
+                    com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.monitor(selected).toTag());
             return frame;
         }
         if (contentNode != null && "acc_display_scm_information".equals(contentNode.type())) {
@@ -2111,6 +2139,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             return custom;
         }
         String base = switch (node.type()) {
+            case "acc_display_compute_module_stats" -> "Compute Module Stats";
             case "acc_display_graph" -> "Graph";
             case "acc_display_plotter" -> "Plotter";
             case "acc_display_external" -> "External";
@@ -2499,6 +2528,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
 
     // Share target precedence with controller registration and display source selection
     static CompoundTag targetData(AdvancedGraphDocument.Node node, @Nullable AdvancedGraphDocument.Value target) {
+        if("acc_display_compute_module_stats".equals(node.type())) return node.data().getCompound("TargetData").copy();
         return GraphTargetSelection.resolveBinding(node.data().getCompound("TargetData"),
                 target == null ? null : target.type(), target == null ? null : target.payload());
     }
@@ -2732,7 +2762,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     }
 
     // Write the incremental update
-    private CompoundTag writeIncrementalUpdate(HolderLookup.Provider provider) {
+    protected CompoundTag writeIncrementalUpdate(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         super.write(tag, provider, true);
         writeDisplayMetadata(tag);
@@ -2783,7 +2813,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             requestClientSnapshot();
         }
         networkGeometryDirty = true;
-        if(clientPacket) displayTopologyChanged(level, worldPosition);
+        if(clientPacket && !com.rieno.gadgetsandgizmos.lib.nbt.BlockEntitySnapshots.isInitializing(this))
+            displayTopologyChanged(level, worldPosition);
         activeSourceId = tag.getString("AccDisplaySelectedSource");
         linkedTextScale = DisplayTextScale.read(tag);
         String legacyMode = tag.getString("AccDisplayMode");

@@ -190,8 +190,9 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
                         ? thrusterAccess.computeIfAbsent(be, value -> access(value, endpoint.face(), true))
                         : access(be, endpoint.face(), false);
                 // End consumer integration: addon_ScmLogisticsRuntime_3
-                if(group == Group.FUEL && be instanceof com.rieno.gadgetsandgizmos.lib.inventory.FuelResourceStorage selectedFuel){
-                    access = selectedFuel.fuelResources();
+                if(group == Group.FUEL){
+                    var selectedFuel = com.rieno.gadgetsandgizmos.lib.inventory.FuelResourceStorage.find(be);
+                    if(selectedFuel != null) access = selectedFuel.fuelResources();
                 }
                 if(group == Group.ITEMS || group == Group.FUEL) items.addAll(access.items());
                 if(group == Group.FLUIDS || group == Group.FUEL) fluids.addAll(access.fluids());

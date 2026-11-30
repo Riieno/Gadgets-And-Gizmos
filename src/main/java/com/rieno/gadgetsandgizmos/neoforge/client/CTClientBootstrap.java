@@ -99,8 +99,9 @@ public final class CTClientBootstrap {
             if(mc.level == null) return;
             var entity = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(
                     mc.level, target.subLevelId(), target.pos());
-            if(entity instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display)
-                display.applyClientSnapshot(data, mc.level.registryAccess());
+            var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(entity,
+                    com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.class);
+            if(display != null) display.applyClientSnapshot(data, mc.level.registryAccess());
         });
         if(ModList.get().isLoaded("createpropulsion")) modEventBus.addListener(
                 com.rieno.gadgetsandgizmos.compat.createpropulsion.client.PropulsionPlumeDyeRenderer::registerShaders);

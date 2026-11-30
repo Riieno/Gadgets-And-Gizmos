@@ -566,7 +566,8 @@ public final class AccDisplayGuiProjection {
         }
         BlockEntity blockEntity = SimulatedHelper.findBlockEntityIncludingSubLevels(
                 minecraft.level, hit.getBlockPos());
-        if (!(blockEntity instanceof AccDisplayBlockEntity clicked)
+        var clicked = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, AccDisplayBlockEntity.class);
+        if (clicked == null
                 || hit.getDirection() != clicked.getBlockState().getValue(com.rieno.gadgetsandgizmos.content.AccDisplayBlock.FACING)) {
             return null;
         }
@@ -581,7 +582,7 @@ public final class AccDisplayGuiProjection {
         DisplaySurfaceProjection.VisiblePoint point =
                 DisplaySurfaceProjection.normalizedVisiblePoint(
                         root.getBlockPos(), clicked.getBlockPos(), root.screenRight(),
-                        SimulatedHelper.toBlockLocalHitPosition(clicked, hit),
+                        SimulatedHelper.toBlockLocalHitPosition(clicked, hit).subtract(0, com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock.offset(clicked.getBlockState()), 0),
                         root.networkWidth(), root.networkHeight(),
                         com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK,
                         com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.BORDER_PIXELS,

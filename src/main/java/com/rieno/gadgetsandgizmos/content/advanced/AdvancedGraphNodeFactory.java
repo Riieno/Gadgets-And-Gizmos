@@ -584,6 +584,13 @@ public final class AdvancedGraphNodeFactory {
             }
         }
         if(isAccDisplayWidgetType(type)) AdvancedDisplayWidgets.initialize(type, data);
+        if("acc_display_compute_module_stats".equals(type)){
+            var defaults = data.getCompound("Defaults");
+            var attached = new CompoundTag(); attached.putString("NodeId", "attached"); attached.putString("Label", "Attached");
+            defaults.put("target", graphDefault("target", attached));
+            defaults.put("visible", graphDefault("boolean", true));
+            data.put("Defaults", defaults);
+        }
         if ("acc_display_graph".equals(type) || "acc_display_plotter".equals(type)
                 || "acc_display_external".equals(type)
                 || "acc_display_crn".equals(type)

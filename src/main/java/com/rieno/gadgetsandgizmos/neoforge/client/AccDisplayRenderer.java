@@ -127,6 +127,20 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                        PoseStack poseStack, MultiBufferSource buffer,
                        int packedLight, int packedOverlay) {
         if(HologramRenderScope.isActive()) return;
+        if(blockEntity instanceof com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlockEntity){
+            com.rieno.gadgetsandgizmos.lib.client.render.EmbeddedBlockRenderer.render(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+            poseStack.pushPose();
+            poseStack.translate(0, com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock.offset(blockEntity.getBlockState()), 0);
+            if(blockEntity.getBlockState().getRenderShape() == net.minecraft.world.level.block.RenderShape.ENTITYBLOCK_ANIMATED)
+                com.rieno.gadgetsandgizmos.lib.client.render.EmbeddedBlockRenderer.model(blockEntity.getBlockState(), blockEntity, poseStack, buffer, packedLight, packedOverlay);
+            renderContent(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+            poseStack.popPose();
+        }else renderContent(blockEntity, partialTick, poseStack, buffer, packedLight, packedOverlay);
+    }
+
+    private void renderContent(AccDisplayBlockEntity blockEntity, float partialTick, PoseStack poseStack,
+            MultiBufferSource buffer, int packedLight, int packedOverlay){
+        if(HologramRenderScope.isActive()) return;
         // ------------------------------------DISPLAY CHECKS------------------------------------
         if (!blockEntity.isNetworkRoot()) {
             return;
@@ -261,7 +275,8 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         CompoundTag frame = blockEntity.displayFrame();
         String state = frame.getString("State");
         int pixelWidth = blockEntity.surfacePixelWidth();
-        fillAtZ(0, 0, pixelWidth, blockEntity.surfacePixelHeight(), 0.0F, 0xFF101419, poseStack, buffer);
+        if(com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.opaqueBackground(state, frame.getString("Mode")))
+            fillAtZ(0, 0, pixelWidth, blockEntity.surfacePixelHeight(), 0.0F, 0xFF101419, poseStack, buffer);
 
         // ------------------------------------CONTENT LAYOUT------------------------------------
         ListTag sources = frame.getList("Sources", Tag.TAG_COMPOUND);
@@ -285,7 +300,19 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         // ------------------------------------DISPLAY CONTENT------------------------------------
         double textScale = DisplayTextScale.supportsFrame(frame)
                 ? DisplayTextScale.read(frame) : DisplayTextScale.DEFAULT;
-        if ("initializing".equals(state)) {
+        if("compute".equals(state)){
+            var snapshot = com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.fromTag(
+                    frame.getCompound(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.TAG));
+            int logicalHeight = Math.max(48, renderHeight * 2);
+            float monitorScale = renderHeight / (float)logicalHeight;
+            int logicalWidth = Math.max(96, Math.round(renderWidth / monitorScale));
+            poseStack.pushPose(); poseStack.scale(monitorScale, monitorScale, 1);
+            com.rieno.gadgetsandgizmos.lib.client.ui.ComputeMonitorPainter.draw(
+                    com.rieno.gadgetsandgizmos.lib.client.ui.HudWidgetRenderer.surface(poseStack, buffer, font,
+                            CONTENT_Z, -.004F, TEXT_Z, LightTexture.FULL_BRIGHT), font, snapshot,
+                    blockEntity.networkWidth(), logicalWidth, logicalHeight);
+            poseStack.popPose();
+        }else if ("initializing".equals(state)) {
             renderInit(frame, renderWidth, renderHeight, poseStack, buffer);
         } else if ("unavailable".equals(state)) {
             fillAtZ(0, 0, renderWidth, renderHeight, CONTENT_Z,
@@ -423,7 +450,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             renderExternal(display, externalPayload, width, Math.max(1, height - 26),
                     poseStack, buffer, "crn".equals(externalPayload.getString("Format")) ? 1.0D : textScale);
             poseStack.popPose();
-            crnFooter(eta + "  •  " + status, width, height, poseStack, buffer);
+            crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
             return;
         }
 
@@ -431,7 +458,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         switch (mode) {
             case "passenger_information/running_text" -> {
                 crnHeader(ship, "PASSENGER INFORMATION", width, poseStack, buffer);
-                drawCentered(trim(status + "  •  Next: " + target,
+                drawCentered(trim(status + "  â€¢  Next: " + target,
                                 Math.max(12, width / 5)),
                         width, Math.max(18, height / 2), 0xFFFFFFFF, poseStack, buffer);
             }
@@ -451,11 +478,11 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                 crnRow("FROM", current, 18, width, height - 16, poseStack, buffer);
                 crnRow("TO", target, 31, width, height - 16, poseStack, buffer);
                 crnRow("NEXT", next, 44, width, height - 16, poseStack, buffer);
-                crnFooter(eta + "  •  " + status, width, height, poseStack, buffer);
+                crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
             }
             case "platform/running_text" -> {
                 crnHeader(ship, "PLATFORM INFORMATION", width, poseStack, buffer);
-                drawCentered(trim(target + "  •  " + eta,
+                drawCentered(trim(target + "  â€¢  " + eta,
                                 Math.max(12, width / 5)),
                         width, Math.max(18, height / 2), 0xFFFFFFFF, poseStack, buffer);
             }
@@ -469,7 +496,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             case "platform/focus" -> {
                 crnHeader(ship, "NEXT SERVICE", width, poseStack, buffer);
                 drawCrnHeadline(target, width, height - 18, 0xFFFFFFFF, poseStack, buffer);
-                crnFooter(eta + "  •  " + status, width, height, poseStack, buffer);
+                crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
             }
             case "departure_board/table" -> {
                 crnHeader(usable(data.getString("ScheduleTitle"), ship),
@@ -538,7 +565,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             crnProgress(data.getDouble("ProgressPercent") / 100.0D,
                     6, Math.max(48, height - 22), width - 6, poseStack, buffer);
         }
-        crnFooter(eta + "  •  " + status, width, height, poseStack, buffer);
+        crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
     }
 
     // Handle the CRN header
@@ -1317,7 +1344,8 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
     // Dispatch only the controller that draws the connected surface
     @Override
     public boolean shouldRender(AccDisplayBlockEntity blockEntity, net.minecraft.world.phys.Vec3 camera){
-        return blockEntity.isNetworkRoot() && BlockEntityRenderer.super.shouldRender(blockEntity, camera);
+        return (blockEntity.isNetworkRoot() || blockEntity.getBlockState().getRenderShape() == net.minecraft.world.level.block.RenderShape.ENTITYBLOCK_ANIMATED)
+                && BlockEntityRenderer.super.shouldRender(blockEntity, camera);
     }
 
     // Check if this should render off screen

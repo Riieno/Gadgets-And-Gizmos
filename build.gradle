@@ -337,3 +337,5 @@ apply from: new File(libraryProjectDir, 'gradle/bundled-documentation.gradle')
 // Build distributable artifacts without running automated test suites
 tasks.withType(Test).configureEach { enabled = false }
 tasks.named('check') { setDependsOn([]) }
+
+apply from: file('gradle/accDisplayStackChecks.gradle')

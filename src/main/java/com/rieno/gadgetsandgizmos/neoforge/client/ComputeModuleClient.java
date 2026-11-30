@@ -1,7 +1,6 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
-import com.rieno.gadgetsandgizmos.lib.client.render.BlockEntityModelLayerRenderer;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -32,6 +31,10 @@ public final class ComputeModuleClient{
     }
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){
         if(CTBlockEntities.COMPUTE_MODULE != null) event.registerBlockEntityRenderer(
-                CTBlockEntities.COMPUTE_MODULE.get(), ctx -> new BlockEntityModelLayerRenderer<>());
+                CTBlockEntities.COMPUTE_MODULE.get(), ctx -> new com.rieno.gadgetsandgizmos.lib.client.render.ComputeModuleMonitorRenderer<>(
+                        (com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity module) -> com.rieno.gadgetsandgizmos.registry.CTBlocks.ACC_DISPLAY_SLAB.get().defaultBlockState()
+                                .setValue(com.rieno.gadgetsandgizmos.content.AccDisplayBlock.FACING, module.getBlockState().getValue(com.rieno.gadgetsandgizmos.content.ComputeModuleBlock.FACING))
+                                .setValue(com.rieno.gadgetsandgizmos.content.AccDisplayBlock.Y_ALIGNMENT, com.rieno.gadgetsandgizmos.content.AccDisplayBlock.Alignment.NEGATIVE),
+                        module -> module.getBlockState().getValue(com.rieno.gadgetsandgizmos.content.ComputeModuleBlock.FACING)));
     }
 }

@@ -383,9 +383,10 @@ public final class CTBlocks {
 
     // Get the ACC display
     private static AccDisplayBlock accDisplay(AccDisplayBlock.DisplayType type) {
-        return new AccDisplayBlock(type, BlockBehaviour.Properties.of()
-                .mapColor(MapColor.METAL).strength(2.5f)
-                .requiresCorrectToolForDrops().noOcclusion());
+        var properties = BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2.5f)
+                .requiresCorrectToolForDrops().noOcclusion();
+        return type == AccDisplayBlock.DisplayType.SLAB
+                ? new com.rieno.gadgetsandgizmos.content.AccDisplaySlabBlock(properties) : new AccDisplayBlock(type, properties);
     }
 
     // Initialize the CT blocks

@@ -27,7 +27,8 @@ public final class CameraInteractionClient implements ViewInteractionClient.Inpu
         if(!ViewInteractionClient.held() || mc.screen != null || mc.level == null || mc.player == null
                 || !(mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit)
                 || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return;
-        if(!(mc.level.getBlockEntity(hit.getBlockPos()) instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity clicked)) return;
+        var clicked = com.rieno.gadgetsandgizmos.content.AccDisplayBlock.findDisplay(mc.level, hit.getBlockPos());
+        if(clicked == null) return;
         var display = clicked.networkRoot();
         if(display == null || !"widgets".equals(display.displayFrame().getString("Mode"))) return;
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayWidgetInputPayload(
@@ -55,9 +56,10 @@ public final class CameraInteractionClient implements ViewInteractionClient.Inpu
     }
     @Override public boolean captured(){
         var mc = Minecraft.getInstance();
-        if(mc.level != null && mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
-                && mc.level.getBlockEntity(hit.getBlockPos()) instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display
-                && display.isSurfaceSlider(hit)) return true;
+        if(mc.level != null && mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit){
+            var display = com.rieno.gadgetsandgizmos.content.AccDisplayBlock.findDisplay(mc.level, hit.getBlockPos());
+            if(display != null && display.isSurfaceSlider(hit)) return true;
+        }
         return addonDragging() || CameraWidgetClient.isDragging() || AccDisplayGuiProjection.isDragging()
                 || AnalogueContraptionControllerClientHandler.physicalAdvancedController() != null;
     }

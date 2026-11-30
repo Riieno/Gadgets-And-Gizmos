@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.UUID;
 
 // Persist five independent single-item slots and the SCM packed underneath this module
-public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.gadgetsandgizmos.lib.control.UpgradeModule,
+public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.Source,
         com.rieno.gadgetsandgizmos.lib.control.ControlModuleCarrier, com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockOutlineTargets.Source,
         com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers,
         com.rieno.gadgetsandgizmos.lib.blockentity.RemovableBlockLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers, BlockHoverDetails{
@@ -62,6 +62,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     private boolean loading;
     private boolean contentsReleased;
     private final int[] mediaUsage = new int[10];
+    private com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot monitorSnapshot = com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.NONE;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -75,6 +76,17 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         super(CTBlockEntities.COMPUTE_MODULE.get(), pos, state);
         upperState = state.getBlock().defaultBlockState();
         com.rieno.gadgetsandgizmos.lib.control.ComputeMediaIndicators.track(this);
+        com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.track(this);
+    }
+    @Override public boolean computeMonitorEnabled(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON_SPEC.isLoaded()
+                && com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.computeModuleTopBlockDisplay.get();
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot computeMonitorSnapshot(){ return monitorSnapshot; }
+    @Override public void updateComputeMonitor(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot snapshot){
+        if(monitorSnapshot.equals(snapshot)) return;
+        monitorSnapshot = snapshot;
+        if(level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
     }
     @Override public boolean enabled(){ return com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("compute_module"); }
     private static boolean validUpgrade(int slot, ItemStack stack){
@@ -320,6 +332,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         if(level == null || level.isClientSide) return;
         BlockEntity owner = level.getBlockEntity(worldPosition);
         if(owner == this) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        else if(com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.save(this)) return;
         else if(owner instanceof com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntityProvider controller)
             controller.setEmbeddedBlockState(getBlockState(), null, saveWithFullMetadata(level.registryAccess()));
     }
@@ -372,7 +385,13 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         shipModuleData = tag.getCompound("ShipModule").copy();
         int[] usage = tag.getIntArray("MediaUsage");
         java.util.Arrays.fill(mediaUsage, 0); System.arraycopy(usage, 0, mediaUsage, 0, Math.min(usage.length, mediaUsage.length));
+        monitorSnapshot = com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.fromTag(
+                tag.getCompound(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.TAG));
     }
-    @Override public CompoundTag getUpdateTag(HolderLookup.Provider provider){ return saveWithoutMetadata(provider); }
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider provider){
+        var tag = saveWithoutMetadata(provider);
+        tag.put(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.TAG, monitorSnapshot.toTag());
+        return tag;
+    }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){ return ClientboundBlockEntityDataPacket.create(this); }
 }

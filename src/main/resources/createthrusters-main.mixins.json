@@ -96,6 +96,7 @@
     "PlayerMannequinDispatchMixin",
     "PlayerMannequinLevelRenderMixin",
     "PlayerMannequinLayerRenderMixin",
+    "PlayerMannequinHeadwearMixin",
     "AeroCamSyncGameRendererPickGuardMixin",
     "BearingCameraCollisionMixin",
     "AnalogueControllerKeyboardHandlerMixin",

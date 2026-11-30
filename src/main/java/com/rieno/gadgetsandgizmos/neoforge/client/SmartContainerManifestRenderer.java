@@ -58,7 +58,7 @@ public final class SmartContainerManifestRenderer extends PaintedContainerRender
             case "revert" -> revert(ctx, state);
             case "transfers" -> transfers(ctx, (ContainerState)state);
             case "resources" -> {
-                if("tank".equals(ctx.data().getString("ContainerKind")) && !ctx.data().getBoolean("Converted")) tankResources(ctx, state);
+                if("tank".equals(ctx.data().getString("ContainerKind"))) tankResources(ctx, state);
                 else if(ctx.data().getBoolean("PowerGrid")) batteryResources(ctx, state);
                 else renderResources(ctx, state);
             }

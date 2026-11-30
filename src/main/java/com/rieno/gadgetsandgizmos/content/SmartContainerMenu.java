@@ -101,13 +101,13 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
                 @Override public boolean mayPickup(Player player){ return true; }
             });
         }
-        var charging = !viewer.level().isClientSide && target instanceof SmartBatteryBlockEntity battery
-                ? battery.chargingItems() : new ItemStackHandler(18);
+        var energyItems = !viewer.level().isClientSide ? com.rieno.gadgetsandgizmos.lib.power.EnergyItemStorage.find(target) : null;
+        var charging = energyItems == null ? new ItemStackHandler(18) : energyItems.chargingItems();
         for(int idx = 0; idx < 18; idx++){
             addSlot(new SlotItemHandler(charging, idx, CONTENT_X + (idx < 9 ? LAYOUT.inputs() : LAYOUT.outputs()).x(idx % 9),
                     CONTENT_Y + (idx < 9 ? LAYOUT.inputs() : LAYOUT.outputs()).y(idx % 9)){
                 @Override public boolean isActive(){
-                    return storageTab() && kind == 2 && target instanceof SmartBatteryBlockEntity && (!viewer.level().isClientSide || search.isBlank()
+                    return storageTab() && kind == 2 && (!viewer.level().isClientSide || search.isBlank()
                             || getItem().getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(search.toLowerCase(java.util.Locale.ROOT)));
                 }
             });
@@ -151,12 +151,11 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
         };
     }
 
-    // Native tanks fill through their bucket handler; converted tanks use their own fluid storage
+    // Native and converted tanks share network access and the selected bucket output
     private net.neoforged.neoforge.fluids.capability.IFluidHandler fluidHandler(){
         if(target instanceof SmartTankBlockEntity tank) return tank.bucketHandler();
         if(kind != 1 || !SmartContainerConversions.converted(target)) return null;
-        var fluids = SmartContainerConversions.localResources(target).fluids();
-        return fluids.isEmpty() ? null : fluids.getFirst();
+        return com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage.bucketHandler(target);
     }
 
     private void addPlayerSlot(Inventory inventory, int slot, int x, int y){
@@ -222,7 +221,7 @@ public final class SmartContainerMenu extends AbstractContainerMenu{
         var sources = network() ? ContainerStorageNetworks.connected(target, player) : List.of(target);
         var handlers = new ArrayList<net.neoforged.neoforge.items.IItemHandler>();
         for(BlockEntity source : sources){
-            if(source instanceof SmartBatteryBlockEntity) continue;
+            if(com.rieno.gadgetsandgizmos.lib.power.EnergyItemStorage.find(source) != null) continue;
             if(source instanceof SmartVaultBlockEntity vault) handlers.add(vault.getItemHandler());
             else handlers.addAll(WorkerContainerAccess.itemHandlers(source.getLevel(), source.getBlockPos(), null));
         }

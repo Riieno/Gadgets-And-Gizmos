@@ -1,4 +1,6 @@
 {
+  "createthrusters.configuration.computeModuleTopBlockDisplay": "Compute Module Top Block Display [Experimental]",
+  "createthrusters.configuration.computeModuleTopBlockDisplay.tooltip": "Show a decorative ACC Display Slab on exposed Compute Modules with combined cluster CPU, RAM, SSD and disk usage. Only installed resources appear. The monitor cannot be selected by the ACC and hides when a block is placed above it.",
   "createthrusters.configuration.nodeGraphProfiler": "Node Graph profiler [EXPERIMENTAL]",
   "createthrusters.configuration.nodeGraphProfiler.tooltip": "Experimental diagnostic feature. Not intended to be enabled. Collects timings only while the Profiler sidebar is open and adds measurement overhead while active.",
   "createthrusters.text.dropdown": "Dropdown",

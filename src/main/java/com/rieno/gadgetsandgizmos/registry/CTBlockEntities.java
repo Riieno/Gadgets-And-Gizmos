@@ -204,7 +204,7 @@ public final class CTBlockEntities {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AccDisplayBlockEntity>> ACC_DISPLAY =
             CTBlocks.ACC_DISPLAY == null ? null : register("acc_display",
-                    () -> BlockEntityType.Builder.of(AccDisplayBlockEntity::new,
+                    () -> BlockEntityType.Builder.of(AccDisplayBlockEntity::create,
                             CTBlocks.ACC_DISPLAY.get(), CTBlocks.ACC_DISPLAY_BLOCK.get(),
                             CTBlocks.ACC_DISPLAY_PANEL.get(), CTBlocks.ACC_DISPLAY_HALF_PANEL.get(),
                             CTBlocks.ACC_DISPLAY_SLAB.get()).build(null));

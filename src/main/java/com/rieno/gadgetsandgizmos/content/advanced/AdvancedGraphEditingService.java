@@ -59,7 +59,8 @@ public final class AdvancedGraphEditingService implements VersionedGraphEditor {
 
     @Override
     public List<GraphNodeDefinition> nodeTypes() {
-        return AdvancedGraphCatalog.registry().creatableDefinitions().stream().filter(node -> !AdvancedGraphCatalog.isNodeDisabled(node.id())).toList();
+        return AdvancedGraphCatalog.registry().creatableDefinitions().stream().filter(node -> !AdvancedGraphCatalog.isNodeDisabled(node.id()))
+                .filter(node -> !com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.node(node.id()) || controller.hasComputeClusters()).toList();
     }
 
     @Override

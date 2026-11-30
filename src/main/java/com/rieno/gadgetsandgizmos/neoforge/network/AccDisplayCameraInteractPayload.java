@@ -28,6 +28,7 @@ public record AccDisplayCameraInteractPayload(MenuConfigTarget target, CompoundT
         ctx.enqueueWork(() -> {
             if(!(ctx.player() instanceof ServerPlayer player) || msg.target() == null) return;
             var be = SimulatedHelper.findLoadedBlockEntityExact(player.level(), msg.target().subLevelId(), msg.target().pos());
+            be = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(be, AccDisplayBlockEntity.class);
             if(be instanceof AccDisplayBlockEntity display) display.interactCameraHit(player, ViewReference.fromTag(msg.source));
         });
     }

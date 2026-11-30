@@ -66,8 +66,7 @@ final class EmbeddedCopycatBlockSnapshot {
 
     // Check if this is supported backing
     static boolean isSupportedBacking(BlockEntity blockEntity) {
-        return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.UpgradeModule
-                && blockEntity.getBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface
+        return blockEntity.getBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface surface
                 && surface.computerMountHeight(blockEntity.getBlockState()) < 16
                 || blockEntity instanceof CopycatBlockEntity
                 || isOptionalType(blockEntity, COPYCATS_BLOCK_ENTITY_INTERFACE)
@@ -85,6 +84,8 @@ final class EmbeddedCopycatBlockSnapshot {
 
     // Clear the consumed items
     static boolean clearConsumedItems(BlockEntity blockEntity) {
+        if(blockEntity instanceof net.minecraft.world.Container container){ container.clearContent(); return true; }
+        if(blockEntity.getBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface) return true;
         if (blockEntity instanceof CopycatBlockEntity copycat) {
             copycat.setConsumedItem(ItemStack.EMPTY);
             return true;
@@ -152,6 +153,9 @@ final class EmbeddedCopycatBlockSnapshot {
     // Get the consumed items
     static List<ItemStack> consumedItems(@Nullable BlockEntity blockEntity) {
         if(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.UpgradeModule module) return module.contentsDrops();
+        if(blockEntity instanceof AccDisplaySlabBlockEntity slab) return slab.backingDrops();
+        if(blockEntity instanceof net.minecraft.world.Container container)
+            return com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityContentsDrops.contents(container);
         if (blockEntity == null) {
             return List.of();
         }

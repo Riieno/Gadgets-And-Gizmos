@@ -13,6 +13,13 @@ public class ComputeModuleBlockItem extends CTTooltipBlockItem{
     public ComputeModuleBlockItem(Block block, Properties properties){ super(block, properties); }
 
     @Override public InteractionResult useOn(UseOnContext ctx){
+        var upper = AccDisplaySlabBlockEntity.upperPlacement(ctx, getBlock().defaultBlockState()
+                .setValue(ComputeModuleBlock.FACING, ctx.getHorizontalDirection().getOpposite()));
+        if(upper != null){
+            var result = place(upper);
+            if(result.consumesAction()) AccDisplaySlabBlockEntity.installUpper(upper);
+            return result;
+        }
         BlockState support = ctx.getLevel().getBlockState(ctx.getClickedPos());
         boolean module = support.getBlock() instanceof ComputeModuleBlock
                 && !support.getValue(ComputeModuleBlock.ON_SCM) && !support.getValue(ComputeModuleBlock.STACKED);
@@ -27,6 +34,8 @@ public class ComputeModuleBlockItem extends CTTooltipBlockItem{
     }
 
     @Override protected BlockState getPlacementState(BlockPlaceContext ctx){
+        if(ctx instanceof com.rieno.gadgetsandgizmos.lib.control.MountedComponentPlacement mounted)
+            return canPlace(ctx, mounted.host()) ? mounted.host() : null;
         BlockState state = getBlock().getStateForPlacement(ctx);
         if(state != null && ctx instanceof PackedPlaceContext packed){
             state = packed.support.getBlock() instanceof ComputeModuleBlock

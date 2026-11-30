@@ -208,7 +208,9 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
         if (embeddedState == null) {
             return controllerShape;
         }
-        return EMBEDDED_SHAPES.union(embeddedState.getShape(level, pos, ctx), controllerShape);
+        var snapshot = controller.getEmbeddedBlockShapeSnapshot();
+        return snapshot == null ? controllerShape : EMBEDDED_SHAPES.union(
+                com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockShapes.shape(snapshot, level, pos, ctx), controllerShape);
     }
 
     // Get the embedded support volume
@@ -339,6 +341,10 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.interact(level, pos, player, InteractionHand.MAIN_HAND, hit)) return InteractionResult.SUCCESS;
+        var display = AccDisplayBlock.findDisplay(level, pos);
+        if(display != null && hit.getDirection() == display.getBlockState().getValue(AccDisplayBlock.FACING)
+                && AccDisplaySlabBlock.screenHit(display, hit))
+            return display.getBlockState().useWithoutItem(level, player, hit);
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (!(blockEntity instanceof AnalogueContraptionControllerBlockEntity controller)) {
             return InteractionResult.PASS;

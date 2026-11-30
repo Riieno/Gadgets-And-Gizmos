@@ -551,6 +551,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private ShortcutsModal shortcutsModal;
     private DocumentationModal documentationModal;
     private PlainTextModal explanationModal;
+    private boolean computeAdviceOpen;
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeLimitWarnings computeLimitWarnings =
+            new com.rieno.gadgetsandgizmos.lib.control.ComputeLimitWarnings();
     private ImageSourceModal imageSourceModal;
     private final Map<String, ColorGradientEditor> gradientEditors = new LinkedHashMap<>();
     private AdvancedGraphDocument.Node draggingGradientNode;
@@ -2488,6 +2491,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     @Override
     protected void containerTick() {
         super.containerTick();
+        updateComputeLimitWarnings();
         AnalogueContraptionControllerClientHandler.ensureRuntimeBaseline(menu.getMenuConfigTargetBlockEntity(), menu.containerId);
         if(shareModalOpen && ++sharedGraphRefreshTicks >= 20){
             sharedGraphRefreshTicks = 0;
@@ -2615,12 +2619,64 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         var screen = Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen open && !open.tutorialSandbox ? open : liveScreen.get();
         if(screen == null || screen.menu.containerId != payload.containerId()) return;
         screen.computeBudget = com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Report.fromTag(payload.budget());
+        screen.updateComputeLimitWarnings();
+    }
+
+    private void updateComputeLimitWarnings(){
+        if(draft == null) return;
+        computeLimitWarnings.update(computeBudget(), draft.totalNodeCount(), draft.totalEdgeCount());
+        if(computeAdviceOpen && explanationModal != null) explanationModal.setContent(computeAdviceText());
+    }
+
+    private int drawComputeLimitWarnings(GuiGraphics graphics){
+        int left = graphLeft(), right = graphRight();
+        if(right - left < 80){ left = layoutLeft(); right = layoutRight(); }
+        return com.rieno.gadgetsandgizmos.lib.client.ui.PersistentToastStack.draw(graphics, font,
+                computeLimitWarnings.messages(), left, right, height - 40, GRAPH_TOAST_HEIGHT, 4, 0xFF1B2024,
+                (canvas, x, y, width) -> drawGraphToastBg(canvas, x, y, width, GraphActionToastSeverity.ERROR));
+    }
+
+    private boolean computeAdviceAvailable(){
+        return draft != null && com.rieno.gadgetsandgizmos.lib.control.ComputeBudgetAdvice.exhausted(
+                computeBudget(), draft.totalNodeCount(), draft.totalEdgeCount());
+    }
+
+    private String computeAdviceText(){
+        return com.rieno.gadgetsandgizmos.lib.client.ui.ComputeBudgetHelp.text(computeBudget(),
+                draft.totalNodeCount(), draft.totalEdgeCount(), "createthrusters");
+    }
+
+    private UiRect computeAdviceBounds(){
+        int buttonWidth = font.width("Upgrades") + 16;
+        UiRect status = v2Ui ? v2CanvasStatusBounds() : new UiRect(graphLeft() + 62, graphBottom() - 27, 0, 19);
+        int x = status.right() + 4, y = status.bottom() - 19;
+        if(x + buttonWidth > graphRight() - 140){ x = status.x(); y = status.y() - 23; }
+        return new UiRect(x, y, buttonWidth, 19);
+    }
+
+    private void drawComputeAdviceButton(GuiGraphics graphics, int mouseX, int mouseY){
+        if(!computeAdviceAvailable()) return;
+        var button = computeAdviceBounds();
+        AdvancedControllerV2Theme.drawPanel(graphics, button.x(), button.y(), button.width(), button.height());
+        graphics.drawString(font, "Upgrades", button.x() + 8, button.y() + 6, AdvancedControllerV2Theme.DANGER, false);
+        if(button.contains(mouseX, mouseY)) graphics.renderTooltip(font,
+                Component.literal("Show upgrades needed to get below 100%"), mouseX, mouseY);
+    }
+
+    private void openComputeAdvice(){
+        computeAdviceOpen = true;
+        explanationModal = new PlainTextModal(Component.literal("Required Compute Upgrades"), computeAdviceText(), Component.literal("Copy"))
+                .withAppearance(CTHelpModalAppearance.EXPLANATION);
+        contextMenu = null;
+        clearTextFocus();
+        if(luaEditor != null) luaEditor.workspace().blur();
+        clearDraggingState(); clearConnection();
     }
 
     // Refuse additions the synced RAM budget cannot hold
     private boolean computeRamAllows(int nodes, int wires){
         if(draft == null || computeBudget().ramAllows(draft.totalNodeCount() + nodes, draft.totalEdgeCount() + wires)) return true;
-        showGraphToast("Not enough RAM to add to the graph", GraphActionToastSeverity.ERROR);
+        computeLimitWarnings.ramRejected(nodes, wires);
         return false;
     }
 
@@ -7399,6 +7455,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Draw the graph action toast
     private void drawGraphActionToast(GuiGraphics graphics) {
+        int warningHeight = drawComputeLimitWarnings(graphics);
         if (graphActionToast == null) {
             return;
         }
@@ -7424,7 +7481,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int toastWidth = Math.min(maxWidth, Math.max(64, font.width(graphActionToast.message()) + 24));
         int toastHeight = GRAPH_TOAST_HEIGHT;
         int toastX = availableLeft + (availableRight - availableLeft - toastWidth) / 2;
-        int toastY = Math.max(TOOLBAR_HEIGHT + 8, height - toastHeight - 40);
+        int toastY = Math.max(TOOLBAR_HEIGHT + 8, height - toastHeight - 40 - warningHeight);
         drawGraphToastBg(graphics, toastX, toastY, toastWidth, graphActionToast.severity());
         graphics.drawCenteredString(font, graphActionToast.message(),
                 toastX + toastWidth / 2, toastY + (toastHeight - 8) / 2, 0xFF1B2024);
@@ -10605,6 +10662,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 if(face == null) face = AdvancedContraptionControllerBlockEntity.selectedDataTargetFace(node, target);
                 if (face != null) graphTargetPickerSelectionFaces.put(target.nodeId(), face);
             }
+        } else if("acc_display_compute_module_stats".equals(node.type()) && "target".equals(graphTargetPickerPort)){
+            var controller = menu.getMenuConfigTargetBlockEntity();
+            var selected = node.data().getCompound("Defaults").getCompound("target").getCompound("Payload").getString("NodeId");
+            if(controller != null) for(var target : controller.getComputeClusterTargets()){
+                if(target.nodeId().equals(selected)) graphTargetPickerSelections.put(target.nodeId(), target);
+            }
         } else {
             String dataKey = "source".equals(graphTargetPickerPort) ? "SourceData" : "TargetData";
             ControllerDiscoveryNode target = ControllerDiscoveryNode.fromTag(node.data().getCompound(dataKey));
@@ -10854,6 +10917,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private List<ControllerDiscoveryNode> graphTargetPickerChoices() {
         AdvancedGraphDocument.Node node = graphTargetPickerNode();
         if (node == null) return List.of();
+        if("acc_display_compute_module_stats".equals(node.type()) && "target".equals(graphTargetPickerPort)){
+            var controller = menu.getMenuConfigTargetBlockEntity();
+            return controller == null ? List.of() : controller.getComputeClusterTargets();
+        }
+
         List<ControllerDiscoveryNode> choices = new ArrayList<>(luaPeripheralPickerNode != null ? luaPeripheralTargets : !graphTargetPickerHudElement.isBlank()
                 ? graphCameraTargetOptions() : "source".equals(graphTargetPickerPort)
                 ? graphDisplaySourceOptions(node) : graphTargetOptions(node));
@@ -11061,6 +11129,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         List<ControllerDiscoveryNode> targets = List.copyOf(graphTargetPickerSelections.values());
         checkpoint();
+        if("acc_display_compute_module_stats".equals(node.type()) && "target".equals(graphTargetPickerPort)){
+            var selected = targets.isEmpty() ? new CompoundTag() : targets.getFirst().toTag();
+            if(targets.isEmpty()) selected.putString("NodeId", "attached");
+            putInputDefault(node, "target", "target", selected);
+            selectOnly(node.id()); syncInspector(); closeGraphTargetPicker();
+            return;
+        }
+
         if(!graphTargetPickerHudElement.isBlank()){
             for(Tag raw : node.data().getList(WIDGET_ELEMENTS, Tag.TAG_COMPOUND)){
                 CompoundTag elm = (CompoundTag)raw;
@@ -11096,7 +11172,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 else node.data().putString("SourceFace", face.getSerializedName());
                 putInputDefault(node, "source", "target", source.toTag());
             }
-        } else if("createthrusters:target".equals(node.type())){
+        } else if(("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))){
             TargetGraphNodes.select(node.data(), targets.isEmpty() ? null : targets.getFirst());
         } else if ("get_block_data".equals(node.type()) || "set_block_data".equals(node.type())) {
             node.data().putBoolean(AdvancedGraphCatalog.MERGE_LIKE_PORTS_TAG, graphTargetPickerMergeLikePorts);
@@ -11719,6 +11795,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     }
 
     private void drawViewportHelp(GuiGraphics graphics, int mouseX, int mouseY){
+        drawComputeAdviceButton(graphics, mouseX, mouseY);
         UiRect help = viewportHelpBounds();
         ViewportHelpButtons.render(graphics, font, help.x(), help.right(), help.bottom(), mouseX, mouseY,
                 helpModalStyle(), Component.translatable("createthrusters.advanced_controller.shortcuts.title"),
@@ -11740,6 +11817,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     }
 
     private boolean clickViewportHelp(double mouseX, double mouseY, int button){
+        if(computeAdviceAvailable() && computeAdviceBounds().contains(mouseX, mouseY)){
+            if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT) openComputeAdvice();
+            return true;
+        }
         var action = viewportHelpAction(mouseX, mouseY);
         if(action == null) return false;
         if(button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
@@ -12638,8 +12719,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawRichNodeBody(GuiGraphics graphics, AdvancedGraphDocument.Node node, int x, int y, int width) {
         int bodyY = nodeBodyTop(node, y);
         if("createthrusters:gradient".equals(node.type())) drawNodeGradient(graphics, node, x, y);
-        if("createthrusters:target".equals(node.type())){
-            drawBodySelector(graphics, x, bodyY, width, "Target",
+        if(("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))){
+            drawBodySelector(graphics, x, bodyY, width, "acc_display_compute_module_stats".equals(node.type()) ? "Display" : "Target",
                     valueOrUnset(node.data().getString("TargetLabel")), portColor("target"));
             bodyY += (int)(15 * zoom);
         }
@@ -13694,7 +13775,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Count node-body rows while rebuilding the structural render cache.
     private int measureBodyControlCount(AdvancedGraphDocument.Node node) {
         int count = (usesBinding(node) ? 1 : 0) + propertyControlCount(node)
-                + ("createthrusters:target".equals(node.type()) ? 1 : 0);
+                + (("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type())) ? 1 : 0);
         List<GraphNodeLayout.Row> rows = new ArrayList<>();
         rows.add(new GraphNodeLayout.Row("", count));
         for (var port : nodeInputs(node).entrySet()) {
@@ -19264,9 +19345,9 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         }
         int row = (int) ((mouseY - bodyTop) / rowHeight);
         // ------------------------------------BINDING CONTROL------------------------------------
-        if("createthrusters:target".equals(node.type())){
+        if(("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))){
             if(row == 0){
-                openGraphTargetPicker(node, "target");
+                openGraphTargetPicker(node, "acc_display_compute_module_stats".equals(node.type()) ? "display" : "target");
                 return true;
             }
             row--;
@@ -19899,6 +19980,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         GraphExplanation.TextResolver text = (key, fallback, args) ->
                 Component.translatableWithFallback(key, fallback, args).getString();
         var analysis = AdvancedGraphExplanation.analyse(draft, graph, Set.copyOf(selectedNodes), text);
+        computeAdviceOpen = false;
         explanationModal = new PlainTextModal(
                 Component.translatable("createthrusters.advanced_controller.explain.title"),
                 new GraphExplanation(text).explainMarkdown(analysis),
@@ -21302,7 +21384,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if (draft.totalNodeCount() + function.nodes().size() > AdvancedGraphDocument.maxNodes()) {
             return "The converted function would exceed the graph node limit.";
         }
-        if (!computeBudget().ramAllows(draft.totalNodeCount() + function.nodes().size(), draft.totalEdgeCount() + function.edges().size())) {
+        if (!computeRamAllows(function.nodes().size(), function.edges().size())) {
             return "Not enough RAM for the converted function.";
         }
         if (draft.totalEdgeCount() + function.edges().size() > AdvancedGraphDocument.MAX_EDGES) {
@@ -21660,6 +21742,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Check if the node available is in the editor
     private boolean isNodeAvailableInEditor(String type) {
+        if(com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.node(type)){
+            var controller = menu.getMenuConfigTargetBlockEntity();
+            return controller != null && controller.hasComputeClusters();
+        }
         if(type != null && type.startsWith(AdvancedLuaFunctions.PREFIX)) return AdvancedLuaFunctions.find(draft, type.substring(AdvancedLuaFunctions.PREFIX.length())) != null;
         if(AdvancedGraphCatalog.isNodeDisabled(type) || AdvancedGraphCatalog.registry().deprecated(type)) return false;
         if(isPrivilegedNodeLocked(type)) return false;
@@ -23623,6 +23709,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             return trim(valueOrUnset(first) + " + " + valueOrUnset(second), 18);
         }
         if ("target".equals(type)) {
+            if("acc_display_compute_module_stats".equals(node.type()) && "target".equals(port)){
+                var payload = node.data().getCompound("Defaults").getCompound(port).getCompound("Payload");
+                return payload.getString("Label").isBlank() ? "Attached" : payload.getString("Label");
+            }
+
             if (isExternalDisplaySourceNode(node) && "source".equals(port)) {
                 return valueOrUnset(node.data().getString("SourceLabel"));
             }
@@ -24666,12 +24757,14 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 var blockEntity = level.getBlockEntity(support);
                 if (
 // Consumer integration: addon_AdvancedContraptionControllerScreen_12
-!(blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.ControlDisplay)
+com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, com.rieno.gadgetsandgizmos.lib.control.ControlDisplay.class) == null
                         && !(blockEntity instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity)
                         && AccDisplaySourceRegistry.source(blockEntity) == null
 // End consumer integration: addon_AdvancedContraptionControllerScreen_12
 ) continue;
                 var state = level.getBlockState(support);
+                var component = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntity, com.rieno.gadgetsandgizmos.lib.control.ControlDisplay.class);
+                if(component != null) state = component.getBlockState();
                 return target.withBlockTarget(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
                         state.getBlock().getName().getString(), support);
             }
@@ -27225,7 +27318,9 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         ControllerDiscoveryNode discovery = ControllerDiscoveryNode.fromTag(target);
         var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(minecraft.level, node, discovery);
 
-        if(resolved == null || !(resolved.level().getBlockEntity(resolved.pos()) instanceof com.rieno.gadgetsandgizmos.lib.control.ControlDisplay display)) return null;
+        var display = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(
+                resolved == null ? null : resolved.level().getBlockEntity(resolved.pos()), com.rieno.gadgetsandgizmos.lib.control.ControlDisplay.class);
+        if(display == null) return null;
         return display.networkRoot();
     }
 
@@ -29509,6 +29604,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
     private boolean canvasOverlayAt(double mouseX, double mouseY){
         if(!portInspectorCanvasAvailable()) return false;
         if(viewportHelpAction(mouseX, mouseY) != null) return true;
+        if(computeAdviceAvailable() && computeAdviceBounds().contains(mouseX, mouseY)) return true;
         int handleY = v2Ui ? Math.max(TOOLBAR_HEIGHT + 8, height / 2 - 22) : TOOLBAR_HEIGHT;
         int handleHeight = v2Ui ? 44 : height - TOOLBAR_HEIGHT;
         if(inside(mouseX, mouseY, leftSidebarHandleX(), handleY, SIDEBAR_HANDLE_WIDTH, handleHeight)

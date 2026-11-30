@@ -67,7 +67,7 @@ public final class SmartContainerConversions{
     public static final DeferredRegister<AttachmentType<?>> REGISTRAR =
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, CreateThrusters.MOD_ID);
     public static final Supplier<AttachmentType<Converted>> CONVERTED = REGISTRAR.register("smart_container",
-            () -> AttachmentType.<CompoundTag, Converted>serializable(() -> new Converted()).sync(new Sync()).build());
+            () -> AttachmentType.<CompoundTag, Converted>serializable(holder -> new Converted(holder instanceof BlockEntity be ? be : null)).sync(new Sync()).build());
     private static final ThreadLocal<int[]> BYPASS = ThreadLocal.withInitial(() -> new int[1]);
     private static final Set<BlockEntity> CLIENT_TRACKED = Collections.newSetFromMap(new WeakHashMap<>());
     private SmartContainerConversions(){}
@@ -75,16 +75,46 @@ public final class SmartContainerConversions{
     // Persist the converted kind and the mounted tablet's tab and presentation
     public static final class Converted implements INBTSerializable<CompoundTag>{
         private final MountedTabletState tablet = new MountedTabletState();
+        private final BlockEntity owner;
+        private com.rieno.gadgetsandgizmos.lib.power.AttachedEnergyInventory charging;
+        private ConvertedEnergy energyResources;
+        private final com.rieno.gadgetsandgizmos.lib.power.ConnectorOutputLimits connectorLimits =
+                new com.rieno.gadgetsandgizmos.lib.power.ConnectorOutputLimits();
         private CreateStorageContainers.Kind kind = CreateStorageContainers.Kind.ITEMS;
         private ContainerNetworkAccess network;
+        private com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedResources tracked;
+        private ConvertedFluids resources;
+        private String fuelFluid = "";
+        private String pumpFluid = "";
         // The placed tablet consumed by the conversion, returned when the container converts back
         private CompoundTag storedTablet;
 
-        public Converted(){ tablet.setPresentation(MountedTabletState.Presentation.TABLET); }
+        public Converted(){ this(null); }
 
-        Converted(CreateStorageContainers.Kind kind, MountedTabletState.Presentation presentation, String tab,
+        private Converted(BlockEntity owner){
+            this.owner = owner;
+            tablet.setPresentation(MountedTabletState.Presentation.TABLET);
+        }
+
+        // Keep charging items on their physical member while the tablet follows the controller
+        private com.rieno.gadgetsandgizmos.lib.power.EnergyItemInventory chargingItems(){
+            if(charging == null){
+                charging = new com.rieno.gadgetsandgizmos.lib.power.AttachedEnergyInventory(owner, () -> {
+                    var root = state(CreateStorageContainers.controller(owner));
+                    if(root != null && root != this) charging.mergeInto(root.chargingItems());
+                    if(com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.available()){
+                        var electrical = com.rieno.gadgetsandgizmos.lib.power.ElectricalStorage.find(owner);
+                        if(electrical != null) com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridDeviceConnectors.synchronize(electrical);
+                    }
+                    return network(owner, CreateStorageContainers.Kind.ENERGY);
+                }, () -> owner.getExistingDataOrNull(CONVERTED) == this && kind == CreateStorageContainers.Kind.ENERGY);
+            }
+            return charging.inventory();
+        }
+
+        Converted(BlockEntity owner, CreateStorageContainers.Kind kind, MountedTabletState.Presentation presentation, String tab,
                   CompoundTag storedTablet){
-            this();
+            this(owner);
             this.kind = kind == null ? CreateStorageContainers.Kind.ITEMS : kind;
             this.storedTablet = storedTablet == null ? null : storedTablet.copy();
             tablet.setPresentation(presentation);
@@ -92,7 +122,12 @@ public final class SmartContainerConversions{
         }
 
         // Copy this conversion onto another member of the same multiblock
-        Converted copy(){ return new Converted(kind, tablet.presentation(), tablet.tab(), storedTablet); }
+        Converted copy(BlockEntity member){
+            var copy = new Converted(member, kind, tablet.presentation(), tablet.tab(), storedTablet);
+            copy.fuelFluid = fuelFluid;
+            copy.pumpFluid = pumpFluid;
+            return copy;
+        }
 
         public MountedTabletState tablet(){ return tablet; }
         public CreateStorageContainers.Kind kind(){ return kind; }
@@ -102,6 +137,10 @@ public final class SmartContainerConversions{
             var tag = new CompoundTag();
             tag.putString("Kind", kind.id());
             tablet.write(tag);
+            tag.putString("FuelFluid", fuelFluid);
+            tag.putString("PumpFluid", pumpFluid);
+            tag.put("PowerGridOutputs", connectorLimits.write());
+            if(charging != null) tag.put("ChargingItems", charging.inventory().serializeNBT(provider));
             if(storedTablet != null) tag.put("StoredTablet", storedTablet.copy());
             return tag;
         }
@@ -112,6 +151,13 @@ public final class SmartContainerConversions{
             kind = stored == null ? CreateStorageContainers.Kind.ITEMS : stored;
             storedTablet = tag.contains("StoredTablet") ? tag.getCompound("StoredTablet").copy() : null;
             tablet.read(tag);
+            connectorLimits.read(tag.getCompound("PowerGridOutputs"));
+            if(kind == CreateStorageContainers.Kind.ENERGY && owner != null){
+                var items = chargingItems();
+                if(tag.contains("ChargingItems")) items.deserializeNBT(provider, tag.getCompound("ChargingItems"));
+            }
+            fuelFluid = tag.getString("FuelFluid");
+            pumpFluid = tag.getString("PumpFluid");
             if(kind != CreateStorageContainers.Kind.FLUIDS && tablet.presentation() != MountedTabletState.Presentation.NONE){
                 tablet.setPresentation(MountedTabletState.Presentation.TABLET);
             }
@@ -125,7 +171,7 @@ public final class SmartContainerConversions{
         }
 
         @Override public Converted read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, Converted prev){
-            var res = prev == null ? new Converted() : prev;
+            var res = prev == null ? new Converted(holder instanceof BlockEntity be ? be : null) : prev;
             var tag = buf.readNbt();
             if(tag != null) res.deserializeNBT(buf.registryAccess(), tag);
             if(holder instanceof BlockEntity be) synchronized(CLIENT_TRACKED){ CLIENT_TRACKED.add(be); }
@@ -143,7 +189,24 @@ public final class SmartContainerConversions{
 
     // Converted members report their original storage as local resources, never their network facade
     public static void register(){
-        LocalResourceStorages.register(be -> !bypassing() && state(be) != null ? (LocalResourceStorage)() -> local(be) : null);
+        LocalResourceStorages.register(be -> {
+            if(bypassing()) return null;
+            var converted = state(be);
+            if(converted == null) return null;
+            if(converted.kind() == CreateStorageContainers.Kind.ENERGY){
+                var own = be.getExistingDataOrNull(CONVERTED);
+                if(own == null && be.getLevel() != null && !be.getLevel().isClientSide) own = adopt(be);
+                if(own == null) return null;
+                if(own.energyResources == null) own.energyResources = new ConvertedEnergy(be);
+                return own.energyResources;
+            }
+            if(converted.kind() != CreateStorageContainers.Kind.FLUIDS) return tracking(be);
+            var own = be.getExistingDataOrNull(CONVERTED);
+            if(own == null && be.getLevel() != null && !be.getLevel().isClientSide) own = adopt(be);
+            if(own == null) return new ConvertedFluids(be);
+            if(own.resources == null) own.resources = new ConvertedFluids(be);
+            return own.resources;
+        });
         MultiFluidTanks.require(tank -> kind(tank) == CreateStorageContainers.Kind.FLUIDS);
     }
 
@@ -184,7 +247,7 @@ public final class SmartContainerConversions{
         var own = target.getExistingDataOrNull(CONVERTED);
         // A reformed multiblock may promote a block placed after conversion; give it the member's state
         if(own != null && root.getLevel() != null && !root.getLevel().isClientSide){
-            root.setData(CONVERTED, own.copy());
+            root.setData(CONVERTED, own.copy(root));
             root.syncData(CONVERTED);
             root.getLevel().invalidateCapabilities(root.getBlockPos());
         }
@@ -244,8 +307,15 @@ public final class SmartContainerConversions{
             else if(!smart) MultiFluidTanks.disable(tank);
         }
         for(var member : CreateStorageContainers.members(root)){
-            if(smart) member.setData(CONVERTED, new Converted(kind, presentation, "contents", stored));
-            else member.removeData(CONVERTED);
+            if(smart){
+                var converted = new Converted(member, kind, presentation, "contents", stored);
+                member.setData(CONVERTED, converted);
+                if(kind == CreateStorageContainers.Kind.ENERGY) converted.chargingItems();
+            }else{
+                var own = member.getExistingDataOrNull(CONVERTED);
+                if(own != null && own.charging != null) own.charging.drop();
+                member.removeData(CONVERTED);
+            }
             member.syncData(CONVERTED);
             member.getLevel().invalidateCapabilities(member.getBlockPos());
         }
@@ -276,7 +346,7 @@ public final class SmartContainerConversions{
         if(own != null) return own;
         var root = state(member);
         if(root == null || member.getLevel() == null || member.getLevel().isClientSide) return root;
-        var res = member.setData(CONVERTED, root.copy());
+        var res = member.setData(CONVERTED, root.copy(member));
         member.syncData(CONVERTED);
         return res == null ? member.getExistingDataOrNull(CONVERTED) : res;
     }
@@ -308,10 +378,70 @@ public final class SmartContainerConversions{
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
+    // Adapt converted tanks without depending on their original block entity implementation
+    private static final class ConvertedFluids implements com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage, com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedStorage{
+        private final BlockEntity target;
+        private ConvertedFluids(BlockEntity target){
+            this.target = target;
+        }
+        @Override public ResourceRouting.Pool localResources(){ return local(target); }
+        @Override public com.rieno.gadgetsandgizmos.lib.inventory.TransferMeter.Rates transferRates(){ return tracking(target).transferRates(); }
+        @Override public String fuelFluid(){ var current = state(target); return current == null ? "" : current.fuelFluid; }
+        @Override public String pumpFluid(){ var current = state(target); return current == null ? "" : current.pumpFluid; }
+        @Override public void selectFluid(boolean fuel, String id){
+            String selected = com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage.registeredFluid(id);
+            for(var member : CreateStorageContainers.members(CreateStorageContainers.controller(target))){
+                var own = adopt(member);
+                if(own == null) continue;
+                if(fuel) own.fuelFluid = selected;
+                else own.pumpFluid = selected;
+                changed(member);
+            }
+        }
+    }
+
+    // Expose the controller's persistent charging slots alongside the original energy capability
+    private static final class ConvertedEnergy implements LocalResourceStorage, com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedStorage, com.rieno.gadgetsandgizmos.lib.power.EnergyItemStorage, com.rieno.gadgetsandgizmos.lib.power.ElectricalStorage{
+        private final BlockEntity target;
+        private ConvertedEnergy(BlockEntity target){ this.target = target; }
+        @Override public ResourceRouting.Pool localResources(){ return local(target); }
+        @Override public com.rieno.gadgetsandgizmos.lib.inventory.TransferMeter.Rates transferRates(){ return tracking(target).transferRates(); }
+        @Override public com.rieno.gadgetsandgizmos.lib.power.EnergyItemInventory chargingItems(){
+            return state(target).chargingItems();
+        }
+        @Override public com.rieno.gadgetsandgizmos.lib.power.LongEnergyStorage electricalStorage(){
+            var network = network(CreateStorageContainers.controller(target), CreateStorageContainers.Kind.ENERGY);
+            return network == null ? new com.rieno.gadgetsandgizmos.lib.power.CombinedEnergyStorage(List::of) : network.energyStorage();
+        }
+        @Override public List<BlockEntity> electricalMembers(){
+            return CreateStorageContainers.members(CreateStorageContainers.controller(target));
+        }
+        @Override public com.rieno.gadgetsandgizmos.lib.power.ConnectorOutputLimits connectorOutputLimits(){
+            var own = target.getExistingDataOrNull(CONVERTED);
+            return own == null ? new com.rieno.gadgetsandgizmos.lib.power.ConnectorOutputLimits() : own.connectorLimits;
+        }
+        @Override public void electricalChanged(){ changed(target); }
+    }
+
     private static boolean bypassing(){ return BYPASS.get()[0] > 0; }
 
-    // Resolve the block's own capabilities while this mod's network providers stand aside
     private static ResourceRouting.Pool local(BlockEntity target){
+        return state(target) == null ? originalResources(target) : tracking(target).localResources();
+    }
+
+    private static com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedResources tracking(BlockEntity target){
+        var root = CreateStorageContainers.controller(target);
+        var own = state(root);
+        if(own == null) own = state(target);
+        if(own == null) return new com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedResources(
+                () -> ResourceRouting.Pool.EMPTY, () -> 0);
+        if(own.tracked == null) own.tracked = new com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedResources(
+                () -> originalResources(root), () -> root.getLevel() == null ? 0 : root.getLevel().getGameTime());
+        return own.tracked;
+    }
+
+    // Resolve the block's own capabilities while this mod's network providers stand aside
+    private static ResourceRouting.Pool originalResources(BlockEntity target){
         BYPASS.get()[0]++;
         try{ return ResourceRouting.access(target, null); }
         finally{ BYPASS.get()[0]--; }
@@ -322,7 +452,8 @@ public final class SmartContainerConversions{
         var state = state(be);
         if(state == null || state.kind() != kind) return null;
         var own = be.getExistingDataOrNull(CONVERTED);
-        if(own == null) return new ContainerNetworkAccess(be);
+        if(own == null) own = adopt(be);
+        if(own == null) return null;
         if(own.network == null) own.network = new ContainerNetworkAccess(be);
         return own.network;
     }

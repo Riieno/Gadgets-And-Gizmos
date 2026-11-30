@@ -222,22 +222,7 @@ public final class DockingConnectorAutomation {
 
     // Set the powered
     public static boolean setPowered(@Nullable BlockEntity connector, boolean powered) {
-        if (!(connector instanceof DockingConnectorBlockEntity dockingConnector)
-                || !canMutate(dockingConnector)) {
-            return false;
-        }
-        BlockState state = dockingConnector.getBlockState();
-        if (!state.hasProperty(BlockStateProperties.POWERED)) {
-            return false;
-        }
-        if (state.getValue(BlockStateProperties.POWERED) != powered) {
-            dockingConnector.getLevel().setBlock(
-                    dockingConnector.getBlockPos(),
-                    state.setValue(BlockStateProperties.POWERED, powered),
-                    3);
-            dockingConnector.setChanged();
-        }
-        return true;
+        return com.rieno.gadgetsandgizmos.lib.compat.simulated.SimulatedDockingApi.setPowered(connector, powered);
     }
 
     // Check if this is a docking connector

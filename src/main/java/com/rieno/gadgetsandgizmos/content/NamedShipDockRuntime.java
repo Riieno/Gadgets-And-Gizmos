@@ -8,6 +8,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
+import com.rieno.gadgetsandgizmos.lib.scm.ScmDockingNavigation;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.lib.shipping.NamedDockingOperation;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
@@ -351,18 +352,14 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             if(connector == null) return false;
             destination = ShipDockApproachHandoff.target(dock, connector);
         }
-        Vec3 facing = dock.connectorFacing().scale(-1);
-        Vec3 up = dock.connectorUp();
-        Map<String, Double> values = new LinkedHashMap<>();
-        values.put("x", destination.x); values.put("y", destination.y); values.put("z", destination.z);
+        Map<String, Double> values = new LinkedHashMap<>(ScmDockingNavigation.targetParameters(
+                destination, dock.connectorFacing(), dock.connectorUp(), docking));
         values.put("speed", docking ? Math.min(requestedSpeed(), 1.0D) : requestedSpeed());
         values.put("drive_throttle", speed);
-        values.put("tolerance", docking ? 0.18D : 0.75D);
+        values.put("tolerance", docking ? 0.18D : ScmDockingNavigation.ENTRY_TOLERANCE);
         if(!docking && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock))
-            values.put("tolerance", dock.approachPath().configured() ? 0.1D : 1.25D);
+            values.put("tolerance", dock.approachPath().configured() ? 0.1D : ScmDockingNavigation.ENTRY_TOLERANCE);
         values.put("avoid_collisions", 1.0D);
-        values.put("target_direction_x", facing.x); values.put("target_direction_y", facing.y); values.put("target_direction_z", facing.z);
-        values.put("target_up_x", up.x); values.put("target_up_y", up.y); values.put("target_up_z", up.z);
         Map<String, String> text = new LinkedHashMap<>();
         text.put("target_point", "docking_connector:" + target.choice.shipIndex);
         UUID body = dock.connectorSubLevelId() == null ? dock.subLevelId() : dock.connectorSubLevelId();

@@ -122,7 +122,9 @@ public final class SmartContainerManifest{
         var store = ContainerAutomationStore.get(player.serverLevel());
         ContainerAutomation config = store.find(subLevel, target.getBlockPos());
         if("powergrid_output".equals(action) || "powergrid_voltage".equals(action) || "powergrid_polarity".equals(action)){
-            if(!(target instanceof SmartBatteryBlockEntity battery) || !"resources".equals(tab)){
+            var battery = com.rieno.gadgetsandgizmos.lib.power.ElectricalStorage.find(target);
+            if(battery == null || SmartContainerMenu.kind(target) != 2 || !"resources".equals(tab)
+                    || !com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.available()){
                 throw new IllegalArgumentException("Choose the battery Resources tab");
             }
             String[] args = value.split("\\|", 3);
@@ -147,13 +149,15 @@ public final class SmartContainerManifest{
             if(!config.claim(player.getUUID()) && !player.hasPermissions(2)){
                 throw new IllegalArgumentException("Only the container owner or an operator can change connector output");
             }
-            boolean changed = polarity ? battery.setPowerGridPolarity(member, face, (int)setting)
-                    : voltage ? battery.setPowerGridVoltage(member, face, setting) : battery.setPowerGridOutput(member, face, setting);
+            boolean changed = polarity ? com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridDeviceConnectors.setPolarity(battery, member, face, (int)setting)
+                    : voltage ? com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridDeviceConnectors.setVoltage(battery, member, face, setting)
+                    : com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridDeviceConnectors.setOutput(battery, member, face, setting);
             if(!changed) throw new IllegalArgumentException("That Device Connector is no longer attached to this battery");
             store.setDirty();
         }
         if("fluid_selection".equals(action)){
-            if(!(target instanceof SmartTankBlockEntity tank) || !"resources".equals(tab)){
+            var tank = com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage.find(target);
+            if(tank == null || SmartContainerMenu.kind(target) != 1 || !"resources".equals(tab)){
                 throw new IllegalArgumentException("Choose the tank Resources tab");
             }
             if(config == null) config = store.configure(player.getUUID(), subLevel, target.getBlockPos());
@@ -185,22 +189,29 @@ public final class SmartContainerManifest{
             for(var handler : SmartContainerConversions.localResources(target).fluids()){
                 for(int tank = 0; tank < handler.getTanks(); tank++){
                     amount += handler.getFluidInTank(tank).getAmount();
-                    capacity += handler.getTankCapacity(tank);
                 }
+                capacity += com.rieno.gadgetsandgizmos.lib.inventory.SharedFluidCapacity.capacity(handler);
             }
             data.putLong("FluidAmount", amount);
             data.putLong("FluidCapacity", capacity);
         }
-        if(target instanceof SmartBatteryBlockEntity battery){
-            data.put("ChargingItems", battery.chargingItems().serializeNBT(target.getLevel().registryAccess()));
-            battery.addPowerGridSnapshot(data);
+        var energyItems = com.rieno.gadgetsandgizmos.lib.power.EnergyItemStorage.find(target);
+        if(kind == 2 && energyItems != null){
+            data.put("ChargingItems", energyItems.chargingItems().serializeNBT(target.getLevel().registryAccess()));
         }
-        if(target instanceof SmartTankBlockEntity tank){
+        if(kind == 2 && com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.available()){
+            var electrical = com.rieno.gadgetsandgizmos.lib.power.ElectricalStorage.find(target);
+            if(electrical != null) com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridDeviceConnectors.snapshot(electrical, data);
+        }
+        var selections = com.rieno.gadgetsandgizmos.lib.inventory.FluidSelectionStorage.find(target);
+        if(kind == 1 && selections != null){
             if("resources".equals(tab)) data.put("FluidChoices", ContainerNetworkSnapshot.fluidChoices(ContainerStorageNetworks.connected(target, player)));
-            data.putString("FuelFluid", tank.fuelFluid());
-            data.putString("PumpFluid", tank.pumpFluid());
-            data.putInt("FluidAmount", tank.getTankInventory().getFluidAmount());
-            data.putInt("FluidCapacity", tank.getTankInventory().getCapacity());
+            data.putString("FuelFluid", selections.fuelFluid());
+            data.putString("PumpFluid", selections.pumpFluid());
+            if(target instanceof SmartTankBlockEntity tank){
+                data.putLong("FluidAmount", tank.getTankInventory().getFluidAmount());
+                data.putLong("FluidCapacity", tank.getTankInventory().getCapacity());
+            }
         }
         data.putBoolean("CanConfigure", config.owner() == null || player.getUUID().equals(config.owner()) || player.hasPermissions(2));
         if("network".equals(tab)){

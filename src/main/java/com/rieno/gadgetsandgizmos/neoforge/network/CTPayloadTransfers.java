@@ -13,7 +13,9 @@ public final class CTPayloadTransfers{
             ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "display_snapshot"), (player, target) -> {
                 var entity = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(
                         player.serverLevel(), target.subLevelId(), target.pos());
-                if(!(entity instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity)) return null;
+                entity = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(entity,
+                        com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.class);
+                if(entity == null) return null;
                 var point = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.toGlobalWorldPosition(entity, target.pos().getCenter());
                 boolean watching = player.serverLevel().getChunkSource().chunkMap.getPlayers(
                         new net.minecraft.world.level.ChunkPos(target.pos()), false).contains(player);
