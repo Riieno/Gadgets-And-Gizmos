@@ -4,15 +4,6 @@ Logo by [Djrag](https://modrinth.com/user/Djrag)
 
 ![Special thanks](https://cdn.modrinth.com/data/cached_images/4aeb7c19b0e5e023762bc55022ed58bb9748c6d9_0.webp)
 ## I want to thank everyone in the community for helping make this addon what it is today! It wouldn't be were it is without your suggestions, feedback, and most importantly, bug reports. So thank you all ❤️
-## Showcase
-
-
-<details>
-<summary>Spoiler</summary>
-
-<iframe width="560" height="315" src="https://www.youtube-nocookie.com/embed/lWIy_6SdxhA" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-
-</details>
 
 > Take your Create Aeronautics contraptions to the next level. With advanced control blocks, compact Ailerons, or Automated air ships!
 
