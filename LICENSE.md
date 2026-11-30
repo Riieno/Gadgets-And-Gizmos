@@ -13,6 +13,9 @@ Permission is granted to end users to install and use unmodified official releas
 of this software solely for personal, non-commercial or commercial gameplay as
 intended within Minecraft.
 
+Permission is granted to end users to include the compiled binary in modpacks without
+limitation.
+
 Unless otherwise stated, contributors retain copyright to their individual
 contributions but grant the project owner a perpetual, worldwide, royalty-free
 license to use, modify, distribute, and sublicense those contributions as part of
