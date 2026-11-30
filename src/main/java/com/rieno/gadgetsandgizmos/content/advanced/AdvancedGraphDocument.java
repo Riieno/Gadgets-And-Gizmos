@@ -1112,9 +1112,9 @@ public final class AdvancedGraphDocument
         public Edge {
             id = normalize(id);
             fromNode = normalize(fromNode);
-            fromPort = normalize(fromPort);
+            fromPort = fromPort == null ? "" : fromPort;
             toNode = normalize(toNode);
-            toPort = normalize(toPort);
+            toPort = toPort == null ? "" : toPort;
         }
 
         // Write the edge data

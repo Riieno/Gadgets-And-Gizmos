@@ -3876,10 +3876,10 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if(!luaLibrary.containsKey(id)) ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, true);
         var result = ControllerSqliteStore.writeLuaSource(level, scmPersistenceId, id, previous, source);
         if(result.source() != null){
-            String prior = function.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE);
-            function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, result.source());
-            if(result.saved() && com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.reconcile(function.data(), prior, result.source()))
-                ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function);
+            if(result.saved()){
+                if(com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.updateSource(draftGraph, function, result.source()))
+                    ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function);
+            }else function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, result.source());
             luaLibrary.put(id, function);
         }
         return result;
@@ -4366,10 +4366,8 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
             var stored = luaLibrary.get(function.id());
             if(stored != null){
                 if(stored.data().contains(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.DISPLAY_NAME)) function.rename(stored.name());
-                String previous = function.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE);
                 String source = stored.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE);
-                com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.reconcile(function.data(), previous, source);
-                function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, source);
+                com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.updateSource(graph, function, source);
             }
         }
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.synchronize(graph);

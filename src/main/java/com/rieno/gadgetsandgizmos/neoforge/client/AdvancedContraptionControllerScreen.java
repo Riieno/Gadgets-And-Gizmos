@@ -1596,6 +1596,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         return res;
     }
 
+    // Publish the exact bounds while a custom control is drawn in the tutorial sandbox.
+    private static void markTutorialRegion(GuiGraphics graphics, String id, UiRect bounds){
+        com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRenderTargets.named(graphics, id, bounds.x(), bounds.y(), bounds.width(), bounds.height());
+    }
+
     // Port inspector bubbles use the keys of the node they inspect; context menu and dropdown rows use their action or option
     private void tutorialPopupTargets(Map<String, com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialRegion> res, Map<String, List<String>> nodeKeys){
         for(var entry : pinnedInspectors.entrySet()){
@@ -4402,6 +4407,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int viewWidth = viewBounds.width();
         int viewHeight = viewBounds.height();
         UiRect previewBounds = scmConfigurationPreviewBounds(bounds);
+        markTutorialRegion(graphics, "scm/preview", previewBounds);
         graphics.fill(viewX, viewY, viewX + viewWidth,
                 viewY + viewHeight, 0xFF081017);
         drawScmPreviewFilters(graphics, viewX, viewY, viewWidth, mouseX, mouseY);
@@ -4449,6 +4455,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int panelWidth = bounds.right() - panelX - (workspace ? 8 : 14);
         ScmConfigurationSidebarLayout sidebarLayout = scmConfigurationSidebarLayout(bounds, viewBounds);
         int sidebarY = sidebarLayout.contentTop();
+        markTutorialRegion(graphics, "scm/sidebar", new UiRect(panelX, sidebarLayout.viewportTop(), panelWidth, sidebarLayout.viewportBottom() - sidebarLayout.viewportTop()));
         int autoDetectY = sidebarY + 200;
         int controlsY = sidebarY + 260;
         AdvancedContraptionControllerBlockEntity controller = activeScmController();
@@ -4483,7 +4490,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
         drawScmButton(graphics, panelX, controlsY + 33, panelWidth,
                 scmConfigurationTargetLabel(activeScmConfigurationAction()) + " ▾", mouseX, mouseY);
+        markTutorialRegion(graphics, "scm/group", new UiRect(panelX, controlsY + 33, panelWidth, 18));
         int controlModeY = controlsY + 71;
+        markTutorialRegion(graphics, "scm/control_mode", new UiRect(panelX, controlModeY, panelWidth, 18));
         boolean faceMode = scmConfigurationControlBindingMode == ScmControlBindingMode.FACE;
         graphics.drawString(font, scmLogisticsMode ? "Storage access" : "Control mode", panelX, controlsY + 57,
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
@@ -4502,6 +4511,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             blacklistY = controlsY + 157;
             groupsLabelY = controlsY + 189;
         }
+        markTutorialRegion(graphics, "scm/assign", new UiRect(panelX, assignY, panelWidth, 18));
+        markTutorialRegion(graphics, "scm/blacklist", new UiRect(panelX, blacklistY, panelWidth, 18));
         drawScmButton(graphics, panelX, assignY, panelWidth,
                 "Assign " + scmConfigurationSelection.size() + " selected", mouseX, mouseY);
         drawScmButton(graphics, panelX, blacklistY, panelWidth,
@@ -4914,6 +4925,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                         .availableOrFallback(ScmSteeringMode.CUSTOM).displayName())};
         for(int index = 0; index < labels.length; index++){
             UiRect button = scmOrientationButton(view, index);
+            markTutorialRegion(graphics, "scm/orientation/" + index, button);
             drawScmButton(graphics, button.x(), button.y(), button.width(), labels[index], mouseX, mouseY);
             if(index < 2){
                 graphics.fill(button.x() + 2, button.bottom() - 2, button.right() - 2, button.bottom(),
@@ -4971,6 +4983,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     private void drawScmPreviewFilters(GuiGraphics graphics, int x, int y, int viewWidth,
                                        int mouseX, int mouseY) {
+        markTutorialRegion(graphics, "scm/filters", new UiRect(x, y, scmConfigurationWireframe ? 389 : 237, SCM_CONFIGURATION_FILTER_HEIGHT));
         if (drawCompactScmPreviewFilters(graphics, x, y, viewWidth, mouseX, mouseY)) return;
         graphics.fill(x + 1, y + 1, x + viewWidth - 1,
                 y + SCM_CONFIGURATION_FILTER_HEIGHT, v2Ui
@@ -5029,6 +5042,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         boolean below = scmConfigurationToolbarHeight(viewWidth) > SCM_CONFIGURATION_FILTER_HEIGHT;
         int noticeX = x + (below ? 8 : scmConfigurationWireframe ? 389 : 237);
         int noticeY = y + (below ? SCM_CONFIGURATION_FILTER_HEIGHT + 3 : 3);
+        markTutorialRegion(graphics, "scm/restrictions", new UiRect(noticeX, noticeY, Math.max(1, viewWidth - (noticeX - x) - 7), 20));
         Component presence = Component.translatable(scmConfigurationHasThrusters == null
                 ? "createthrusters.controller.scm.checking_thrusters" : scmConfigurationHasThrusters
                 ? "createthrusters.controller.scm.thrusters_detected" : "createthrusters.controller.scm.no_thrusters");
@@ -7275,6 +7289,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                              boolean renameable, boolean editing) {
         String shown = trim(label, 24);
         int tabWidth = graphTabWidth(shown, renameable);
+        if(!renameable) markTutorialRegion(graphics, "tab/" + com.rieno.gadgetsandgizmos.lib.client.tutorial.TutorialTargets.slug(label), new UiRect(x, y, tabWidth, 18));
         boolean hovered = graphTabHovered(mouseX, mouseY, x, y, tabWidth, 18);
         int col = v2Ui
                 ? selected ? AdvancedControllerV2Theme.PANEL_SELECTED
@@ -7583,7 +7598,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(success && savedDraft != null){
             var function = AdvancedLuaFunctions.find(savedDraft, saved.id());
             if(function != null){
-                function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, saved.source());
+                AdvancedLuaFunctions.updateSource(savedDraft, function, saved.source());
                 AdvancedLuaFunctions.synchronize(savedDraft);
             }
         }
@@ -12061,6 +12076,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         String zoomLabel = (int) Math.round(zoom * 100.0D) + "%";
         String nodeLabel = "NODES: " + activeNodes().size();
         UiRect bounds = v2CanvasStatusBounds();
+        markTutorialRegion(graphics, "resources", bounds);
         if(bounds.width() == 0) return;
         AdvancedControllerV2Theme.drawPanel(
                 graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height());
@@ -12136,6 +12152,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawV2Minimap(GuiGraphics graphics) {
         List<AdvancedGraphDocument.Node> nodes = activeNodes();
         UiRect bounds = v2MinimapBounds();
+        markTutorialRegion(graphics, "minimap", bounds);
         int width = bounds.width();
         int height = bounds.height();
         int x = bounds.x();
@@ -22646,9 +22663,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if(val.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE).equals(source)) return;
         luaSourceEdits.edit(val.data().getString(ScriptFunction.REFERENCE),
                 val.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE), source);
-        val.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, source);
         var function = AdvancedLuaFunctions.find(draft, val.data().getString(ScriptFunction.REFERENCE));
-        if(function != null) function.update(val.data());
+        if(function != null) AdvancedLuaFunctions.updateSource(draft, function, source);
         AdvancedLuaFunctions.synchronize(draft);
         clearGraphRenderCache();
         simulatedDraft = null;
@@ -25638,7 +25654,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 var local = AdvancedLuaFunctions.find(draft, pending.getKey());
                 if(local != null){ function = ScriptFunction.fromTag(local.toTag()); incoming.luaFunctions().add(function); }
             }
-            if(function != null) function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, pending.getValue());
+            if(function != null) AdvancedLuaFunctions.updateSource(incoming, function, pending.getValue());
         }
         AdvancedLuaFunctions.synchronize(incoming);
         draft = incoming;

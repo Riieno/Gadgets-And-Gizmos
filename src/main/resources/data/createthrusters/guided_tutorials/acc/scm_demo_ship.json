@@ -35,7 +35,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [
         {
@@ -62,7 +63,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -83,7 +85,8 @@
         "side": "fixed",
         "x": 0.50234375,
         "y": 0.3118510501031708,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -96,15 +99,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.01006036217303823,
-            "y": 0.007886435331230283,
-            "width": 0.23340040241448692,
-            "height": 0.03943217665615142
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/filters",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -112,7 +108,9 @@
         "x": 0.320703125,
         "y": 0.22420169232163706,
         "width": 0.32578125,
-        "height": 0.18562966201553693
+        "height": 0.18562966201553693,
+        "gui_width": 417,
+        "gui_height": 127
       },
       "setup": [],
       "require": []
@@ -125,15 +123,12 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.009054325955734407,
-            "y": 0.04416403785488959,
-            "width": 0.4688128772635815,
-            "height": 0.0473186119873817
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/orientation/0",
+          "style": "both"
+        },
+        {
+          "target": "scm/orientation/1",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -141,7 +136,9 @@
         "x": 0.49296875,
         "y": 0.3644201905594685,
         "width": 0.30546875,
-        "height": 0.19168981567876817
+        "height": 0.19168981567876817,
+        "gui_width": 391,
+        "gui_height": 131
       },
       "setup": [],
       "require": []
@@ -154,15 +151,12 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.011066398390342052,
-            "y": 0.08201892744479496,
-            "width": 0.7012072434607646,
-            "height": 0.0473186119873817
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/orientation/3",
+          "style": "both"
+        },
+        {
+          "target": "scm/orientation/4",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -170,7 +164,9 @@
         "x": 0.503515625,
         "y": 0.310379466070924,
         "width": 0.2375,
-        "height": 0.1637947673457636
+        "height": 0.1637947673457636,
+        "gui_width": 304,
+        "gui_height": 112
       },
       "setup": [],
       "require": []
@@ -183,15 +179,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.24044265593561368,
-            "y": 0.00473186119873817,
-            "width": 0.1851106639839034,
-            "height": 0.0473186119873817
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/restrictions",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -199,7 +188,9 @@
         "x": 0.473828125,
         "y": 0.20666904821570437,
         "width": 0.308984375,
-        "height": 0.13084834686728553
+        "height": 0.13084834686728553,
+        "gui_width": 396,
+        "gui_height": 90
       },
       "setup": [],
       "require": []
@@ -212,22 +203,16 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.7142857142857143,
-            "y": 0.0,
-            "width": 0.2857142857142857,
-            "height": 0.9589905362776026
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/sidebar",
+          "style": "both"
         }
       ],
       "bubble": {
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -248,7 +233,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -261,15 +247,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.011066398390342052,
-            "y": 0.12302839116719243,
-            "width": 0.6800804828973843,
-            "height": 0.7618296529968455
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/preview",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -277,7 +256,9 @@
         "x": 0.521484375,
         "y": 0.15337158029996856,
         "width": 0.29921875,
-        "height": 0.18411542337365974
+        "height": 0.18411542337365974,
+        "gui_width": 383,
+        "gui_height": 126
       },
       "setup": [],
       "require": [
@@ -296,15 +277,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.7233400402414487,
-            "y": 0.444794952681388,
-            "width": 0.272635814889336,
-            "height": 0.07255520504731862
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/group",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -312,7 +286,9 @@
         "x": 0.63515625,
         "y": 0.5360911315734752,
         "width": 0.28203125,
-        "height": 0.17352854926340824
+        "height": 0.17352854926340824,
+        "gui_width": 361,
+        "gui_height": 119
       },
       "setup": [],
       "require": []
@@ -325,15 +301,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.7233400402414487,
-            "y": 0.5205047318611987,
-            "width": 0.2716297786720322,
-            "height": 0.04889589905362776
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/control_mode",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -341,7 +310,9 @@
         "x": 0.61328125,
         "y": 0.6069249758734865,
         "width": 0.301953125,
-        "height": 0.21870831178386907
+        "height": 0.21870831178386907,
+        "gui_width": 387,
+        "gui_height": 150
       },
       "setup": [],
       "require": []
@@ -354,15 +325,8 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.7223340040241448,
-            "y": 0.5993690851735016,
-            "width": 0.2746478873239437,
-            "height": 0.04574132492113565
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/blacklist",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -370,7 +334,9 @@
         "x": 0.615625,
         "y": 0.624482679562577,
         "width": 0.323828125,
-        "height": 0.14001482247684655
+        "height": 0.14001482247684655,
+        "gui_width": 415,
+        "gui_height": 96
       },
       "setup": [],
       "require": []
@@ -383,26 +349,12 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.721327967806841,
-            "y": 0.5615141955835962,
-            "width": 0.2766599597585513,
-            "height": 0.04416403785488959
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/assign",
+          "style": "both"
         },
         {
-          "target": "",
-          "region": {
-            "x": 0.018108651911468814,
-            "y": 0.1309148264984227,
-            "width": 0.6720321931589537,
-            "height": 0.7602523659305994
-          },
-          "style": "both",
-          "anchor": "canvas"
+          "target": "scm/preview",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -410,7 +362,9 @@
         "x": 0.623046875,
         "y": 0.6076634338027118,
         "width": 0.311328125,
-        "height": 0.19972167867216198
+        "height": 0.19972167867216198,
+        "gui_width": 399,
+        "gui_height": 137
       },
       "setup": [],
       "require": [
@@ -437,7 +391,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -450,13 +405,7 @@
       "advance": "auto",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.28359375,
-            "y": 0.040875912408759124,
-            "width": 0.06171875,
-            "height": 0.035036496350364967
-          },
+          "target": "tab/main_graph",
           "style": "both"
         }
       ],
@@ -465,7 +414,9 @@
         "x": 0.4513671875,
         "y": 0.5118851737908751,
         "width": 0.230859375,
-        "height": 0.12158056655985242
+        "height": 0.12158056655985242,
+        "gui_width": 296,
+        "gui_height": 83
       },
       "setup": [],
       "require": [
@@ -501,7 +452,9 @@
         "x": 0.400390625,
         "y": 0.39944175779646285,
         "width": 0.23203125,
-        "height": 0.15654774916956807
+        "height": 0.15654774916956807,
+        "gui_width": 297,
+        "gui_height": 107
       },
       "state": {
         "host": {
@@ -572,7 +525,9 @@
         "x": 0.441796875,
         "y": 0.5436601920523799,
         "width": 0.21171875,
-        "height": 0.18513060308286192
+        "height": 0.18513060308286192,
+        "gui_width": 271,
+        "gui_height": 127
       },
       "state": {
         "host": {
@@ -636,7 +591,9 @@
         "x": 0.4052734375,
         "y": 0.8948782477486363,
         "width": 0.327734375,
-        "height": 0.15180029111771068
+        "height": 0.15180029111771068,
+        "gui_width": 420,
+        "gui_height": 104
       },
       "setup": [],
       "require": []
@@ -665,7 +622,9 @@
         "x": 0.4029296875,
         "y": 0.7649021876482914,
         "width": 0.323046875,
-        "height": 0.14878247748636378
+        "height": 0.14878247748636378,
+        "gui_width": 414,
+        "gui_height": 102
       },
       "setup": [],
       "require": []
@@ -694,7 +653,8 @@
         "side": "fixed",
         "x": 0.490234375,
         "y": 0.3118627801208192,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": [
@@ -730,7 +690,9 @@
         "x": 0.50234375,
         "y": 0.3457742611421838,
         "width": 0.3265625,
-        "height": 0.160161660970499
+        "height": 0.160161660970499,
+        "gui_width": 418,
+        "gui_height": 110
       },
       "setup": [],
       "require": [
@@ -761,7 +723,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []

@@ -2,6 +2,7 @@ sourceSets {
     accDisplayStackChecks {
         java.srcDir 'src/test/java'
         java.include 'com/rieno/gadgetsandgizmos/content/AccDisplayStackChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/LuaEditorSyncChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/GraphFunctionRuntimeChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/DockTransitChecks.java'
         compileClasspath += sourceSets.main.output + configurations.compileClasspath
@@ -39,3 +40,13 @@ tasks.named('check') { dependsOn tasks.named('graphFunctionRuntimeChecks') }
 }
 
 tasks.named('check') { dependsOn tasks.named('dockTransitChecks') }
+
+tasks.register('luaEditorSyncChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.LuaEditorSyncChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('luaEditorSyncChecks') }

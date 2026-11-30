@@ -37,7 +37,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -62,7 +63,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -87,7 +89,8 @@
         "side": "fixed",
         "x": 0.25546875,
         "y": 0.2307784999440158,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []
@@ -100,13 +103,7 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "",
-          "region": {
-            "x": 0.32734375,
-            "y": 0.11532846715328467,
-            "width": 0.09375,
-            "height": 0.040875912408759124
-          },
+          "target": "lua/wrap_peripheral",
           "style": "both"
         }
       ],
@@ -115,7 +112,9 @@
         "x": 0.3744140625,
         "y": 0.24938870612573513,
         "width": 0.328515625,
-        "height": 0.16009128086460894
+        "height": 0.16009128086460894,
+        "gui_width": 420,
+        "gui_height": 110
       },
       "setup": [],
       "require": []
@@ -136,7 +135,8 @@
         "side": "fixed",
         "x": 0.86,
         "y": 0.78,
-        "width": 0.26
+        "width": 0.26,
+        "gui_width": 333
       },
       "setup": [],
       "require": [
@@ -167,7 +167,8 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34
+        "width": 0.34,
+        "gui_width": 420
       },
       "setup": [],
       "require": []

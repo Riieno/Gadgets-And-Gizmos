@@ -109,6 +109,17 @@ public final class AdvancedLuaFunctions{
         return new AdvancedGraphDocument.Node("lua-library:" + function.id(), "createthrusters:lua", function.name(), 0, 0, data);
     }
 
+    // Apply source and schema together so instance synchronization cannot restore the previous source.
+    public static boolean updateSource(AdvancedGraphDocument graph, ScriptFunction function, String source){
+        var instances = nodes(graph).stream().filter(node -> function.id().equals(node.data().getString(ScriptFunction.REFERENCE)))
+                .map(AdvancedGraphDocument.Node::data).toList();
+        boolean changed = function.updateSource(source, instances,
+                rename -> renamePort(graph, prototype(function), rename.previous(), rename.name(), rename.output()));
+        var definition = find(graph, function.id());
+        if(definition != null && definition != function) definition.update(function.data());
+        return changed;
+    }
+
     public static void renamePort(AdvancedGraphDocument graph, AdvancedGraphDocument.Node edited, String port, String name, boolean output){
         String id = edited.data().getString(ScriptFunction.REFERENCE);
         var definition = find(graph, id);
