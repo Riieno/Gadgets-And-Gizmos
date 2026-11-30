@@ -119,7 +119,7 @@ Currently it only supports ships that are steered and propelled by `Thrusters` a
 
 **CC:Tweaked** peripheral support for major systems, including thrusters, bearings, gearbox, joystick, controller, and more. Control single devices or control attached thruster groups from code.
 > Bundled **in-game docs browser** at `/rom/thrusters/docs.lua`
-> Complete `Advanced Contraption Controller -> CC:Tweaked` bridge allowing you to get information from the `ACC` and author complete graphs from within `CC:Tweaked`. Wiki availible here [Github](https://github.com/Riieno/Gadgets-And-Gizmos-Library/wiki/CC:Tweaked-Bridge)
+> Complete `Advanced Contraption Controller -> CC:Tweaked` bridge allowing you to get information from the `ACC` and author complete graphs from within `CC:Tweaked`. Wiki available here [Github](https://github.com/Riieno/Gadgets-And-Gizmos-Library/wiki/CC:Tweaked-Bridge)
 
 ---
 
