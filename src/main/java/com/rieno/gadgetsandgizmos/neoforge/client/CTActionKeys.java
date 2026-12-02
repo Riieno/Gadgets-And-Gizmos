@@ -31,15 +31,20 @@ public final class CTActionKeys {
     public static final ClientActionKey STAFF_FAST = key("physics_staff.fast_distance", GLFW.GLFW_KEY_LEFT_CONTROL);
     public static final ClientActionKey TABLET_MODE = key("diagnostic_tablet.cycle_mode", GLFW.GLFW_KEY_LEFT_ALT);
     public static final ClientActionKey TABLET_READER_EXIT = key("diagnostic_tablet.exit_reader", GLFW.GLFW_KEY_ESCAPE);
+    public static final ClientActionKey GRAVITATIONAL_ATTUNEMENT_CONFIG = key("gravitational_attunement.configure", GLFW.GLFW_KEY_GRAVE_ACCENT);
 
     public static final ClientActionKey CLAW_ESCAPE = key("claw.escape", GLFW.GLFW_KEY_LEFT_SHIFT);
     public static final ClientActionKey CONTROLLER_EXIT = key("controller.exit_input", GLFW.GLFW_KEY_ESCAPE);
+    public static final ClientActionKey HOLOGRAM_FREE = key("controller.hologram_snap", GLFW.GLFW_KEY_LEFT_CONTROL);
+    public static final ClientActionKey HOLOGRAM_SNAP = HOLOGRAM_FREE;
+    public static final ClientActionKey HOLOGRAM_DEPTH = key("controller.hologram_depth", GLFW.GLFW_KEY_LEFT_ALT);
     private static int lastPlayerActions;
     private static int playerActionTicks;
 
     private CTActionKeys() {}
 
     public static void tick() {
+        GravitationalAttunementClient.tick();
         var minecraft = net.minecraft.client.Minecraft.getInstance();
         if (minecraft.player == null) {
             lastPlayerActions = playerActionTicks = 0;
@@ -59,7 +64,11 @@ public final class CTActionKeys {
         KEYS.forEach(key -> key.register(event::register));
     }
 
-    public static void registerControllerKeys(RegisterKeyMappingsEvent event){ CONTROLLER_EXIT.register(event::register); }
+    public static void registerControllerKeys(RegisterKeyMappingsEvent event){
+        CONTROLLER_EXIT.register(event::register);
+        HOLOGRAM_FREE.register(event::register);
+        HOLOGRAM_DEPTH.register(event::register);
+    }
 
     public static void onControllerTooltip(ItemTooltipEvent event){
         if(!(event.getItemStack().getItem() instanceof net.minecraft.world.item.BlockItem item)
@@ -86,6 +95,7 @@ public final class CTActionKeys {
 
     // Build controls from current assignments instead of cached descriptions
     public static void onItemTooltip(ItemTooltipEvent event) {
+        GravitationalAttunementClient.tooltip(event);
         var item = event.getItemStack().getItem();
         List<ClientActionKey> keys;
         if (item instanceof com.rieno.gadgetsandgizmos.content.EntityLauncherItem) {

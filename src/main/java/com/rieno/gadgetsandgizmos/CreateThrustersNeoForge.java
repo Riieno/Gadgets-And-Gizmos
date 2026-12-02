@@ -66,6 +66,8 @@ public final class CreateThrustersNeoForge {
         com.rieno.gadgetsandgizmos.compat.aeroclaims.PhysicsStaffAeroClaimsCompat.register();
         CTFeatureToggles.prepareDedicatedServerRegistration();
         CTMountedSeats.register();
+        if(net.neoforged.fml.ModList.get().isLoaded("sable"))
+            com.rieno.gadgetsandgizmos.content.GravitationalAttunementEnchantment.register();
         com.rieno.gadgetsandgizmos.lib.physics.EntityTelemetryApi.registerDetails(
                 ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "mannequin"), entity ->
                         entity instanceof com.rieno.gadgetsandgizmos.content.PlayerMannequinEntity
@@ -108,6 +110,7 @@ public final class CreateThrustersNeoForge {
         NeoForge.EVENT_BUS.addListener(CTCommonEvents::warmWorkerRecipes);
         NeoForge.EVENT_BUS.addListener(PlayerMannequinCrafting::onAnvilUpdate);
         NeoForge.EVENT_BUS.addListener(SupporterHeadWanderingTraderTrades::addTrades);
+        NeoForge.EVENT_BUS.addListener(com.rieno.gadgetsandgizmos.content.GravitationalAttunementEnchantment::addTrades);
         NeoForge.EVENT_BUS.addListener(CTMobHeadDrops::onLivingDrops);
         if (CTItems.ENTITY_LAUNCHER != null) {
             NeoForge.EVENT_BUS.addListener(EntityLauncherItem::postServerTick);

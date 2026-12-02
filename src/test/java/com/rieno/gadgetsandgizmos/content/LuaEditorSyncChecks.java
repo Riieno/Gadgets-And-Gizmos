@@ -34,6 +34,8 @@ public final class LuaEditorSyncChecks{
                     : new AdvancedGraphDocument.Edge("wire" + idx, "source", "value", instance.id(), "t"));
         }
         AdvancedLuaFunctions.synchronize(graph);
+        var runtime = instances.getFirst().data().copy();
+        check(!function.applyRuntime(runtime), "Matching runtime source and ports require no updates");
         String previous = "t";
         for(int length = 2; length <= "this is a test".length(); length++){
             String name = "this is a test".substring(0, length);
@@ -41,6 +43,13 @@ public final class LuaEditorSyncChecks{
             String oldSource = function.data().getString(LuaGraphNode.SOURCE);
             var stale = ScriptPorts.snapshot(function.data());
             AdvancedLuaFunctions.updateSource(graph, function, source);
+            var expected = runtime.copy(); expected.putString(LuaGraphNode.SOURCE, function.data().getString(LuaGraphNode.SOURCE));
+            ScriptPorts.apply(expected, ScriptPorts.snapshot(function.data()));
+            check(function.applyRuntime(runtime) && runtime.equals(expected), "Runtime deltas match complete source and port synchronization");
+            var retainedSchema = runtime.get(schema);
+            check(!function.applyRuntime(runtime) && runtime.get(schema) == retainedSchema, "Unchanged runtime refreshes retain schema objects");
+            check(runtime.getCompound("Defaults").getCompound("t").getCompound("Payload").getDouble("Value") == 7,
+                    "Source and port updates leave configured instance values intact");
             for(int refresh = 0; refresh < 3; refresh++) AdvancedLuaFunctions.synchronize(graph);
             check(function.data().getString(LuaGraphNode.SOURCE).equals(source), "Refresh keeps the newest source for " + method);
             check(function.data().getCompound(schema).getAllKeys().equals(Set.of(name)), "Exactly one current port remains");

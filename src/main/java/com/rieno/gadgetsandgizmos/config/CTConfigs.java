@@ -50,9 +50,6 @@ public final class CTConfigs {
 
     // Shared feature toggle snapshot
     private static volatile FeatureToggleSnapshot featureToggleSnapshot;
-    private static final com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings CPU_REQUIREMENT = new com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings();
-    private static final com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings RAM_REQUIREMENT = new com.rieno.gadgetsandgizmos.lib.config.LinkedBooleanSettings();
-    private static boolean syncingComputeRequirements;
     private static boolean localServerFeatureConfig;
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -76,6 +73,7 @@ public final class CTConfigs {
         ModConfigSpec.Builder serverBuilder = new ModConfigSpec.Builder();
         SERVER = new Server(serverBuilder);
         SERVER_SPEC = serverBuilder.build();
+        COMMON.requiresCpu = SERVER.requiresCpu; COMMON.requiresRam = SERVER.requiresRam; COMMON.requiresSsd = SERVER.requiresSsd;
 
         featureToggleSnapshot = defaultFeatureToggleSnapshot();
         ScmBuiltinControlModes.setGroundSeaEnabled(false);
@@ -110,10 +108,16 @@ public final class CTConfigs {
 
     // Handle the load event
     public static void onLoad(ModConfigEvent.Loading evt) {
-        if(evt.getConfig().getSpec() == SERVER_SPEC){
-            CPU_REQUIREMENT.reset(); RAM_REQUIREMENT.reset();
-        }
         syncServerFeatureConfig(evt.getConfig());
+        if(evt.getConfig().getSpec() == SERVER_SPEC && localServerFeatureConfig && SERVER.boilerDefaultsVersion.get() < 2){
+            if(SERVER.boilerHeatedTemperature.get() == 65 && SERVER.boilerSeethingTemperature.get() == 80
+                    || SERVER.boilerDefaultsVersion.get() == 0 && SERVER.boilerHeatedTemperature.get() == 75 && SERVER.boilerSeethingTemperature.get() == 90){
+                SERVER.boilerHeatedTemperature.set(45D);
+                SERVER.boilerSeethingTemperature.set(75D);
+            }
+            SERVER.boilerDefaultsVersion.set(2);
+            SERVER_SPEC.save();
+        }
     }
 
     // Handle the reload event
@@ -149,7 +153,7 @@ public final class CTConfigs {
 
     // Sync the server feature config
     private static synchronized void syncServerFeatureConfig(ModConfig config) {
-        if(syncingComputeRequirements) return;
+
         if(config.getSpec() == SERVER_SPEC){
             try{ config.getFullPath(); localServerFeatureConfig = true; }
             catch(IllegalStateException err){ localServerFeatureConfig = false; }
@@ -159,7 +163,7 @@ public final class CTConfigs {
             ScmBuiltinControlModes.setIkEnabled(Boolean.TRUE.equals(COMMON.enableScmIk.get()));
         }else return;
         if(!SERVER_SPEC.isLoaded() || !localServerFeatureConfig) return;
-        if(COMMON_SPEC.isLoaded()) syncComputeRequirements();
+
         featureToggleSnapshot = new FeatureToggleSnapshot(
                 snapshotFeatureValues(SERVER.blockFeatures, CTFeatureToggles.blockDefaults()),
                 snapshotFeatureValues(SERVER.itemFeatures, CTFeatureToggles.itemDefaults()),
@@ -167,26 +171,6 @@ public final class CTConfigs {
         FeatureToggleSnapshot snapshot = featureToggleSnapshot;
         CTFeatureToggles.applyServerOverrides(snapshot.blocks(), snapshot.items(), snapshot.entities());
         com.rieno.gadgetsandgizmos.neoforge.AccSettingsSync.syncFeatureTogglesToAllPlayers();
-    }
-
-    // Persist both aliases together and suppress the reload events caused by saving them
-    private static void syncComputeRequirements(){
-        syncingComputeRequirements = true;
-        try{
-            boolean module = Boolean.TRUE.equals(SERVER.blockFeatures.get("compute_module").get());
-            var cpu = SERVER.itemFeatures.get("cpu_upgrades");
-            var ram = SERVER.itemFeatures.get("ram_upgrades");
-            boolean requiresCpu = CPU_REQUIREMENT.resolve(module, COMMON.requiresCpu.get(), cpu.get());
-            boolean requiresRam = RAM_REQUIREMENT.resolve(module, COMMON.requiresRam.get(), ram.get());
-            boolean commonChanged = COMMON.requiresCpu.get() != requiresCpu || COMMON.requiresRam.get() != requiresRam;
-            boolean serverChanged = cpu.get() != requiresCpu || ram.get() != requiresRam;
-            COMMON.requiresCpu.set(requiresCpu); COMMON.requiresRam.set(requiresRam);
-            cpu.set(requiresCpu); ram.set(requiresRam);
-            if(commonChanged) COMMON_SPEC.save();
-            if(serverChanged) SERVER_SPEC.save();
-        }finally{
-            syncingComputeRequirements = false;
-        }
     }
 
     // Create the feature toggle snapshot
@@ -420,9 +404,9 @@ public final class CTConfigs {
         public final ModConfigSpec.DoubleValue entityLauncherGrappleMaxVelocity;
         // Entity launcher grapple swing acceleration
         public final ModConfigSpec.DoubleValue entityLauncherGrappleSwingAcceleration;
-        public final ModConfigSpec.BooleanValue requiresCpu;
-        public final ModConfigSpec.BooleanValue requiresRam;
-        public final ModConfigSpec.BooleanValue requiresSsd;
+        @Deprecated public ModConfigSpec.BooleanValue requiresCpu;
+        @Deprecated public ModConfigSpec.BooleanValue requiresRam;
+        @Deprecated public ModConfigSpec.BooleanValue requiresSsd;
         public final ModConfigSpec.BooleanValue computeModuleTopBlockDisplay;
         // Advanced controller max nodes
         public final ModConfigSpec.IntValue advancedControllerMaxNodes;
@@ -677,18 +661,6 @@ public final class CTConfigs {
                     .comment("[Experimental] Render an automatic, non-interactive ACC Display Slab on exposed Compute Modules. Shows installed cluster hardware usage; placing a block above hides it without affecting placement.")
                     .translation("createthrusters.configuration.computeModuleTopBlockDisplay")
                     .define("computeModuleTopBlockDisplay", false);
-            requiresCpu = builder
-                    .comment("Requires CPU. Enforce the ACC CPU budget: graphs whose average load exceeds the built-in 500 MHz CPU plus connected CPUs do not execute. Linked bidirectionally to Server > Features > Items > CPU Upgrades; disabled when Compute Modules are disabled.")
-                    .translation("createthrusters.configuration.requiresCpu")
-                    .define("requiresCpu", false);
-            requiresRam = builder
-                    .comment("Requires RAM. Enforce the ACC RAM budget: nodes and wires cannot be added beyond the built-in 256 MB plus connected RAM. Linked bidirectionally to Server > Features > Items > RAM Upgrades; disabled when Compute Modules are disabled.")
-                    .translation("createthrusters.configuration.requiresRam")
-                    .define("requiresRam", false);
-            requiresSsd = builder
-                    .comment("Requires SSD. Enforce the ACC storage budget: graphs cannot be saved beyond the built-in drive plus connected SSDs. When disabled, graphs of any size can be saved without an SSD, the same as disabling Compute Modules; always disabled when Compute Modules are disabled.")
-                    .translation("createthrusters.configuration.requiresSsd")
-                    .define("requiresSsd", false);
             advancedControllerMaxNodes = builder
                     .comment("Maximum number of nodes allowed across an Advanced Contraption Controller graph and its functions. Ignored while Requires RAM is enabled; the RAM budget limits nodes instead.")
                     .defineInRange("maxNodes", 512, 32, 4096);
@@ -707,6 +679,22 @@ public final class CTConfigs {
 
     // Keep world rules and feature gates on the server
     public static final class Server {
+        public final ModConfigSpec.BooleanValue requiresCpu, requiresRam, requiresSsd, moduleOverclocking;
+        public final ModConfigSpec.DoubleValue simulatedWorkMultiplier;
+        public final ModConfigSpec.IntValue overclockFePerQuantum, overclockTemperatureFeAtSeething, overclockLoadFeAtLimit, boilerDefaultsVersion;
+        public final ModConfigSpec.DoubleValue computeTier1Watts, computeTier2Watts, computeTier3Watts, computeFePerWatt;
+        public final ModConfigSpec.DoubleValue ocDemandPerUpgrade, ocHeatDemandPerCpu, ocTier2DemandMultiplier, ocTier3DemandMultiplier,
+                ocTier2HeatMultiplier, ocTier3HeatMultiplier;
+        public final ModConfigSpec.DoubleValue coolingFans, coolingWater, coolingCopper, coolingTanks, coolingBoilers,
+                coolingThermalMass, coolingThermalInterface, boilerStartTemperature, boilerHeatedTemperature, boilerSeethingTemperature;
+        public final ModConfigSpec.DoubleValue overclockLoadQuantumMicros, overclockMultiplier, overclockHeatPerFullLoad, overclockPassiveCooling;
+        public final ModConfigSpec.DoubleValue overclockWarmupHeatMultiplier, overclockSustainedHeatMultiplier;
+        public final ModConfigSpec.DoubleValue overclockHeatWarmupStart, overclockHeatWarmupEnd, overclockTemperatureFeReference;
+        public final ModConfigSpec.DoubleValue coolingBoilerTransferStart, coolingBoilerTransferEnd;
+        public final ModConfigSpec.DoubleValue overclockHeatExponent, baseFanCooling, baseWaterCooling, baseCopperCooling,
+                baseTankCooling, baseBoilerCooling, baseInterfaceCooling, coolingSaturationStart, coolingSaturationRange, coolingSaturationExponent, coolingMinimumEfficiency,
+                coolingTemperatureBoostLimit;
+
         // Gate optional compiled graph profiling on the server
         public final ModConfigSpec.BooleanValue nodeGraphProfiler;
         // Gate saved command execution and new command instances on this server
@@ -749,9 +737,99 @@ public final class CTConfigs {
         // Tracked entity features
         public final Map<String, ModConfigSpec.ConfigValue<Boolean>> entityFeatures;
 
+        public static double simulatedWorkMultiplier(){
+            return SERVER_SPEC.isLoaded() ? SERVER.simulatedWorkMultiplier.get()
+                    : com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.DEFAULT_WORK_MULTIPLIER;
+        }
+
+        public com.rieno.gadgetsandgizmos.lib.control.ComputeOverclockDemand.Settings demandSettings(){
+            return new com.rieno.gadgetsandgizmos.lib.control.ComputeOverclockDemand.Settings(
+                    ocDemandPerUpgrade.get(), ocHeatDemandPerCpu.get(), ocTier2DemandMultiplier.get(), ocTier3DemandMultiplier.get(),
+                    ocTier2HeatMultiplier.get(), ocTier3HeatMultiplier.get());
+        }
+        public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.Settings coolingSettings(){
+            return new com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.Settings(coolingFans.get(), coolingWater.get(), coolingCopper.get(),
+                    coolingTanks.get(), coolingBoilers.get(), coolingThermalMass.get(), coolingThermalInterface.get());
+        }
+        public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.TransferSettings transferSettings(){
+            return new com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.TransferSettings(baseFanCooling.get(), baseWaterCooling.get(),
+                    baseCopperCooling.get(), baseTankCooling.get(), baseBoilerCooling.get(), baseInterfaceCooling.get(),
+                    coolingSaturationStart.get(), coolingSaturationRange.get(), coolingSaturationExponent.get(), coolingMinimumEfficiency.get())
+                    .withTemperatureBoostLimit(coolingTemperatureBoostLimit.get());
+        }
+        public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings boilerSettings(){
+            return new com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings(
+                    boilerStartTemperature.get(), boilerHeatedTemperature.get(), boilerSeethingTemperature.get());
+        }
+        public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings boilerCoolingSettings(){
+            double start = coolingBoilerTransferStart.get(), end = Math.max(start, coolingBoilerTransferEnd.get());
+            return new com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings(start, start, end);
+        }
+
         // Initialize the server
         private Server(ModConfigSpec.Builder builder) {
             builder.comment("Authoritative server-side behavior").push("server");
+            builder.comment("Compute module and cluster operating rules").push("compute_module");
+            simulatedWorkMultiplier = builder.comment("Gameplay cost multiplier for cached graph, Lua and SCM work after baseline balancing. Simple graphs fit the built-in CPU; normal upgrades add capacity; overclocking is an optional boost. Does not scale cooling, FE tariffs or RAM/SSD capacity.").defineInRange("simulatedWorkMultiplier", 24D, .01D, 1000D);
+            requiresCpu = builder.comment("Require enough CPU capacity for ACC workloads.").translation("createthrusters.configuration.requiresCpu").define("requiresCpu", false);
+            requiresRam = builder.comment("Require enough installed RAM for ACC graphs.").translation("createthrusters.configuration.requiresRam").define("requiresRam", false);
+            requiresSsd = builder.comment("Require enough fixed SSD capacity to save ACC graphs.").translation("createthrusters.configuration.requiresSsd").define("requiresSsd", false);
+            moduleOverclocking = builder.comment("[Experimental] Enable FE-powered module overclocking, cooling and thermal shutdown.")
+                    .translation("createthrusters.configuration.moduleOverclocking").define("moduleOverclocking", false);
+            overclockFePerQuantum = builder.comment("FE consumed per normalized CPU load quantum each server tick. One fully used cluster represents one reference CPU, regardless of installed clock speeds.").defineInRange("fePerLoadQuantum", 10, 0, 1000000);
+            overclockLoadQuantumMicros = builder.comment("Normalized reference CPU work in microseconds per energy quantum.").defineInRange("loadQuantumMicros", 5D, .001D, 1000000D);
+            overclockMultiplier = builder.comment("Multiplier for installed CPU and RAM capacity while fully powered and below thermal shutdown. SSD capacity is unchanged.").defineInRange("overclockMultiplier", 1.25D, 1D, 16D);
+            computeTier1Watts = builder.comment("Base operating watts per physical Tier 1 CPU, shared by FE and 240 V Power Grid inputs. Cores are not billed as additional CPUs.").defineInRange("tier1CpuWatts", 70D, 0D, 1000000D);
+            computeTier2Watts = builder.comment("Base operating watts per physical Tier 2 CPU.").defineInRange("tier2CpuWatts", 140D, 0D, 1000000D);
+            computeTier3Watts = builder.comment("Base operating watts per physical Tier 3 CPU.").defineInRange("tier3CpuWatts", 240D, 0D, 1000000D);
+            computeFePerWatt = builder.comment("FE per watt per tick when Power Grid is absent. When installed, the smart-battery Power Grid conversion config is used for both inputs.").defineInRange("fePerWatt", 10D, .000001D, 1000000D);
+            overclockLoadFeAtLimit = builder.comment("Additional FE/t once per cluster at its configured CPU overclock limit. Scales quadratically with executed utilization, and is converted to equivalent watts for Power Grid. No heat contribution and no draw during thermal shutdown.").defineInRange("loadFeAtOverclockLimit", 20000, 0, 1000000000);
+            overclockHeatPerFullLoad = builder.comment("Base heat from executed simulated work, limited per physical CPU upgrade before bounded utilization amplification. RAM and SSD usage generate no heat.").defineInRange("heatPerFullLoad", .10D, 0D, 10D);
+            overclockWarmupHeatMultiplier = builder.comment("CPU heat multiplier at and below heatWarmupStartTemperature. Independent of boiler output thresholds.").defineInRange("warmupHeatMultiplier", 4D, 1D, 10D);
+            overclockSustainedHeatMultiplier = builder.comment("CPU heat multiplier at and above heatWarmupEndTemperature. Independent of boiler output thresholds, FE tariffs and idle temperature.").defineInRange("sustainedHeatMultiplier", 2.5D, 1D, 10D);
+            overclockHeatWarmupStart = builder.comment("Start of the CPU heat warm-up curve. Boiler steam settings never affect this temperature.").defineInRange("heatWarmupStartTemperature", 40D, 20D, 1000D);
+            overclockHeatWarmupEnd = builder.comment("End of the CPU heat warm-up curve. Uses the original 75 C thermal reference, independently of boiler heated output.").defineInRange("heatWarmupEndTemperature", 75D, 20.01D, 1000D);
+            overclockPassiveCooling = builder.comment("Base passive cooling coefficient: multiplied by 60 thermal units/t and the nonlinear temperature/saturation factor.").defineInRange("passiveCooling", .0005D, 0D, .1D);
+            overclockHeatExponent = builder.comment("Exponential cluster utilization amplification applied on top of simulated work. At 100% usage the multiplier is 2; 0 disables amplification while keeping heat proportional to simulated work.").defineInRange("heatExponent", 3D, 0D, 10D);
+            ocDemandPerUpgrade = builder.comment("OC demand per upgrade: scalar for small idle FE maintenance per installed CPU, RAM and SSD, using fePerLoadQuantum FE/t as the Tier 1 baseline. The temperature surcharge is charged once per cluster.").defineInRange("ocDemandPerUpgrade", 1D, 0D, 100D);
+            ocHeatDemandPerCpu = builder.comment("OC heat demand per CPU: scalar applied to simulated CPU work after distribution across CPUs. CPU count is not multiplied into the work again. RAM and SSD never add heat.").defineInRange("ocHeatDemandPerCpu", 1D, 0D, 100D);
+            ocTier2DemandMultiplier = builder.comment("Tier 2 demand multiplier for upgrade FE maintenance and CPU energy usage. Tier 1 uses 1.0. Default 1.1 makes Tier 2 ten percent less efficient.").defineInRange("ocTier2DemandMultiplier", 1.1D, 1D, 10D);
+            ocTier3DemandMultiplier = builder.comment("Tier 3 demand multiplier for CPU, RAM and SSD FE maintenance and CPU energy usage. Default 1.15 makes Tier 3 fifteen percent less efficient than Tier 1. RAM and SSD add no heat.").defineInRange("ocTier3DemandMultiplier", 1.15D, 1D, 10D);
+            ocTier2HeatMultiplier = builder.comment("Tier 2 CPU heat multiplier, independent of FE demand. Default adds 2.5 percent heat over Tier 1.").defineInRange("ocTier2HeatMultiplier", 1.025D, 1D, 10D);
+            ocTier3HeatMultiplier = builder.comment("Tier 3 CPU heat multiplier, independent of FE demand. Default adds 5 percent heat over Tier 1.").defineInRange("ocTier3HeatMultiplier", 1.05D, 1D, 10D);
+            overclockTemperatureFeAtSeething = builder.comment("Extra FE/t for the entire cluster at temperatureFeReferenceTemperature. Charged once, independent of upgrade count, and scaled linearly from 20 C. Separate from CPU usage and small per-upgrade idle maintenance.")
+                    .defineInRange("temperatureFeAtSeething", 9500, 0, 1000000000);
+            overclockTemperatureFeReference = builder.comment("Reference temperature for the thermal FE surcharge. Independent of boiler steam thresholds, so adjusting steam output cannot change the cluster power requirement.").defineInRange("temperatureFeReferenceTemperature", 90D, 20.01D, 1000D);
+            builder.comment("Cooling performance multipliers. Zero disables the respective contribution; geometry, flow and RPM still scale it.").push("cooling");
+            coolingFans = builder.comment("Cooling strength of each blowing fan, scaled by its RPM.").defineInRange("fanMultiplier", 1D, 0D, 100D);
+            coolingWater = builder.comment("Cooling per mB/t actually pumped into module coolant buffers.").defineInRange("waterFlowMultiplier", 1D, 0D, 100D);
+            coolingCopper = builder.comment("Heat dissipation from exposed copper surfaces.").defineInRange("copperMultiplier", 1D, 0D, 100D);
+            coolingTanks = builder.comment("Heat dissipation from tank surfaces, including the bonus from stored water.").defineInRange("tankMultiplier", 1D, 0D, 100D);
+            coolingBoilers = builder.comment("Additional boiler heat extraction from water supply and seething steam.").defineInRange("boilerMultiplier", 1D, 0D, 100D);
+            coolingThermalMass = builder.comment("Heat capacity added by copper, tanks, boilers and stored water, with diminishing returns for large radiators. Higher values slow heating and cooling.").defineInRange("thermalMassMultiplier", 1D, 0D, 100D);
+            coolingThermalInterface = builder.comment("Heat transfer through each contact between modules and their connected radiator.").defineInRange("thermalInterfaceMultiplier", 1D, 0D, 100D);
+            baseFanCooling = builder.comment("Unsaturated heat moved per tick by one blowing fan at 64 RPM, before its multiplier and RPM scaling.").defineInRange("fanBaseCoolingPerTick", .21D, 0D, 10000D);
+            baseWaterCooling = builder.comment("Unsaturated heat moved per tick for each mB/t delivered into a module coolant buffer.").defineInRange("waterBaseCoolingPerMilliBucket", .06D, 0D, 10000D);
+            baseCopperCooling = builder.comment("Unsaturated heat moved per tick per exposed copper face.").defineInRange("copperBaseCoolingPerFace", .0156D, 0D, 10000D);
+            baseTankCooling = builder.comment("Unsaturated heat moved per tick per exposed dry tank face. Water filling increases this up to twice the base.").defineInRange("tankBaseCoolingPerFace", .009D, 0D, 10000D);
+            baseBoilerCooling = builder.comment("Base extra heat transfer per boiler steam face; also scales boiler body and water-flow extraction.").defineInRange("boilerBaseCoolingPerTick", .018D, 0D, 10000D);
+            baseInterfaceCooling = builder.comment("Unsaturated heat transfer per module/copper contact face per tick. Tank contacts use 75% of this base.").defineInRange("timBaseCoolingPerFace", .48D, 0D, 10000D);
+            coolingSaturationStart = builder.comment("Degrees C where exponential TIM saturation begins reducing cooling effectiveness.").defineInRange("saturationStartTemperature", 40D, 20D, 1000D);
+            coolingSaturationRange = builder.comment("Temperature rise above saturation start used to scale exponential decay. Larger ranges saturate more slowly.").defineInRange("saturationTemperatureRange", 60D, .01D, 1000D);
+            coolingSaturationExponent = builder.comment("TIM saturation decay strength. Higher values lose TIM efficiency faster down to minimumTimEfficiency; zero disables saturation. Temperature difference still drives heat transfer.").defineInRange("saturationExponent", 1.5D, 0D, 10D);
+            coolingMinimumEfficiency = builder.comment("Minimum fraction of TIM transfer efficiency retained after saturation. Prevents hot clusters losing all cooling; 0 restores unbounded decay.").defineInRange("minimumTimEfficiency", .35D, 0D, 1D);
+            coolingTemperatureBoostLimit = builder.comment("Maximum temperature-difference boost before TIM saturation. Transfer approaches this limit gradually so rising temperature cannot multiply cooling without bound. Default 10 preserves useful hot cooling while allowing heavy CPU work to heat a boiler. 0 restores the previous linear temperature boost.").defineInRange("temperatureBoostLimit", 10D, 0D, 100D);
+            coolingBoilerTransferStart = builder.comment("Start of the boiler radiator heat-transfer curve. Independent of steam output thresholds.").defineInRange("boilerTransferStartTemperature", 40D, 20.01D, 1000D);
+            coolingBoilerTransferEnd = builder.comment("Full reference transfer temperature for boiler radiator cooling. Preserves the original 90 C thermal reference independently of boiler seething output.").defineInRange("boilerTransferReferenceTemperature", 90D, 20.01D, 1000D);
+            builder.pop();
+            builder.comment("Boiler heat curve in degrees C. Full heated output is raised to at least the start temperature; seething is raised to at least full heated output.").push("boiler");
+            boilerDefaultsVersion = builder.comment("Tracks migration of the previous default boiler thresholds to 45/75 C. Custom threshold pairs are preserved.").defineInRange("defaultsVersion", 0, 0, 2);
+            boilerStartTemperature = builder.comment("Start providing one total heat bar across the boiler's module contacts.").defineInRange("startTemperature", 40D, 20.01D, 1000D);
+            boilerHeatedTemperature = builder.comment("Reach the output of ordinary heated blaze burners across the available module contacts, capped by boiler size.").defineInRange("heatedTemperature", 45D, 20.01D, 1000D);
+            boilerSeethingTemperature = builder.comment("Reach seething burner output. Affects steam output only; cluster heat, cooling and power curves have separate settings.").defineInRange("seethingTemperature", 75D, 20.01D, 1000D);
+            builder.pop();
+            builder.pop();
+
             builder.comment("World Hologram Projector").push("world_hologram_projector");
             worldHologramObfuscateOres = builder
                     .comment("Obfuscate Ores: replace ores below each column's surface with stone or deepslate before sending hologram data to clients.")

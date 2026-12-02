@@ -383,11 +383,12 @@ public final class CTFeatureToggles {
 
     // Resolve addon hardware IDs to their single user-facing feature switch
     private static String computeUpgradeFeature(String key){
-        if(key.equals("cpu_upgrades") || key.matches("cpu_tier_[1-3]")) return "cpu_upgrades";
-        if(key.equals("ram_upgrades") || key.matches("ram_tier_[1-3]")) return "ram_upgrades";
-        if(key.matches("ssd_tier_[1-3]")) return "compute_module";
-        if(key.equals("minidisks") || key.startsWith("minidisk_")) return "minidisks";
-        return null;
+        return switch(key){
+            case "cpu_upgrades", "cpu_tier_1", "cpu_tier_2", "cpu_tier_3" -> "cpu_upgrades";
+            case "ram_upgrades", "ram_tier_1", "ram_tier_2", "ram_tier_3" -> "ram_upgrades";
+            case "ssd_tier_1", "ssd_tier_2", "ssd_tier_3" -> "compute_module";
+            default -> key.equals("minidisks") || key.startsWith("minidisk_") ? "minidisks" : null;
+        };
     }
 
     // Check if the raw item is enabled

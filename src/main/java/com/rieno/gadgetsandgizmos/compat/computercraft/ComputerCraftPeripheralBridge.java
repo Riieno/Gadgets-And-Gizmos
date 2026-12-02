@@ -51,7 +51,7 @@ final class ComputerCraftPeripheralBridge{
     static synchronized ComputerCraftPeripheralBridge of(AdvancedContraptionControllerBlockEntity controller){
         var bridge = SHARED.get(controller);
         if(bridge == null){
-            bridge = new ComputerCraftPeripheralBridge(controller); SHARED.put(controller, bridge); bridge.hub.refresh();
+            bridge = new ComputerCraftPeripheralBridge(controller); SHARED.put(controller, bridge); bridge.refresh();
         }
         return bridge;
     }
@@ -60,6 +60,11 @@ final class ComputerCraftPeripheralBridge{
         this.controller = new WeakReference<>(controller);
         this.hub = new ComputerCraftPeripheralHub("acc_" + controller.getScmPersistenceId(), this::targets);
         ACTIVE.add(new WeakReference<>(this));
+    }
+
+    void refresh(){
+        var owner = controller.get();
+        if(owner != null && owner.getLevel() != null) hub.refresh(owner.getLevel().getGameTime());
     }
 
     net.minecraft.world.level.block.entity.BlockEntity terminalTarget(String name){
@@ -97,7 +102,7 @@ final class ComputerCraftPeripheralBridge{
             }else{
                 var controller = bridge.controller.get();
                 if(controller != null && controller.getLevel() != null
-                        && controller.getLevel().getServer() == evt.getServer() && bridge.hub.hasComputers()) bridge.hub.refresh();
+                        && controller.getLevel().getServer() == evt.getServer() && bridge.hub.hasComputers()) bridge.refresh();
             }
         }
     }
@@ -160,18 +165,16 @@ final class ComputerCraftPeripheralBridge{
             data.put(AdvancedGraphCatalog.DATA_TARGET_FACES_TAG, faces); data.put(GraphTargetSelection.ALIASES_TAG, aliases);
             add(targets, selection(data), selected);
         }
-        addGraph(targets, controller.getDraftGraph());
-        addGraph(targets, controller.getActiveGraph());
+        addGraph(targets, controller.peripheralGraphReadNodes(true));
+        addGraph(targets, controller.peripheralGraphReadNodes(false));
         return targets.values();
     }
 
-    private void addGraph(Map<String, ComputerCraftPeripheralHub.Target> targets, AdvancedGraphDocument graph){
-        List<AdvancedGraphDocument.Node> nodes = new ArrayList<>(graph.nodes());
-        for(var function : graph.functions()) nodes.addAll(function.nodes());
+    private void addGraph(Map<String, ComputerCraftPeripheralHub.Target> targets, List<AdvancedGraphDocument.Node> nodes){
         for(var node : nodes){
-            add(targets, node, ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData")));
-            add(targets, node, ControllerDiscoveryNode.fromTag(node.data().getCompound("SourceData")));
-            for(Tag tag : node.data().getList(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_COMPOUND)){
+            if(node.data().contains("TargetData", Tag.TAG_COMPOUND)) add(targets, node, ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData")));
+            if(node.data().contains("SourceData", Tag.TAG_COMPOUND)) add(targets, node, ControllerDiscoveryNode.fromTag(node.data().getCompound("SourceData")));
+            if(node.data().contains(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_LIST)) for(Tag tag : node.data().getList(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_COMPOUND)){
                 add(targets, node, ControllerDiscoveryNode.fromTag((CompoundTag)tag));
             }
         }

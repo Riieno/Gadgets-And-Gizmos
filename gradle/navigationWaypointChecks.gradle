@@ -1,0 +1,18 @@
+sourceSets {
+    navigationWaypointChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/NavigationWaypointChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+tasks.register('navigationWaypointChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('navigationWaypointChecksClasses')
+    classpath = sourceSets.navigationWaypointChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.NavigationWaypointChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('navigationWaypointChecks') }

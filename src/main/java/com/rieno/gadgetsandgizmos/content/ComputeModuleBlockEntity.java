@@ -39,6 +39,8 @@ import java.util.UUID;
 
 // Persist five independent single-item slots and the SCM packed underneath this module
 public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.Source,
+        com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source,
+        com.rieno.gadgetsandgizmos.lib.power.ElectricalConsumer,
         com.rieno.gadgetsandgizmos.lib.control.ControlModuleCarrier, com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockOutlineTargets.Source,
         com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers,
         com.rieno.gadgetsandgizmos.lib.blockentity.RemovableBlockLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers, BlockHoverDetails{
@@ -59,7 +61,18 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
             (slot, stack) -> validUpgrade(slot, stack), slot -> inventoryChanged(slot + 5));
     private BlockState upperState;
     private CompoundTag shipModuleData = new CompoundTag();
+    private static final double OVERCLOCK_IDLE_TEMPERATURE = 43;
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeThermalState thermal = new com.rieno.gadgetsandgizmos.lib.control.ComputeThermalState();
+    private boolean lastOverclocked, lastShutdown, localGravityActive;
+    private int lastThermalTemperature = Integer.MIN_VALUE, lastThermalDraw = -1, lastThermalEnergy = -1, lastThermalCoolant = -1;
+    private List<? extends com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source> powerCluster = List.of(this);
+    private final net.neoforged.neoforge.fluids.capability.IFluidHandler coolantFlow =
+            new com.rieno.gadgetsandgizmos.lib.control.ComputeCoolantFlow(this, () -> powerCluster);
+    public net.neoforged.neoforge.fluids.capability.IFluidHandler coolantFlow(){ return coolantFlow; }
+    private int requestedPower;
     private boolean loading;
+    private long inventoryRevision;
+    @Override public long inventoryRevision(){ return inventoryRevision; }
     private boolean contentsReleased;
     private final int[] mediaUsage = new int[10];
     private com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot monitorSnapshot = com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.NONE;
@@ -77,6 +90,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         upperState = state.getBlock().defaultBlockState();
         com.rieno.gadgetsandgizmos.lib.control.ComputeMediaIndicators.track(this);
         com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.track(this);
+        com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.track(this);
     }
     @Override public boolean computeMonitorEnabled(){
         return com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON_SPEC.isLoaded()
@@ -90,7 +104,129 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     }
     @Override public boolean enabled(){ return com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("compute_module"); }
     private static boolean validUpgrade(int slot, ItemStack stack){
+        if(slot == 4 && com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(stack, GravitationalAttunementEnchantment.KEY)) return true;
         return stack.is(UPGRADE_TAGS.get(slot)) && (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem item) || item.enabled());
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeThermalState thermalState(){ return thermal; }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputePowerDemand.Settings powerSettings(){
+        var config = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER;
+        boolean loaded = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded();
+        double ratio = com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.fePerWatt();
+        if(!Double.isFinite(ratio) || ratio <= 0) ratio = loaded ? config.computeFePerWatt.get() : 10;
+        return new com.rieno.gadgetsandgizmos.lib.control.ComputePowerDemand.Settings(
+                loaded ? config.computeTier1Watts.get() : 70, loaded ? config.computeTier2Watts.get() : 140,
+                loaded ? config.computeTier3Watts.get() : 240, ratio);
+    }
+    @Override public int loadFeAtLimit(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.overclockLoadFeAtLimit.get() : 20000;
+    }
+    @Override public void powerDemand(List<? extends com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source> modules, int energyPerTick){
+        powerCluster = modules;
+        requestedPower = energyPerTick;
+    }
+    @Override public net.neoforged.neoforge.energy.IEnergyStorage electricalInput(){ return thermal.energyInput(); }
+    @Override public List<? extends BlockEntity> electricalMembers(){
+        return powerCluster.stream().filter(BlockEntity.class::isInstance).map(BlockEntity.class::cast).toList();
+    }
+    @Override public double requiredVoltage(){ return 240; }
+    @Override public double demandWatts(){
+        return overclockSettings().enabled() && !thermal.shutdown()
+                ? com.rieno.gadgetsandgizmos.lib.control.ComputePowerDemand.watts(requestedPower, powerSettings()) : 0;
+    }
+    @Override public void synchronizePower(){
+        if(com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.available())
+            com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridConsumers.synchronize(this);
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Settings overclockSettings(){
+        var config = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER;
+        boolean loaded = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded();
+        double warmup = loaded ? config.overclockWarmupHeatMultiplier.get() : 4;
+        double sustained = loaded ? config.overclockSustainedHeatMultiplier.get() : 2.5;
+        double heat = (loaded ? config.overclockHeatPerFullLoad.get() : .1) * 1.1;
+        double start = loaded ? config.overclockHeatWarmupStart.get() : 40;
+        double end = Math.max(start + .01, loaded ? config.overclockHeatWarmupEnd.get() : 75);
+        heat *= com.rieno.gadgetsandgizmos.lib.control.ComputeThermalState.cpuHeatMultiplier(thermal.temperature(), warmup, sustained, start, end);
+        return new com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Settings(
+                loaded && config.moduleOverclocking.get(), loaded ? config.overclockFePerQuantum.get() : 10,
+                loaded ? config.overclockLoadQuantumMicros.get() : 5, loaded ? config.overclockMultiplier.get() : 1.25,
+                heat, loaded ? config.overclockPassiveCooling.get() : .0005);
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.Settings coolingSettings(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.coolingSettings()
+                : com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.Settings.DEFAULT;
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings boilerSettings(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.boilerSettings()
+                : com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings.DEFAULT;
+    }
+    @Override public int temperatureFeAtSeething(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.overclockTemperatureFeAtSeething.get() : 9500;
+    }
+    @Override public double temperatureFeReference(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.overclockTemperatureFeReference.get() : 90;
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings boilerCoolingSettings(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.boilerCoolingSettings()
+                : com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.BoilerSettings.TRANSFER_REFERENCE;
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeOverclockDemand.Settings demandSettings(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.demandSettings()
+                : com.rieno.gadgetsandgizmos.lib.control.ComputeOverclockDemand.Settings.DEFAULT;
+    }
+    @Override public double heatExponent(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.overclockHeatExponent.get() : 3;
+    }
+    @Override public com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.TransferSettings transferSettings(){
+        var settings = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.transferSettings()
+                : com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.TransferSettings.DEFAULT.withTemperatureBoostLimit(10);
+        return thermal.overclocked() ? settings.withAmbientTemperature(OVERCLOCK_IDLE_TEMPERATURE) : settings;
+    }
+    @Override public void thermalChanged(){
+        setChanged();
+        int temperature = (int)Math.round(thermal.temperature() * 10);
+        int draw = thermal.energyPerTick(), energy = thermal.energy().getEnergyStored(), coolant = thermal.coolantStored();
+        boolean changed = temperature != lastThermalTemperature || draw != lastThermalDraw || energy != lastThermalEnergy || coolant != lastThermalCoolant;
+        if(level != null && (lastOverclocked != thermal.overclocked() || lastShutdown != thermal.shutdown()
+                || changed && Math.floorMod(level.getGameTime() + worldPosition.asLong(), 20L) == 0)){
+            lastThermalTemperature = temperature; lastThermalDraw = draw; lastThermalEnergy = energy; lastThermalCoolant = coolant;
+            syncModule(6);
+        }
+        lastOverclocked = thermal.overclocked(); lastShutdown = thermal.shutdown();
+    }
+    public boolean hasGravityBook(){
+        return inventories().stream().anyMatch(slots -> com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(slots.getStackInSlot(4), GravitationalAttunementEnchantment.KEY));
+    }
+    @Override public void overclockTick(boolean active){
+        if(level == null || level.isClientSide) return;
+        if(active && !thermal.shutdown() && thermal.temperature() < OVERCLOCK_IDLE_TEMPERATURE){
+            thermal.synchronize(OVERCLOCK_IDLE_TEMPERATURE, false);
+        }
+        var body = active && hasGravityBook() ? com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containing(this) : null;
+        if(body == null) com.rieno.gadgetsandgizmos.lib.physics.SubLevelGravityEmitters.remove(this, level);
+        else com.rieno.gadgetsandgizmos.lib.physics.SubLevelGravityEmitters.publish(this, body, GravitationalAttunementEnchantment.configuredUp(body));
+        boolean next = body != null && com.rieno.gadgetsandgizmos.lib.physics.SubLevelGravityEmitters.active(body);
+        if(next != localGravityActive){ localGravityActive = next; syncModule(); }
+    }
+    private void addLocalGravityStatus(List<Component> lines){
+        if(level == null) return;
+        boolean installed = false, active = false;
+        for(var pos : multiblock().members()){
+            var module = find(level, pos);
+            if(module == null) continue;
+            installed |= module.hasGravityBook(); active |= module.localGravityActive;
+        }
+        if(installed) lines.add(Component.translatable("createthrusters.compute_module.local_gravity",
+                Component.translatable(active ? "createthrusters.compute_module.gravity_active" : "createthrusters.compute_module.gravity_inactive"))
+                .withStyle(active ? ChatFormatting.GREEN : ChatFormatting.GRAY));
     }
     @Override public @Nullable BlockHoverDetails.Details hoverDetails(Vec3 localHit){
         if(!enabled()) return null;
@@ -106,11 +242,13 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
             lines.add(Component.translatable("createthrusters.compute_module.hover.slot", selected.index() + 1).withStyle(ChatFormatting.AQUA));
             lines.add(selected.item().getHoverName().copy().withStyle(ChatFormatting.WHITE));
             if(layers.size() > 1) lines.add(moduleLayerLabel(selected.layer()));
+            addLocalGravityStatus(lines);
             lines.add(Component.translatable("createthrusters.compute_module.hover.remove").withStyle(ChatFormatting.GRAY));
             return new BlockHoverDetails.Details(lines, selected.shape(), 0x70D9FF);
         }
         lines.add(Component.translatable("block.createthrusters.compute_module").withStyle(ChatFormatting.AQUA));
         addClusterSummary(lines);
+        addLocalGravityStatus(lines);
         if(contents.isEmpty()) lines.add(Component.translatable("createthrusters.compute_module.hover.empty").withStyle(ChatFormatting.GRAY));
         for(int layer = 0; layer < layers.size(); layer++){
             int selectedLayer = layer;
@@ -151,6 +289,13 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
                 case SSD -> ssd += item.capacity();
                 case MINIDISK -> {}
             }
+        }
+        var operating = com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.telemetry(cluster);
+        if(Boolean.TRUE.equals(operating.get("overclocked")) || Boolean.TRUE.equals(operating.get("thermal_shutdown"))){
+            lines.add(Component.translatable(Boolean.TRUE.equals(operating.get("thermal_shutdown"))
+                    ? "createthrusters.compute_module.thermal_shutdown" : "createthrusters.compute_module.overclocked").withStyle(ChatFormatting.GOLD));
+            lines.add(Component.translatable("createthrusters.compute_module.temperature",
+                    String.format(java.util.Locale.ROOT, "%.1f", ((Number)operating.get("temperature")).doubleValue())).withStyle(ChatFormatting.WHITE));
         }
         if(cores > 0) lines.add(Component.translatable("createthrusters.compute_module.hover.cluster_cpu", cores, mhz).withStyle(ChatFormatting.WHITE));
         if(ram > 0) lines.add(Component.translatable("createthrusters.compute_module.hover.cluster_ram", bytes(ram)).withStyle(ChatFormatting.WHITE));
@@ -310,6 +455,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
 
     // Synchronize occupied parts and their default lights after a slot changes
     private void inventoryChanged(int slot){
+        inventoryRevision++;
         if(loading || level == null || level.isClientSide) return;
         boolean upper = slot >= 5;
         int idx = slot % 5;
@@ -327,11 +473,12 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         syncModule();
     }
 
-    private void syncModule(){
+    private void syncModule(){ syncModule(3); }
+    private void syncModule(int flags){
         setChanged();
         if(level == null || level.isClientSide) return;
         BlockEntity owner = level.getBlockEntity(worldPosition);
-        if(owner == this) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        if(owner == this) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), flags);
         else if(com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.save(this)) return;
         else if(owner instanceof com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntityProvider controller)
             controller.setEmbeddedBlockState(getBlockState(), null, saveWithFullMetadata(level.registryAccess()));
@@ -363,6 +510,8 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
 
     @Override protected void saveAdditional(CompoundTag tag, HolderLookup.Provider provider){
         super.saveAdditional(tag, provider);
+        tag.put("Thermal", thermal.save(provider));
+        tag.putBoolean("LocalGravityActive", localGravityActive);
         tag.put("Inventory", inventory.serializeNBT(provider));
         tag.putIntArray("MediaUsage", mediaUsage);
         if(getBlockState().getValue(ComputeModuleBlock.STACKED)){
@@ -373,6 +522,9 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     }
     @Override protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider){
         super.loadAdditional(tag, provider);
+        inventoryRevision++;
+        thermal.load(tag.getCompound("Thermal"), provider);
+        localGravityActive = tag.getBoolean("LocalGravityActive");
         loading = true;
         try{
             inventory.deserializeNBT(provider, tag.getCompound("Inventory"));

@@ -44,6 +44,8 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
 
     private final SharedCapacityFluidTank tank = new SharedCapacityFluidTank(CAPACITY, stack -> contentsChanged());
     private final IFluidHandler networkView = new NetworkView();
+    private final com.rieno.gadgetsandgizmos.lib.inventory.CombinedFluidTank combined =
+            new com.rieno.gadgetsandgizmos.lib.inventory.CombinedFluidTank(this::networkTanks);
     private boolean syncPending;
     // Faces separated with the wrench
     private byte separated;
@@ -53,6 +55,7 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
         private long tick = Long.MIN_VALUE;
         private final Set<BlockPos> processed = new HashSet<>();
         private final Map<BlockPos, List<BlackstonePipeBlockEntity>> networks = new HashMap<>();
+        private final Map<List<BlackstonePipeBlockEntity>, List<SharedCapacityFluidTank>> tanks = new HashMap<>();
     }
 
     public BlackstonePipeBlockEntity(BlockPos pos, BlockState state){
@@ -92,9 +95,16 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
                 frame.tick = tick;
                 frame.processed.clear();
                 frame.networks.clear();
+                frame.tanks.clear();
             }
             return frame;
         }
+    }
+
+    private List<SharedCapacityFluidTank> networkTanks(){
+        if(level == null) return List.of(tank);
+        var network = network();
+        return frame(level).tanks.computeIfAbsent(network, members -> members.stream().map(pipe -> pipe.tank).toList());
     }
 
     // Collect pipes joined to this one, where both pipes agree on the shared side
@@ -229,7 +239,8 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
             for(int idx = 0; idx < pipe.tank.getTanks(); idx++){
                 var stack = pipe.tank.getFluidInTank(idx);
                 if(stack.isEmpty()) continue;
-                var merged = res.stream().filter(val -> FluidStack.isSameFluidSameComponents(val, stack)).findFirst().orElse(null);
+                FluidStack merged = null;
+                for(var candidate : res) if(FluidStack.isSameFluidSameComponents(candidate, stack)){ merged = candidate; break; }
                 if(merged == null) res.add(stack.copy());
                 else merged.grow(stack.getAmount());
             }
@@ -299,10 +310,9 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
 
     // Every pipe in a run offers the whole run's fluids, so filtered smart pipes can pick any of them
     private final class NetworkView implements IFluidHandler{
-        @Override public int getTanks(){ return Math.max(1, contents(network()).size()); }
+        @Override public int getTanks(){ return combined.getTanks(); }
         @Override public FluidStack getFluidInTank(int tank){
-            var contents = contents(network());
-            return tank < 0 || tank >= contents.size() ? FluidStack.EMPTY : contents.get(tank);
+            return combined.getFluidInTank(tank).copy();
         }
         @Override public int getTankCapacity(int tank){
             var network = network();

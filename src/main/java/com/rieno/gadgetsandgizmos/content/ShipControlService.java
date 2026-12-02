@@ -59,6 +59,7 @@ interface ShipControlService{
     boolean isRestoringAfterLoad();
     ScmControlTelemetry goggleControlTelemetry();
     void tick();
+    default long simulatedLoadNanos(){ return 0; }
     boolean initializeControlModule();
     boolean rebuildConfiguredControlMap();
     void setDisplayProgressPreference(boolean enabled);

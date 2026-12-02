@@ -119,7 +119,6 @@ public final class AdvancedGraphNodeFactory {
             defaults.put("max_ray_length", graphDefault("number", 64.0D));
             defaults.put("rays_per_second", graphDefault("number", 20.0D));
             defaults.put("filter", graphDefault("string", ""));
-            defaults.put("filter_type", graphDefault("string", "blacklist"));
             defaults.put("mode", graphDefault("string", "Locked"));
             defaults.put("orientation_mode", graphDefault("string", "local"));
             defaults.put("auto_tracking", graphDefault("boolean", false));
@@ -129,7 +128,6 @@ public final class AdvancedGraphNodeFactory {
             data.put("Defaults", defaults);
             CompoundTag opts = new CompoundTag();
             for(var entry : Map.of("filter", com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.optionIds(),
-                    "filter_type", List.of("allowlist", "blacklist"),
                     "mode", List.of("Locked", "Sentry", "Manual"),
                     "orientation_mode", List.of("local", "global")).entrySet()){
                 ListTag vals = new ListTag();
@@ -432,6 +430,11 @@ public final class AdvancedGraphNodeFactory {
             defaults.put("output_limit", graphDefault("number", 1.0D));
             data.put("Defaults", defaults);
         }
+        if("local_redstone_input".equals(type)){
+            CompoundTag defaults = data.getCompound("Defaults");
+            defaults.put("face", graphDefault("direction", "north"));
+            data.put("Defaults", defaults);
+        }
         if (isPulseBehaviorInputType(type)) data.putString("PulseBehavior", "both");
         if ("variable_set".equals(type)) data.putString("Variable", safeContext.nextVariableName());
         if ("variable_get".equals(type) || "event_variable_change".equals(type)) {
@@ -595,6 +598,7 @@ public final class AdvancedGraphNodeFactory {
                 || "acc_display_external".equals(type)
                 || "acc_display_crn".equals(type)
                 || "acc_display_shipping_information".equals(type)
+                || "acc_display_compute_temperature".equals(type)
                 || "acc_display_scm_information".equals(type)) {
             CompoundTag defaults = data.getCompound("Defaults");
             defaults.put("visible", graphDefault("boolean", true));
@@ -619,6 +623,12 @@ public final class AdvancedGraphNodeFactory {
             defaults.put("height", graphDefault("number", 180.0D));
             defaults.put("scale", graphDefault("number", 1.0D));
             defaults.put("rotation", graphDefault("number", 0.0D));
+            data.put("Defaults", defaults);
+        }
+        if("local_gravity".equals(type)){
+            CompoundTag defaults = data.getCompound("Defaults");
+            defaults.put("active", graphDefault("boolean", true));
+            defaults.put("down", graphDefault("direction", "down"));
             data.put("Defaults", defaults);
         }
         if ("acc_display_mode".equals(type)) {

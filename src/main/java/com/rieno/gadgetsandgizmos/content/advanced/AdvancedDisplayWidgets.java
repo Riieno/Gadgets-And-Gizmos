@@ -52,10 +52,29 @@ var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.fin
 
     // Project unbound hologram widgets from their owning ACC instead of requiring a display
     public static boolean isUntargetedHologram(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value target){
-        return node != null && "acc_hologram_widget".equals(node.type())
-                && com.rieno.gadgetsandgizmos.lib.graph.GraphTargetSelection.resolveBinding(
-                        node.data().getCompound("TargetData"), target == null ? null : target.type(),
-                        target == null ? null : target.payload()).isEmpty();
+        return node != null && "acc_hologram_widget".equals(node.type());
+    }
+
+    private static void hologramControls(CompoundTag data){
+        var defaults = data.getCompound("Defaults");
+        if(!defaults.contains("locked", Tag.TAG_COMPOUND)) defaults.put("locked", AdvancedGraphDocument.Value.bool(false).toTag());
+        if(!defaults.contains("emissive", Tag.TAG_COMPOUND)) defaults.put("emissive", AdvancedGraphDocument.Value.bool(true).toTag());
+        data.put("Defaults", defaults);
+        var labels = data.getCompound("InputLabels");
+        if(!labels.contains("locked")) labels.putString("locked", "Lock/Unlock");
+        if(!labels.contains("emissive")) labels.putString("emissive", "Emissive");
+        data.put("InputLabels", labels);
+    }
+    public static boolean hologramLocked(AdvancedGraphDocument.Node node, java.util.function.Function<String, AdvancedGraphDocument.Value> values){
+        if(node == null || !"acc_hologram_widget".equals(node.type())) return false;
+        var value = values.apply("locked");
+        return value != null && value.asBoolean();
+    }
+
+    public static boolean hologramEmissive(AdvancedGraphDocument.Node node, java.util.function.Function<String, AdvancedGraphDocument.Value> values){
+        if(node == null || !"acc_hologram_widget".equals(node.type())) return false;
+        var value = values.apply("emissive");
+        return value == null || value.asBoolean();
     }
 
     public static void initialize(String type, CompoundTag data){
@@ -64,14 +83,23 @@ var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.fin
         data.put("WidgetElements", new ListTag());
         CompoundTag defaults = data.getCompound("Defaults");
         LEGACY_PORTS.forEach(defaults::remove);
-        addProjectionDefaults(type, data, defaults);
+        if("acc_hologram_widget".equals(type)){
+            com.rieno.gadgetsandgizmos.lib.display.HologramPlane.migrateInputs(data);
+            int pixels = com.rieno.gadgetsandgizmos.lib.display.HologramPlane.DEFAULT_PIXELS;
+            data.putInt("WidgetWidth", pixels); data.putInt("WidgetHeight", pixels);
+        }
         data.put("Defaults", defaults);
+        if("acc_hologram_widget".equals(type)) hologramControls(data);
         clearTitle(data);
     }
 
     public static void migrate(AdvancedGraphDocument.Node node, List<AdvancedGraphDocument.Edge> edges){
         CompoundTag data = node.data();
         clearTitle(data);
+        if("acc_hologram_widget".equals(node.type())) hologramControls(data);
+        if("acc_hologram_widget".equals(node.type()) && com.rieno.gadgetsandgizmos.lib.display.HologramPlane.migrateInputs(data)){
+            edges.removeIf(edge -> node.id().equals(edge.toNode()) && com.rieno.gadgetsandgizmos.lib.display.HologramPlane.LEGACY_INPUTS.contains(edge.toPort()));
+        }
         edges.removeIf(edge -> node.id().equals(edge.toNode()) && "label".equals(edge.toPort()));
         if(data.getBoolean("DesignerWidget")) return;
         Set<String> connected = new HashSet<>();
@@ -97,7 +125,7 @@ var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.fin
             if(connected.contains(port)) inputs.putString(port, legacyType(port));
         }
         data.put("WidgetElements", elements); data.put("DynamicInputs", inputs);
-        addProjectionDefaults(node.type(), data, defaults);
+
         data.put("Defaults", defaults);
         data.remove("WidgetType"); data.putBoolean("DesignerWidget", true);
     }
@@ -123,25 +151,6 @@ var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.fin
         if("image".equals(port)) return "image";
         if("label".equals(port)) return "string";
         return port.endsWith("color") ? "color" : "number";
-    }
-
-    private static void addProjectionDefaults(String type, CompoundTag data, CompoundTag defaults){
-        if(!"acc_hologram_widget".equals(type)) return;
-        put(defaults, "offset_x", 0); put(defaults, "offset_y", 0); put(defaults, "offset_z", 0.25);
-        put(defaults, "size_x", Math.max(1, data.getInt("WidgetWidth")) / (double)com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
-        put(defaults, "size_y", Math.max(1, data.getInt("WidgetHeight")) / (double)com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK);
-        put(defaults, "projection_rotation", 0);
-        CompoundTag labels = data.getCompound(AdvancedGraphCatalog.INPUT_LABELS_TAG);
-        labels.putString("offset_x", "Offset Right (blocks)");
-        labels.putString("offset_y", "Offset Up (blocks)");
-        labels.putString("offset_z", "Offset Outward (blocks)");
-        labels.putString("size_x", "Width (blocks)"); labels.putString("size_y", "Height (blocks)");
-        labels.putString("projection_rotation", "Projection Rotation (degrees)");
-        data.put(AdvancedGraphCatalog.INPUT_LABELS_TAG, labels);
-    }
-
-    private static void put(CompoundTag defaults, String port, double value){
-        if(!defaults.contains(port)) defaults.put(port, AdvancedGraphDocument.Value.number(value).toTag());
     }
 
     private static AdvancedGraphDocument.Value stored(CompoundTag defaults, String port){

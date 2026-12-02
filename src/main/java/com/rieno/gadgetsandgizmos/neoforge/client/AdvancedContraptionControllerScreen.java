@@ -2642,17 +2642,22 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     }
 
     private boolean computeAdviceAvailable(){
-        return draft != null && com.rieno.gadgetsandgizmos.lib.control.ComputeBudgetAdvice.exhausted(
-                computeBudget(), draft.totalNodeCount(), draft.totalEdgeCount());
+        return draft != null && (computeOverclockBadge() || com.rieno.gadgetsandgizmos.lib.control.ComputeBudgetAdvice.exhausted(
+                computeBudget(), draft.totalNodeCount(), draft.totalEdgeCount()));
     }
 
+    private boolean computeOverclockBadge(){ return draft != null && computeBudget().usingOverclock(draft.totalNodeCount(), draft.totalEdgeCount()); }
+
+    private String computeAdviceLabel(){ return computeOverclockBadge() ? "Overclocked" : "Upgrades"; }
+
     private String computeAdviceText(){
+        if(computeOverclockBadge()) return "CPU: " + computeBudget().cpuUsageText() + "\nUsing powered CPU headroom above the base limit. RAM and storage capacities are unchanged.";
         return com.rieno.gadgetsandgizmos.lib.client.ui.ComputeBudgetHelp.text(computeBudget(),
                 draft.totalNodeCount(), draft.totalEdgeCount(), "createthrusters");
     }
 
     private UiRect computeAdviceBounds(){
-        int buttonWidth = font.width("Upgrades") + 16;
+        int buttonWidth = font.width(computeAdviceLabel()) + 16;
         UiRect status = v2Ui ? v2CanvasStatusBounds() : new UiRect(graphLeft() + 62, graphBottom() - 27, 0, 19);
         int x = status.right() + 4, y = status.bottom() - 19;
         if(x + buttonWidth > graphRight() - 140){ x = status.x(); y = status.y() - 23; }
@@ -2663,14 +2668,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(!computeAdviceAvailable()) return;
         var button = computeAdviceBounds();
         AdvancedControllerV2Theme.drawPanel(graphics, button.x(), button.y(), button.width(), button.height());
-        graphics.drawString(font, "Upgrades", button.x() + 8, button.y() + 6, AdvancedControllerV2Theme.DANGER, false);
+        graphics.drawString(font, computeAdviceLabel(), button.x() + 8, button.y() + 6, computeOverclockBadge() ? 0xFFFFC34D : AdvancedControllerV2Theme.DANGER, false);
         if(button.contains(mouseX, mouseY)) graphics.renderTooltip(font,
-                Component.literal("Show upgrades needed to get below 100%"), mouseX, mouseY);
+                Component.literal(computeOverclockBadge() ? "CPU: " + computeBudget().cpuUsageText() : "Show upgrades needed to get below 100%"), mouseX, mouseY);
     }
 
     private void openComputeAdvice(){
         computeAdviceOpen = true;
-        explanationModal = new PlainTextModal(Component.literal("Required Compute Upgrades"), computeAdviceText(), Component.literal("Copy"))
+        explanationModal = new PlainTextModal(Component.literal(computeAdviceLabel()), computeAdviceText(), Component.literal("Copy"))
                 .withAppearance(CTHelpModalAppearance.EXPLANATION);
         contextMenu = null;
         clearTextFocus();
@@ -6305,7 +6310,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Show each required compute resource in the canvas's top right, matching the FPS readout
     private void drawComputeBudget(GuiGraphics graphics){
-        if(v2Ui || draft == null || !computeBudget().required().any()) return;
+        if(v2Ui || draft == null || !(computeBudget().required().any() || computeBudget().overclocked())) return;
         int right = Math.min(graphRight(), rightSidebarHandleX()) - 5;
         // Sit below the graph search bar whenever it is shown in the same corner
         int y = graphSearchVisible() ? graphSearchBounds().y() + graphSearchBounds().height() + 6 : graphTop() + 5;
@@ -12136,7 +12141,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Get the compute readouts shown in the V2 status panel while requirements are enabled
     private List<com.rieno.gadgetsandgizmos.lib.control.ComputeBudget.Line> v2StatusMetrics(){
-        if(draft == null || !computeBudget().required().any()) return List.of();
+        if(draft == null || !(computeBudget().required().any() || computeBudget().overclocked())) return List.of();
         return computeBudgetExpanded ? computeBudget().lines(draft.totalNodeCount(), draft.totalEdgeCount())
                 : computeBudget().compactLines(draft.totalNodeCount(), draft.totalEdgeCount());
     }
@@ -16910,17 +16915,16 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         for (int row = 0; row < visibleRows; row++) {
             String option = optionDropdown.options().get(scroll + row);
             boolean cameraFilter = isCameraFilterInput(node, optionDropdown.port());
-            boolean selected = cameraFilter ? cameraFilterEntries(node).contains(option) : option.equals(current);
+            boolean selected = cameraFilter ? cameraFilter(node).allowsCategory(com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.find(option)) : option.equals(current);
             if (selected) renderControllerOption(graphics, optionDropdown.x() + 2, y,
                     optionDropdown.width() - 4, OPTION_DROPDOWN_ITEM_HEIGHT - 2, 0xFF5D9FE3, true);
             String shown = cameraFilter ? com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.find(option).label()
                     : functionPort ? humanPort(option) : optionDropdown.property()
                     ? propertyOptionLabel(node, optionDropdown.port(), option)
                     : inputOptionLabel(node, optionDropdown.port(), option);
-            if(cameraFilter) GuiControlPreviews.drawBooleanSwitch(graphics,
-                    optionDropdown.x() + optionDropdown.width() - (maximumScroll > 0 ? 10 : 2), y,
-                    OPTION_DROPDOWN_ITEM_HEIGHT, selected, 1);
-            graphics.drawString(font, font.plainSubstrByWidth(shown, Math.max(8, textWidth - (cameraFilter ? 28 : 0))),
+            if(cameraFilter) com.rieno.gadgetsandgizmos.lib.client.ui.AllowDenyControl.draw(graphics, font,
+                    optionDropdown.x() + optionDropdown.width() - (maximumScroll > 0 ? 14 : 6), y, selected);
+            graphics.drawString(font, font.plainSubstrByWidth(shown, Math.max(8, textWidth - (cameraFilter ? com.rieno.gadgetsandgizmos.lib.client.ui.AllowDenyControl.WIDTH : 0))),
                     optionDropdown.x() + 8, y + 5,
                     selected ? nodeValueTextColor() : 0xFFE0EDF4, false);
             y += OPTION_DROPDOWN_ITEM_HEIGHT;
@@ -16984,10 +16988,13 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             if (node != null) {
                 String option = dropdown.options().get(idx);
                 if(isCameraFilterInput(node, dropdown.port())){
+                    int right = dropdown.x() + dropdown.width() - (scrollbar != null ? 14 : 6);
+                    if(mouseX < right - com.rieno.gadgetsandgizmos.lib.client.ui.AllowDenyControl.WIDTH) return true;
+                    var category = com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.find(option);
+                    boolean allow = com.rieno.gadgetsandgizmos.lib.client.ui.AllowDenyControl.selectsAllow(mouseX, right);
+                    if(cameraFilter(node).allowsCategory(category) == allow) return true;
                     checkpoint();
-                    Set<String> entries = new LinkedHashSet<>(cameraFilterEntries(node));
-                    if(!entries.remove(option)) entries.add(option);
-                    putInputDefault(node, "filter", "string", String.join(",", entries));
+                    putInputDefault(node, "filter", "string", cameraFilter(node).withCategory(category, allow).asText());
                     syncInspector();
                     return true;
                 }
@@ -17064,7 +17071,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 || "createthrusters:time".equals(node.type()) && "timezone".equals(port)
                 || "createthrusters:dimension_pressure".equals(node.type()) && "dimension".equals(port);
         int maximumWidth = searchable ? 232 : 158;
-        int dropdownWidth = Math.max(isCameraFilterInput(node, port) ? 158 : 54, Math.min(maximumWidth,
+        int dropdownWidth = Math.max(isCameraFilterInput(node, port) ? 224 : 54, Math.min(maximumWidth,
                 Math.max((int) Math.round(width), maximumWidth == 232 ? 232 : 54)));
         int left = Mth.clamp((int) Math.round(x), layoutLeft() + 4,
                 Math.max(layoutLeft() + 4, layoutRight() - dropdownWidth - 4));
@@ -17269,6 +17276,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Get the property option label
     private String inputOptionLabel(AdvancedGraphDocument.Node node, String port, String option){
+        if(node != null && node.type().startsWith("local_redstone") && "face".equals(port))
+            return com.rieno.gadgetsandgizmos.lib.control.LocalFaceLabels.label(option);
         if("createthrusters:convert_unit".equals(node.type())){
             return com.rieno.gadgetsandgizmos.lib.control.math.UnitConversions.label(option);
         }
@@ -21759,6 +21768,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Check if the node available is in the editor
     private boolean isNodeAvailableInEditor(String type) {
+        if("local_gravity".equals(type)){
+            var controller = menu.getMenuConfigTargetBlockEntity();
+            return controller != null && controller.hasLocalGravityModule();
+        }
         if(com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.node(type)){
             var controller = menu.getMenuConfigTargetBlockEntity();
             return controller != null && controller.hasComputeClusters();
@@ -23697,6 +23710,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Get the input value label
     private String inputValueLabel(AdvancedGraphDocument.Node node, String port, String type) {
+        if(node != null && node.type().startsWith("local_redstone") && "face".equals(port))
+            return inputOptionLabel(node, port, inputString(node, port, inputOptions(node, port).getFirst()));
         if("split_string".equals(node.type()) && "mode".equals(port)){
             return GraphStringOperations.SplitMode.fromId(inputString(node, port, "")).id();
         }
@@ -23708,12 +23723,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 resolvedDisplayPortType(node, port, false, new HashSet<>()))) return inputNumberLabel(node, port);
         if(isChatRecipientsInput(node, port)) return valueOrUnset(chatRecipientsText(node));
         if(isCameraFilterInput(node, port)){
-            Set<String> entries = cameraFilterEntries(node);
-            String selected = com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.optionIds().stream()
-                    .filter(entries::contains)
-                    .map(id -> com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.find(id).label())
+            var filter = cameraFilter(node);
+            return com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category.optionIds().stream()
+                    .map(com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Category::find)
+                    .map(category -> category.label() + ": " + (filter.allowsCategory(category) ? "ALLOW" : "DENY"))
                     .collect(java.util.stream.Collectors.joining(", "));
-            return selected.isEmpty() ? "None" : selected;
         }
         if ("color".equals(type)) return String.format("#%08X", graphInputColor(node, port));
         if ("desmos_plot_point".equals(node.type()) && "x_functionality".equals(port)) {
@@ -25711,6 +25725,11 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
 
     // Get the input options
     private List<String> inputOptions(AdvancedGraphDocument.Node node, String port) {
+        if(node != null && node.type().startsWith("local_redstone") && "face".equals(port)){
+            return "local_redstone_input".equals(node.type())
+                    ? List.of("all", "north", "east", "south", "west", "up", "down")
+                    : List.of("north", "east", "south", "west", "up", "down");
+        }
         if(node != null && "createthrusters:dimension_pressure".equals(node.type()) && "dimension".equals(port)){
             return com.rieno.gadgetsandgizmos.lib.graph.DimensionPressureGraphNode.dimensionOptions(
                     minecraft == null || minecraft.getConnection() == null ? List.of() : minecraft.getConnection().levels());
@@ -25778,11 +25797,11 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         return node != null && "camera".equals(node.type()) && "filter".equals(port);
     }
 
-    // Read selected categories without treating an empty blacklist as a selection
-    private Set<String> cameraFilterEntries(AdvancedGraphDocument.Node node){
-        return com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Filter.fromValue(
-                GraphValue.string(inputPayload(node, "filter").getString("Value")),
-                false).entries();
+    // Keep saved allowlists and custom entries while editing independent category choices
+    private com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.Filter cameraFilter(AdvancedGraphDocument.Node node){
+        CompoundTag encoded = com.rieno.gadgetsandgizmos.lib.graph.GraphInputDefaults.configuredValue(node.data(), "filter");
+        return com.rieno.gadgetsandgizmos.lib.view.GraphViewFilters.read(node.data(),
+                encoded.isEmpty() ? GraphValue.string("") : GraphRuntime.toLibraryValue(AdvancedGraphDocument.Value.fromTag(encoded)));
     }
 
     // List task-event names exposed by the controller's dedicated Worker Graph.
@@ -27252,7 +27271,16 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
 
     // Get the HUD node
     private AdvancedGraphDocument.Node hudNode() {
-        return findNode(hudNodeId);
+        var node = findNode(hudNodeId);
+        syncHologramWidgetCanvas(node);
+        return node;
+    }
+
+    // Match the saved plane's pixel space without resizing the authored widgets.
+    private void syncHologramWidgetCanvas(AdvancedGraphDocument.Node node){
+        if(node == null || !"acc_hologram_widget".equals(node.type())) return;
+        var controller = menu.getMenuConfigTargetBlockEntity();
+        if(controller != null && controller.hologramPlane(node.id()).updateCanvas(node.data())) simulatedDraft = null;
     }
 
     // Get the HUD element
@@ -27267,6 +27295,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
     // Open the HUD
     private void openHud(AdvancedGraphDocument.Node node) {
         if (!isAdvancedHudNode(node)) return;
+        syncHologramWidgetCanvas(node);
         if(hudColorPicker != null) hudColorPicker.cancel();
         clearTextFocus();
         hudDisplayTaskbarPixels = 0;
@@ -28785,9 +28814,9 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 width = snapGraphCoordinate(width);
                 height = snapGraphCoordinate(height);
             }
-            int nextWidth = Mth.clamp((int)Math.round(width), 1, allowsOffSurfaceLayout(node) ? 4096
+            int nextWidth = Mth.clamp((int)Math.round(width), 1, allowsOffSurfaceLayout(node) ? com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS
                     : Math.max(1, WidgetCanvasProjection.canvasWidth(node.data()) - elm.getInt("X")));
-            int nextHeight = Mth.clamp((int)Math.round(height), 1, allowsOffSurfaceLayout(node) ? 4096
+            int nextHeight = Mth.clamp((int)Math.round(height), 1, allowsOffSurfaceLayout(node) ? com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS
                     : Math.max(1, WidgetCanvasProjection.canvasHeight(node.data()) - elm.getInt("Y")));
             elm.putInt("W", nextWidth);
             elm.putInt("H", nextHeight);
@@ -28806,10 +28835,10 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
             x = snapGraphCoordinate(x);
             y = snapGraphCoordinate(y);
         }
-        int min = allowsOffSurfaceLayout(node) ? -4096 : 0;
-        int maxX = allowsOffSurfaceLayout(node) ? 4096
+        int min = allowsOffSurfaceLayout(node) ? -com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS : 0;
+        int maxX = allowsOffSurfaceLayout(node) ? com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS
                 : Math.max(0, WidgetCanvasProjection.canvasWidth(node.data()) - elm.getInt("W"));
-        int maxY = allowsOffSurfaceLayout(node) ? 4096
+        int maxY = allowsOffSurfaceLayout(node) ? com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS
                 : Math.max(0, WidgetCanvasProjection.canvasHeight(node.data()) - elm.getInt("H"));
         int nextX = Mth.clamp((int)Math.round(x), min, maxX);
         int nextY = Mth.clamp((int)Math.round(y), min, maxY);
@@ -29879,9 +29908,9 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         }
         if (allowsOffSurfaceLayout(node)) {
             elm.putInt("X", Mth.clamp(elm.getInt("X") + HUD_PASTE_OFFSET,
-                    -4096, 4096));
+                    -com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS, com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS));
             elm.putInt("Y", Mth.clamp(elm.getInt("Y") + HUD_PASTE_OFFSET,
-                    -4096, 4096));
+                    -com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS, com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_PIXELS));
         } else {
             int maxX = Math.max(0, WidgetCanvasProjection.canvasWidth(node.data()) - elementWidth);
             int maxY = Math.max(0, WidgetCanvasProjection.canvasHeight(node.data()) - elementHeight);
@@ -31321,6 +31350,8 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
     private String graphValueLabel(AdvancedGraphDocument.Node node, AdvancedGraphLiveValue val, String type) {
         if (val == null) return "...";
         String displayType = "any".equals(type) ? val.type() : type;
+        if(node != null && node.type().startsWith("local_redstone") && "direction".equals(displayType))
+            return valueOrUnset(com.rieno.gadgetsandgizmos.lib.control.LocalFaceLabels.label(val.textValue()));
         return switch (displayType) {
             case "boolean" -> val.booleanValue() ? "true" : "false";
             case "number", "integer", "int", "float", "double" -> nodeNumber(node, val.numberValue());
@@ -31333,6 +31364,8 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
     private String graphValueLabel(AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value val, String type) {
         if (val == null) return "...";
         String displayType = "any".equals(type) ? val.type() : type;
+        if(node != null && node.type().startsWith("local_redstone") && "direction".equals(displayType))
+            return valueOrUnset(com.rieno.gadgetsandgizmos.lib.control.LocalFaceLabels.label(val.asString()));
         return switch (displayType) {
             case "boolean" -> val.asBoolean() ? "true" : "false";
             case "number", "integer", "int", "float", "double" -> nodeNumber(node, val.asNumber());

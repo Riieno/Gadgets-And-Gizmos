@@ -20,6 +20,7 @@ public final class CTBlockEntityDataAdapters {
         registered = true;
         BlockEntityDataAdapterRegistry.register(200, new PowerGridDataAdapter());
         BlockEntityDataAdapterRegistry.register(100, new VanillaSignDataAdapter());
+        BlockEntityDataAdapterRegistry.register(100, new com.rieno.gadgetsandgizmos.lib.probe.LecternDataAdapter());
         if(net.neoforged.fml.ModList.get().isLoaded("create")) com.rieno.gadgetsandgizmos.compat.create.CreateControllerDataAdapters.register();
         if(net.neoforged.fml.ModList.get().isLoaded("sable") && net.neoforged.fml.ModList.get().isLoaded("simulated")) com.rieno.gadgetsandgizmos.compat.simulated.PhysicsControllerDataAdapters.register();
         BlockEntityDataAdapterRegistry.register(100, new SynaxisDataAdapter());

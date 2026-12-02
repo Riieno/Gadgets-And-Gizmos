@@ -65,6 +65,7 @@ final class ControllerSqliteStore {
     private static final com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore LUA_SOURCES =
             new com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore("Lua_Nodes", "LuaSource", "LuaSourceRef");
     private static final Map<Path, Connection> CONNECTIONS = new LinkedHashMap<>();
+    private static final Map<MinecraftServer, Path> DATABASE_PATHS = new java.util.WeakHashMap<>();
     private static final ControllerSqliteLinkerTargetCache LINKER_TARGET_CACHE = new ControllerSqliteLinkerTargetCache();
     private static final Map<Connection, Map<String, ControllerSqliteControllerWriteState>> CONTROLLER_WRITE_CACHE =
             new IdentityHashMap<>();
@@ -1087,6 +1088,7 @@ final class ControllerSqliteStore {
             }
         }
         CONNECTIONS.clear();
+        DATABASE_PATHS.clear();
         LINKER_TARGET_CACHE.clearAll();
         CONTROLLER_WRITE_CACHE.clear();
     }
@@ -1098,7 +1100,7 @@ final class ControllerSqliteStore {
             return null;
         }
         try {
-            Path normalized = path.toAbsolutePath().normalize();
+            Path normalized = path;
             Connection existing = CONNECTIONS.get(normalized);
             if (existing != null && !existing.isClosed()) {
                 return existing;
@@ -1422,16 +1424,10 @@ final class ControllerSqliteStore {
 
     // Get the controller data for storage
     static CompoundTag controllerDataForStorage(@Nullable CompoundTag controllerData) {
-        CompoundTag copy = controllerData == null ? new CompoundTag() : controllerData.copy();
-        copy.remove("AdvancedDraftGraph");
-        copy.remove("AdvancedActiveGraph");
-        copy.remove("AdvancedGraphVersions");
-        copy.remove("PlotPoints");
-        copy.remove(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID);
-        copy.remove(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_REVISION);
-        copy.remove(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_HASH);
-        copy.remove(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_STORAGE_VERSION);
-        return copy;
+        return com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagCopies.copyExcept(controllerData, Set.of(
+                "AdvancedDraftGraph", "AdvancedActiveGraph", "AdvancedGraphVersions", "PlotPoints",
+                ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID, ControllerManifestStore.TAG_CONTROLLER_MANIFEST_REVISION,
+                ControllerManifestStore.TAG_CONTROLLER_MANIFEST_HASH, ControllerManifestStore.TAG_CONTROLLER_MANIFEST_STORAGE_VERSION));
     }
 
     // Get the controller graph history
@@ -2218,7 +2214,7 @@ final class ControllerSqliteStore {
         if (server == null) {
             return null;
         }
-        return server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(DATABASE_NAME);
+        return DATABASE_PATHS.computeIfAbsent(server, owner -> owner.getWorldPath(LevelResource.ROOT).resolve("data").resolve(DATABASE_NAME).toAbsolutePath().normalize());
     }
 
     // Get the current server

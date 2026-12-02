@@ -79,6 +79,9 @@ public final class AdvancedGraphPortNormalizer {
 
     public static void normalize(List<AdvancedGraphDocument.Node> nodes,
                                  List<AdvancedGraphDocument.Edge> edges) {
+        for(var node : nodes){
+            if("camera".equals(node.type())) com.rieno.gadgetsandgizmos.lib.view.GraphViewFilters.retainLegacyInput(node.id(), node.data(), edges);
+        }
         synchronizeReroutes(nodes, edges);
         edges.removeIf(edge -> !validEdge(nodes, edge));
         synchronizeReroutes(nodes, edges);

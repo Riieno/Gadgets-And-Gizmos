@@ -59,17 +59,17 @@ if(target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterB
                 () -> (net.minecraft.server.level.ServerLevel)controller.getLevel(),
                 () -> com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(controller,
                         net.minecraft.world.phys.Vec3.atCenterOf(controller.getBlockPos())),
-                new AdvancedContraptionControllerPeripheral(controller), () -> { bridge.hub.refresh(); return bridge.hub.devices(); });
+                new AdvancedContraptionControllerPeripheral(controller), () -> { bridge.refresh(); return bridge.hub.devices(); });
     }
 
     // Read completion metadata through the same hub used by peripheral.wrap
     public static List<com.rieno.gadgetsandgizmos.lib.script.ScriptPeripheral> peripherals(AdvancedContraptionControllerBlockEntity controller){
-        var bridge = ComputerCraftPeripheralBridge.of(controller); bridge.hub.refresh(); return bridge.hub.catalog();
+        var bridge = ComputerCraftPeripheralBridge.of(controller); bridge.refresh(); return bridge.hub.catalog();
     }
 
     public static net.minecraft.nbt.CompoundTag peripheralCatalog(AdvancedContraptionControllerBlockEntity controller){
         var bridge = ComputerCraftPeripheralBridge.of(controller);
-        bridge.hub.refresh();
+        bridge.refresh();
         var tag = new net.minecraft.nbt.CompoundTag(); var peripherals = new net.minecraft.nbt.ListTag(); var targets = new net.minecraft.nbt.ListTag();
         bridge.hub.catalog().forEach(peripheral -> peripherals.add(peripheral.toTag()));
 

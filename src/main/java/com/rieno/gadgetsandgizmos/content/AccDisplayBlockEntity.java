@@ -1062,7 +1062,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
                 || "acc_display_camera_source".equals(contentNode.type())
                 || "acc_display_plotter".equals(contentNode.type())
                 || isShippingInformationNode(contentNode)
-                || "acc_display_scm_information".equals(contentNode.type()))) {
+                || ("acc_display_compute_temperature".equals(contentNode.type()) || "acc_display_scm_information".equals(contentNode.type())))) {
             return false;
         }
         var widget = root.surfaceWidgetAt(graph.nodes(), point);
@@ -1946,7 +1946,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
                         || "acc_display_external".equals(node.type())
                         || "acc_display_camera_source".equals(node.type())
                         || isShippingInformationNode(node)
-                        || "acc_display_scm_information".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))
+                        || ("acc_display_compute_temperature".equals(node.type()) || "acc_display_scm_information".equals(node.type())) || "acc_display_compute_module_stats".equals(node.type()))
                 .toList();
         boolean sharedValuesRequired = widgetsVisible || standaloneNodes.isEmpty() || standaloneNodes.stream()
                 .anyMatch(node -> "acc_display_graph".equals(node.type())
@@ -2018,7 +2018,14 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
                     com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.monitor(selected).toTag());
             return frame;
         }
-        if (contentNode != null && "acc_display_scm_information".equals(contentNode.type())) {
+        if(contentNode != null && "acc_display_compute_temperature".equals(contentNode.type())){
+            frame.putString("State", "compute"); frame.putString("ContentNode", contentNode.id());
+            frame.put(com.rieno.gadgetsandgizmos.lib.control.ComputeMonitorSnapshot.TAG,
+                    com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.monitor(
+                            com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.map(controller.computeClusterStatistics().get("total"))).toTag());
+            return frame;
+        }
+        if (contentNode != null && ("acc_display_compute_temperature".equals(contentNode.type()) || "acc_display_scm_information".equals(contentNode.type()))) {
             frame.putString("State", "crn");
             populateScmFrame(frame, controller, contentNode, inputs, outputs);
             putContentLayout(frame, contentNode, inputs, outputs);
@@ -2146,6 +2153,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             case "acc_display_camera_source" -> "Camera";
             case "acc_display_crn" -> "ACC Display Ship Information";
             case "acc_display_shipping_information" -> "ACC Display Shipping Information";
+            case "acc_display_compute_temperature" -> "Compute Temperature";
             case "acc_display_scm_information" -> "ACC Display SCM Information";
             default -> "ACC";
         };
@@ -2651,6 +2659,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     }
 
     private boolean targetsThisDisplay(AdvancedGraphDocument.Node node, @Nullable AdvancedGraphDocument.Value runtimeTarget){
+        if(node != null && "acc_hologram_widget".equals(node.type())) return false;
         if (node == null) {
             return false;
         }

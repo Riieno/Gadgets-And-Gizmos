@@ -65,6 +65,7 @@ import com.rieno.gadgetsandgizmos.lib.navigation.TrafficCoordinator;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicalConnectionApi;
 import com.rieno.gadgetsandgizmos.lib.navigation.RouteTrafficPriority;
 import com.rieno.gadgetsandgizmos.lib.navigation.SablePathfinder;
+import com.rieno.gadgetsandgizmos.lib.navigation.WaypointCapture;
 import com.rieno.gadgetsandgizmos.lib.navigation.SplineMagnetism;
 import com.rieno.gadgetsandgizmos.lib.navigation.SplineConstraintFrame;
 import com.rieno.gadgetsandgizmos.lib.navigation.SplineRouteGeometry;
@@ -111,6 +112,7 @@ import com.rieno.gadgetsandgizmos.lib.scm.ScmTarget;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmOrientation;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmControlAxes;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmAngleControl;
+import com.rieno.gadgetsandgizmos.lib.scm.ScmAttitudeControl;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmGroundSteering;
 import com.rieno.gadgetsandgizmos.lib.scm.AutopilotDebugSnapshot;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmControlTelemetry;
@@ -2554,7 +2556,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                 return adoptObstacleDetour(state, prefix, rejoin, target, position, gameTime,
                         mergeSegment, mergeFraction, forward, false);
             }
-            if(!state.queuedObstacleDetour.finished()) return null;
+            if(!state.queuedObstacleDetour.finished()) return NavigationGuidance.stopped(position);
             state.queuedObstacleDetour = null;
             state.obstacleDetourValidator.release();
             state.obstacleDetourValidator = null;
@@ -2571,6 +2573,9 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             return adoptObstacleDetour(state, result.waypoints().stream().map(SablePathfinder.Waypoint::position).toList(),
                     rejoin, target, position, gameTime, mergeSegment, mergeFraction, forward, ground);
         }
+        // An airship can hold while its complete bypass is validated; other craft retain their live guidance
+        if(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID) && !state.queuedSableRoute.finished())
+            return NavigationGuidance.stopped(position);
         if(!ground && !state.queuedSableRoute.finished()){
             Vec3 control = state.queuedRouteTrackingTarget(position, false, Math.max(0.75D, step));
             if(control != null && sableRouteSegment(position, control, ctx, hull, false,
@@ -3366,6 +3371,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         cachedSimulationMetrics = SimulationMetrics.EMPTY;
         rootSubLevel = null;
         map = null;
+        cacheSimulatedWork();
         activeAssemblyMap = null;
         activeAssemblyPrimaryMap = null;
         activeAssemblyTopology = null;
@@ -3488,9 +3494,45 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     }
 
     // Update the ship control module
+    private boolean computeThermalShutdown, simulatedWorkRunning;
+
+    private com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.Workload simulatedWork =
+            com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.Workload.EMPTY;
+
+    // Rebuild only when a control map is loaded, initialized, replaced or cleared
+    private void cacheSimulatedWork(){
+        if(map == null){
+            simulatedWork = com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.Workload.EMPTY;
+            return;
+        }
+        var work = new com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.ScmWork(
+                map.units().size(),map.bearings().size(),calibrationSubLevels.size(),0,false,0);
+        simulatedWork = com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.scmWork(work,map.id().hashCode());
+    }
+
+    public long simulatedLoadNanos(){
+        Level level = controller.getLevel();
+        if(shutdownPrepared || computeThermalShutdown || !simulatedWorkRunning || level == null || level.isClientSide) return 0;
+        return simulatedWork.sample(level.getGameTime(),
+                com.rieno.gadgetsandgizmos.config.CTConfigs.Server.simulatedWorkMultiplier());
+    }
+
     public void tick() {
+        simulatedWorkRunning = false;
         Level level = controller.getLevel();
         if(shutdownPrepared || level == null || level.isClientSide || !controller.isControllerRuntimeLoaded()) return;
+        if(com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.shutdown(controller.getComputeModules())){
+            if(!computeThermalShutdown){
+                stopActuators();
+                releaseControlAuthority();
+                appliedControlValues.clear(); regulatedFaceControlValues.clear(); selectedBearingPoses.clear();
+                computeThermalShutdown = true;
+            }
+            goggleControlTelemetry = ScmControlTelemetry.IDLE;
+            status = "Compute cluster thermal shutdown";
+            return;
+        }
+        computeThermalShutdown = false;
         ServerSubLevel loadedRoot = containingServerSubLevel();
         if(loadedRoot != null && !SablePhysicsBodyApi.isLoaded(loadedRoot)) return;
         goggleControlTelemetry = ScmControlTelemetry.IDLE;
@@ -3512,6 +3554,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             resetControlState();
             return;
         }
+        simulatedWorkRunning = true;
         retainNavigationRoot();
         if(navigationResidency != null) navigationResidency.prefetchMovingChunks();
         tickCouplerReqs();
@@ -3985,6 +4028,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                 initForeignMaps);
         retainNavigationRoot();
         map = null;
+        cacheSimulatedWork();
         clearDynamicConnectorRegistry();
         mapLoadAttempted = true;
         clearPendingOrphanCleanup();
@@ -4191,7 +4235,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         Map<String, Double> values = parameters == null ? Map.of() : parameters;
         if(ScmCommandRouting.usesRecoveryStrength(nodeType) && strength(values) == 0.0D){
             String id = normalizeCommandId(commandId, nodeType);
-            if("ship_hold_yaw".equals(nodeType)) updateYawHold(id, 0.0D);
+            if("ship_hold_attitude".equals(nodeType)) updateAttitudeHold(id, 0.0D);
+            else if("ship_hold_yaw".equals(nodeType)) updateYawHold(id, 0.0D);
             else registerCommand(ActiveShipCommand.strength(id, nodeType, 0.0D));
             return true;
         }
@@ -4248,6 +4293,12 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                     return false;
                 }
                 command = ActiveShipCommand.strength(normalizedId, nodeType, strength(values));
+            }
+            case "ship_hold_attitude" -> {
+                if(!telemetry().available()) return false;
+                updateAttitudeHold(normalizedId, strength(values));
+                requestPostLoadPoseRelease();
+                return true;
             }
             case "ship_hold_yaw" -> {
                 if(!telemetry().available()) return false;
@@ -6366,6 +6417,7 @@ if (accDisplay != null) {
         releaseControlActuators();
         this.mapId = mapId;
         this.map = null;
+        cacheSimulatedWork();
         this.activeAssemblyMap = null;
         this.activeAssemblyPrimaryMap = null;
         this.activeAssemblyTopology = null;
@@ -6429,6 +6481,7 @@ if (accDisplay != null) {
         releaseNavResidency();
         mapId = null;
         map = null;
+        cacheSimulatedWork();
         clearInitMapPlan();
         reconciliationBaseMap = null;
         clearDynamicConnectorRegistry();
@@ -6462,6 +6515,7 @@ if (accDisplay != null) {
         close(false);
         rootSubLevel = null;
         map = null;
+        cacheSimulatedWork();
         activeAssemblyMap = null;
         activeAssemblyPrimaryMap = null;
         activeAssemblyTopology = null;
@@ -6545,12 +6599,14 @@ if (accDisplay != null) {
                         || "ship_scan_configuration".equals(entry.getValue().type()));
         if (prevInitMap != null) {
             map = prevInitMap;
+            cacheSimulatedWork();
             mapId = prevInitMap.id();
             phase = Phase.READY;
             status = "Initialization stopped; previous control map restored";
             progress = 1.0D;
         } else {
             map = null;
+            cacheSimulatedWork();
             mapId = null;
             phase = Phase.IDLE;
             status = "Initialization stopped";
@@ -6575,6 +6631,7 @@ if (accDisplay != null) {
         }
         mapLoadAttempted = true;
         map = ShipControlMapStore.load(controller.getLevel(), mapId);
+        cacheSimulatedWork();
         if (map == null) {
             phase = Phase.ERROR;
             status = "Stored control map was not found";
@@ -6921,6 +6978,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster) {
             // craft simply returns to idle until the player has configured groups
             // and explicitly asks for calibration/activation.
             map = prevInitMap;
+            cacheSimulatedWork();
             mapId = map == null ? mapId : map.id();
             phase = map == null ? Phase.CONFIGURING : Phase.READY;
             status = "SCM configuration scan complete: " + configurationCandidates.size()
@@ -9101,6 +9159,7 @@ if (display != null
             throw new IllegalStateException("Could not write " + ShipControlMapStore.DATABASE_NAME);
         }
         map = created;
+        cacheSimulatedWork();
         signalAssemblyMapChanged();
         phase = Phase.READY;
         status = readyStatus(created);
@@ -10512,7 +10571,7 @@ if (display != null
         if(external.active() || controller.getShipSpeedLimit().enabled()) allocationActions.addAll(routingActionsFor("ship_navigate"));
         if(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)){
             allocationActions.addAll(ScmControlAxes.withSupportActions(
-                    allocationActions, gravity.physicalForce(), controllerUpRoot()));
+                    allocationActions, gravity.physicalForce(), controllerForwardRoot(), controllerUpRoot()));
         }
         effectiveMap = actionRoutedGeometryMap(effectiveMap, allocationActions);
         flightCarriages = sampleFlightCarriages(effectiveMap, topology, dynamics);
@@ -10563,7 +10622,7 @@ if (display != null
             Vec3 normalized = !corrected ? demand.controlForce()
                     : physical ? ScmPrecisionAllocator.normalizedForce(availableUnits, limited.scale(dynamics.mass())) : limited;
             Vec3 correctedForce = corrected ? normalized.add(demand.gravitySupport().demand()) : demand.force();
-            Vec3 controls = corrected ? ScmControlAxes.withLiftSupport(normalized, demand.gravitySupport().demand(), controllerUpRoot())
+            Vec3 controls = corrected ? ScmControlAxes.withGravitySupport(normalized, demand.gravitySupport().demand())
                     : demand.controlForce();
             double effort = acceleration.lengthSqr() > 1.0E-12D
                     ? Math.clamp(limited.dot(acceleration) / acceleration.lengthSqr(), 0, 1) : 1;
@@ -10586,7 +10645,7 @@ if (display != null
                 routedActions.addAll(directionalActionTypes(routingActionsFor("ship_navigate"), demand, effectiveMap));
             if(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)){
                 routedActions.addAll(ScmControlAxes.withSupportActions(
-                        routedActions, demand.gravitySupport().physicalForce(), controllerUpRoot()));
+                        routedActions, demand.gravitySupport().physicalForce(), controllerForwardRoot(), controllerUpRoot()));
             }
             effectiveMap = actionRoutedGeometryMap(
                     effectiveMap, routedActions);
@@ -10605,8 +10664,7 @@ if (display != null
                 physicalFlightForce, physicalFlightTorque);
         applyGroundSteeringBearings(liveMap, demand, steeringMode);
         boolean directRotation = !additionalRotationActions.isEmpty() || activeCommands.values().stream().anyMatch(command ->
-                com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.isDirectRotation(command.type())
-                        && (command.angleHold() || Math.abs(command.amount()) > 1.0E-5D));
+                ScmCommandRouting.isActiveRotation(command.type(), command.amount(), command.strength(), command.angleHold()));
         boolean prioritizeTranslation = demand.force().lengthSqr() > 1.0E-12D
                 && !directRotation
                 && (!articulatedPlan.available() || !articulatedPlan.yawDemanded());
@@ -10917,7 +10975,8 @@ if (display != null
                     ScmArticulatedFlightControl.requests(flightCarriages, flightCarriageConnections(topology),
                             requestedFlightForce, requestedFlightTorque, holdingForce,
                             CONTROL_TICK_SECONDS, POSITION_TOLERANCE,
-                            Math.toRadians(ANGLE_TOLERANCE_DEGREES));
+                            Math.toRadians(ANGLE_TOLERANCE_DEGREES),
+                            authoredAttitudeTarget(telemetry()) == null ? null : controllerUpRoot());
             List<ShipControlAllocator.CarriageDemand> demands = new ArrayList<>();
             List<ArticulatedCarriagePlan> plans = new ArrayList<>();
             for(int idx = 0; idx < flightCarriages.size(); idx++){
@@ -11205,8 +11264,7 @@ if (display != null
             keys.add("b" + bearing.index());
         }
         boolean prioritizeTorque = !additionalRotationActions.isEmpty() || activeCommands.values().stream().anyMatch(command ->
-                com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.isDirectRotation(command.type())
-                        && (command.angleHold() || Math.abs(command.amount()) > 1.0E-5D));
+                ScmCommandRouting.isActiveRotation(command.type(), command.amount(), command.strength(), command.angleHold()));
         var solved = com.rieno.gadgetsandgizmos.lib.scm.ScmVectorThrustAllocator.allocate(units, physicalForce, physicalTorque,
                 prioritizeTorque, keys.stream().map(gimbalForces::get).toList(), VECTOR_LATERAL_PENALTY);
         Map<Integer, ShipBearingPlanner.Pose> res = new LinkedHashMap<>();
@@ -11575,8 +11633,7 @@ if (display != null
             requests.add(new com.rieno.gadgetsandgizmos.lib.scm.ScmVectorAllocationRegistry.Request(
                     controller, map.rootSubLevelId(), center, units, localForce, localTorque,
                     !additionalRotationActions.isEmpty() || activeCommands.values().stream().anyMatch(command ->
-                    com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.isDirectRotation(command.type())
-                            && (command.angleHold() || Math.abs(command.amount()) > 1.0E-5D))));
+                    ScmCommandRouting.isActiveRotation(command.type(), command.amount(), command.strength(), command.angleHold()))));
             indices.add(selected);
         }
         var allocation = com.rieno.gadgetsandgizmos.lib.scm.ScmVectorAllocationRegistry.allocateBatch(requests);
@@ -12303,6 +12360,9 @@ if (display != null
         Set<String> actions = new LinkedHashSet<>(switch (commandType) {
             case "ship_strafe", "ship_strafe_left", "ship_strafe_right" -> Set.of(
                     "ship_strafe", "ship_strafe_left", "ship_strafe_right");
+            case "ship_hold_attitude" -> Set.of("ship_hold_attitude",
+                    "ship_pitch", "ship_pitch_up", "ship_pitch_down", "ship_tilt",
+                    "ship_roll", "ship_roll_left", "ship_roll_right");
             case "ship_hold_yaw" -> Set.of(
                     "ship_hold_yaw", "ship_yaw", "ship_yaw_left", "ship_yaw_right", "ship_pan");
             case "ship_brake" -> Set.of(
@@ -12579,6 +12639,8 @@ if (display != null
         Vec3 controlFeedbackTorque = Vec3.ZERO;
         Vec3 yawHoldCorrection = null;
         boolean yawHoldCompleted = false;
+        ScmAttitudeControl.Target tiltTarget = authoredAttitudeTarget(telemetry);
+        double tiltStrength = attitudeHoldStrength();
         boolean physicalAirshipFeedback = isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)
                 && dynamics != null && dynamics.massAvailable();
         Vec3 preferredDirection = Vec3.ZERO;
@@ -12605,8 +12667,11 @@ if (display != null
             ActiveShipCommand command = navigationSpeedCommand(entry.getValue(), telemetry);
             if(command.disabled()) continue;
             if(entry.getKey().equals(steeringDelegatedCommand)) continue;
+            if("ship_hold_attitude".equals(command.type())) continue;
             if(command.angleHold()){
-                Vec3 acceleration = worldDirectionToRoot(angleHoldFeedback(command, telemetry).acceleration(adaptiveStateModel));
+                ScmAngleControl.Feedback angleFeedback = angleHoldFeedback(command, telemetry);
+                if(tiltStrength > 0.0D && AdvancedGraphCatalog.shipRotationAxis(command.type()) != ScmAngleControl.Axis.YAW) continue;
+                Vec3 acceleration = worldDirectionToRoot(angleFeedback.acceleration(adaptiveStateModel));
                 if(physicalAirshipFeedback){
                     controlFeedbackTorque = controlFeedbackTorque.add(acceleration);
                     feedbackTorque = feedbackTorque.add(feedbackTorqueDemand(acceleration, effectiveMap, dynamics));
@@ -12719,7 +12784,8 @@ if (display != null
                 case "ship_hold_yaw" -> {
                     yawHoldCompleted = completedCommands.contains(entry.getKey());
                     yawHoldCorrection = worldDirectionToRoot(ScmMotionDamping.holdYaw(
-                            telemetry.angularVelocity(), rootDirectionToWorld(up), command.strength(), CONTROL_TICK_SECONDS));
+                            telemetry.angularVelocity(), tiltTarget == null ? rootDirectionToWorld(up) : new Vec3(0, 1, 0),
+                            command.strength(), CONTROL_TICK_SECONDS));
                 }
                 case "ship_brake" -> {
                     compensateGravity = true;
@@ -13014,8 +13080,9 @@ if (display != null
             // the authored Ascend group available without requiring a separate
             // Acceleration group. Otherwise a grounded craft has no selected
             // upward actuator until it has already somehow taken off.
-            controlForce = ScmControlAxes.withLiftSupport(
-                    controlForce, gravity.demand(), up);
+            controlForce = isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)
+                    ? ScmControlAxes.withGravitySupport(controlForce, gravity.demand())
+                    : ScmControlAxes.withLiftSupport(controlForce, gravity.demand(), up);
         }
         Vec3 attitudeControl = Vec3.ZERO;
         Vec3 attitudeFeedback = Vec3.ZERO;
@@ -13030,8 +13097,21 @@ if (display != null
                     attitudeLockStrength, effectiveMap, dynamics);
             attitudeControl = optionalSteeringFeedback(attitudeControl, forward, up);
             attitudeFeedback = optionalSteeringFeedback(attitudeFeedback, forward, up);
-        } else if (recoveryStabilizationStrength > 0.0D || uprightStabilizationStrength > 1.0E-4D) {
-            Vec3 upright = recoveryStabilizationStrength > 0.0D
+            if(tiltTarget != null){
+                Vec3 yawAxis = worldDirectionToRoot(new Vec3(0, 1, 0));
+                attitudeControl = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingAttitudeTorque(attitudeControl, yawAxis);
+                attitudeFeedback = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingAttitudeTorque(attitudeFeedback, yawAxis);
+            }
+        }
+        if(tiltStrength <= 0.0D && (attitudeLockTarget == null || tiltTarget != null)
+                && (recoveryStabilizationStrength > 0.0D || uprightStabilizationStrength > 1.0E-4D
+                || tiltTarget != null && attitudeLockStrength > 1.0E-4D)){
+            double recovery = recoveryStabilizationStrength > 0.0D ? recoveryStabilizationStrength
+                    : Math.max(uprightStabilizationStrength, attitudeLockStrength);
+            Vec3 upright = tiltTarget != null
+                    ? worldDirectionToRoot(ScmAttitudeControl.sample(tiltTarget, angleHoldRotation(telemetry),
+                    controller.getScmOrientation(), telemetry.angularVelocity()).acceleration(adaptiveStateModel, recovery))
+                    : recoveryStabilizationStrength > 0.0D
                     ? assemblyUprightTorque(telemetry, topology, recoveryStabilizationStrength, true)
                     : assemblyUprightTorque(telemetry, topology, uprightStabilizationStrength);
             Set<String> driven = activeCommands.values().stream()
@@ -13045,7 +13125,7 @@ if (display != null
                 driven.add("ship_roll");
             }
             upright = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingTorque(upright, driven, forward, up);
-            if(recoveryStabilizationStrength > 0.0D || physicalAirshipFeedback){
+            if(tiltTarget != null || recoveryStabilizationStrength > 0.0D || physicalAirshipFeedback){
                 feedbackTorque = feedbackTorque.add(recoveryStabilizationStrength > 0.0D
                         ? motionDampingTorqueDemand(upright, effectiveMap, dynamics)
                         : feedbackTorqueDemand(upright, effectiveMap, dynamics));
@@ -13059,14 +13139,26 @@ if (display != null
         torque = inertiaCompensatedTorque(torque,
                 flightAttitudeDynamics == null ? dynamics : flightAttitudeDynamics)
                 .add(attitudeFeedback).add(feedbackTorque);
+        // A retained inclination replaces automatic tilt demand while preserving navigation yaw
+        if(tiltTarget != null && tiltStrength > 0.0D){
+            Vec3 correction = worldDirectionToRoot(ScmAttitudeControl.sample(tiltTarget, angleHoldRotation(telemetry),
+                    controller.getScmOrientation(), telemetry.angularVelocity()).acceleration(adaptiveStateModel, tiltStrength));
+            Vec3 yawAxis = worldDirectionToRoot(new Vec3(0, 1, 0));
+            controlTorque = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingAttitudeTorque(controlTorque, yawAxis).add(correction);
+            // Compose angular acceleration before applying the full inertia tensor.
+            torque = physicalAirshipFeedback ? motionDampingTorqueDemand(controlTorque, effectiveMap, dynamics)
+                    : com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingAttitudeTorque(torque, yawAxis)
+                    .add(motionDampingTorqueDemand(correction, effectiveMap, dynamics));
+        }
         // Residual damping yields to a new steering demand after the stop completes
+        Vec3 heldYawAxis = tiltTarget == null ? up : worldDirectionToRoot(new Vec3(0, 1, 0));
         if(yawHoldCorrection != null && (!yawHoldCompleted || !hasYawSteeringRequest()
-                || Math.abs(controlTorque.dot(up)) <= ACTION_DIRECTION_EPSILON)){
+                || Math.abs(controlTorque.dot(heldYawAxis)) <= ACTION_DIRECTION_EPSILON)){
             Set<String> owned = Set.of("ship_hold_yaw");
             controlTorque = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingTorque(
-                    controlTorque, owned, forward, up).add(yawHoldCorrection);
+                    controlTorque, owned, forward, heldYawAxis).add(yawHoldCorrection);
             torque = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingTorque(
-                    torque, owned, forward, up).add(motionDampingTorqueDemand(yawHoldCorrection, effectiveMap, dynamics));
+                    torque, owned, forward, heldYawAxis).add(motionDampingTorqueDemand(yawHoldCorrection, effectiveMap, dynamics));
         }
         ControlDemand demand = new ControlDemand(
                 clampComponents(force), clampComponents(torque),
@@ -13092,8 +13184,17 @@ if (display != null
 
     // Keep automatic attitude feedback off axes actively steered by an optional controller
     private Vec3 optionalSteeringFeedback(Vec3 request, Vec3 forward, Vec3 up){
-        return com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingTorque(
-                request, additionalRotationActions, forward, up);
+        Set<String> driven = new LinkedHashSet<>(additionalRotationActions);
+        boolean inclinationHeld = attitudeHoldStrength() > 0.0D;
+        for(var command : activeCommands.values()){
+            // Hold Yaw applies its own damping and yields to new navigation steering
+            if("ship_hold_yaw".equals(command.type())) continue;
+            if(inclinationHeld && command.angleHold() && AdvancedGraphCatalog.shipRotationAxis(command.type()) != ScmAngleControl.Axis.YAW) continue;
+            if(ScmCommandRouting.isActiveRotation(command.type(), command.amount(), command.strength(), command.angleHold())) driven.add(command.type());
+        }
+        Vec3 res = com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingTorque(request, driven, forward, up);
+        return driven.contains("ship_hold_attitude")
+                ? com.rieno.gadgetsandgizmos.lib.scm.ScmControlPriority.remainingAttitudeTorque(res, worldDirectionToRoot(new Vec3(0, 1, 0))) : res;
     }
 
     // Keep external altitude and direct translation inputs on their owned axes during an escape
@@ -13494,8 +13595,8 @@ if (display != null
         double controlTolerance = guidance.reactiveCollisionOverride() ? Math.min(command.tolerance(), COLLISION_HULL_MARGIN * 0.5D)
                 : routeState != null
                 && !guidance.reactiveCollisionOverride()
-                && routeState.hasSpatialBend(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID))
-                ? Math.min(command.tolerance(), COLLISION_HULL_MARGIN * 0.5D) : command.tolerance();
+                && routeState.hasSpatialWaypoint(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID))
+                ? WaypointCapture.controlTolerance(command.tolerance(), COLLISION_HULL_MARGIN * 0.5D) : command.tolerance();
         ScmControlMode.ControlInput input = new ScmControlMode.ControlInput(
                 telemetry.position(), relative.velocity(), relative.angularVelocity(),
                 forwardWorld, upWorld, rightWorld, guidance.controlTarget(), travel,
@@ -14311,6 +14412,10 @@ if (display != null
                 : brakingTarget.distanceToSqr(
                 command.targetPosition()) <= 1.0E-8D
                 ? command.tolerance() : 0.25D;
+        if(pathState != null && pathState.hasSpatialWaypoint(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID))
+                && brakingTarget.distanceToSqr(guidance.controlTarget()) <= 1.0E-8D){
+            brakingTolerance = WaypointCapture.controlTolerance(brakingTolerance, COLLISION_HULL_MARGIN * 0.5D);
+        }
         double targetSpeedLimit = ScmSpeedControl.captureApproachSpeed(targetDistance, brakingTolerance,
                 NAVIGATION_RESPONSE_SECONDS, braking, NAVIGATION_MIN_CAPTURE_APPROACH_SPEED);
         double cornerSpeedLimit = command.targetSpeed();
@@ -14353,11 +14458,11 @@ if (display != null
             }
         }
         if(authored == null && !guidance.reactiveCollisionOverride() && pathState != null
-                && pathState.hasSpatialBend(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID))){
+                && pathState.hasSpatialWaypoint(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID))){
             cornerSpeedLimit = Math.min(command.targetSpeed(), ScmSpeedControl.captureApproachSpeed(
                     telemetry.position().distanceTo(pathState.waypoints.get(pathState.waypointIndex)),
-                    COLLISION_HULL_MARGIN * 0.5D, NAVIGATION_RESPONSE_SECONDS, braking,
-                    NAVIGATION_MIN_CAPTURE_APPROACH_SPEED));
+                    WaypointCapture.controlTolerance(command.tolerance(), COLLISION_HULL_MARGIN * 0.5D),
+                    NAVIGATION_RESPONSE_SECONDS, braking, NAVIGATION_MIN_CAPTURE_APPROACH_SPEED));
             if(cornerSpeedLimit + 1.0E-6D < permittedSpeed){
                 permittedSpeed = cornerSpeedLimit;
                 limitingFactor = "spatial route bend";
@@ -14921,6 +15026,31 @@ if (display != null
                 Math.toRadians(euler.y), Math.toRadians(euler.z)) : new Quaterniond(body.logicalPose().orientation());
     }
 
+    // Resolve a captured inclination together with every retained pitch and roll target
+    private ScmAttitudeControl.Target authoredAttitudeTarget(Telemetry telemetry){
+        ScmAttitudeControl.Target captured = null;
+        List<ScmAngleControl.Hold> angles = new ArrayList<>();
+        for(var command : activeCommands.values()){
+            if(command.disabled()) continue;
+            if("ship_hold_attitude".equals(command.type())) captured = new ScmAttitudeControl.Target(command.targetDirection(), command.targetUp());
+            if(!command.angleHold() || AdvancedGraphCatalog.shipRotationAxis(command.type()) == ScmAngleControl.Axis.YAW) continue;
+            ScmAngleControl.Hold hold = command.angleTarget();
+            if(hold == null){
+                ScmAngleControl.Axis axis = AdvancedGraphCatalog.shipRotationAxis(command.type());
+                double angle = axis == ScmAngleControl.Axis.PITCH ? command.targetAttitude().x : command.targetAttitude().z;
+                hold = ScmAngleControl.capture(axis, angle, ScmAngleControl.Reference.NORTH_RELATIVE,
+                        angleHoldRotation(telemetry), controller.getScmOrientation());
+            }
+            angles.add(hold);
+        }
+        return ScmAttitudeControl.resolve(captured, angles);
+    }
+
+    private double attitudeHoldStrength(){
+        return activeCommands.values().stream().filter(command -> "ship_hold_attitude".equals(command.type()))
+                .mapToDouble(ActiveShipCommand::strength).max().orElse(0.0D);
+    }
+
     // Sample the retained pulse frame independently of the controller's mounting face
     private ScmAngleControl.Feedback angleHoldFeedback(ActiveShipCommand command, Telemetry telemetry){
         Quaterniond rotation = angleHoldRotation(telemetry);
@@ -15355,13 +15485,14 @@ if (display != null
     private static boolean isClosedLoopCommand(String type) {
         return switch (type) {
             case "ship_face", "ship_navigate", "ship_follow", "ship_dock",
-                 "ship_hover", "ship_climb", "ship_stabilize" -> true;
+                 "ship_hover", "ship_climb", "ship_stabilize", "ship_hold_attitude" -> true;
             default -> false;
         };
     }
 
     // Check whether one face action consumes continuous rotational demand.
     private static boolean isRotationalFaceAction(String action) {
+        if("ship_hold_attitude".equals(action)) return true;
         return switch (action) {
             case "ship_yaw", "ship_pan", "ship_yaw_left", "ship_yaw_right",
                  "ship_pitch", "ship_tilt", "ship_pitch_up", "ship_pitch_down",
@@ -19655,6 +19786,9 @@ if (display != null
                         direction, waypoint, 0.6D,
                         false, false, true, direction);
             }
+            // Airships hold their position instead of chasing a search frontier that changes between ticks
+            if(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID) && !state.queuedSableRoute.finished())
+                return NavigationGuidance.stopped(position);
             Vec3 queuedTarget = state.queuedRouteTrackingTarget(
                     position, groundVehicle, Math.max(localStep, scanRange * 0.25D));
             if (queuedTarget != null) {
@@ -22183,6 +22317,24 @@ if (display != null
                         || command.type().startsWith("ship_yaw") || "ship_pan".equals(command.type()));
     }
 
+    private void updateAttitudeHold(String id, double strength){
+        if(strength <= 0.0D){
+            for(var entry : List.copyOf(activeCommands.entrySet())){
+                if(!"ship_hold_attitude".equals(entry.getValue().type())) continue;
+                activeCommands.remove(entry.getKey());
+                lastIssuedCommands.remove(entry.getKey());
+                completedCommands.add(entry.getKey());
+            }
+            registerCommand(ActiveShipCommand.strength(id, "ship_hold_attitude", 0.0D));
+            return;
+        }
+        ActiveShipCommand previous = activeCommands.get(commandKey(id, "ship_hold_attitude"));
+        ScmAttitudeControl.Target target = previous != null && !previous.disabled()
+                ? new ScmAttitudeControl.Target(previous.targetDirection(), previous.targetUp())
+                : ScmAttitudeControl.capture(angleHoldRotation(telemetry()), controller.getScmOrientation());
+        registerCommand(ActiveShipCommand.strength(id, "ship_hold_attitude", strength).withAttitudeTarget(target));
+    }
+
     private void updateYawHold(String id, double strength){
         if(strength <= 0.0D){
             for(var entry : List.copyOf(activeCommands.entrySet())){
@@ -22369,8 +22521,12 @@ if (display != null
                 case "ship_stabilize" ->
                         stabilizationTargetReached(telemetry, command);
                 case "ship_decelerate", "ship_brake" -> telemetry.velocity().length() <= 1.0E-3D;
+                case "ship_hold_attitude" -> command.disabled() || ScmAttitudeControl.sample(authoredAttitudeTarget(telemetry),
+                        angleHoldRotation(telemetry), controller.getScmOrientation(), telemetry.angularVelocity())
+                        .reached(ANGLE_TOLERANCE_DEGREES, ANGULAR_VELOCITY_TOLERANCE);
                 case "ship_hold_yaw" -> Math.abs(ScmMotionDamping.yawRate(
-                        telemetry.angularVelocity(), rootDirectionToWorld(controllerUpRoot()))) <= 1.0E-4D;
+                        telemetry.angularVelocity(), authoredAttitudeTarget(telemetry) == null
+                                ? rootDirectionToWorld(controllerUpRoot()) : new Vec3(0, 1, 0))) <= 1.0E-4D;
                 case "ship_yaw", "ship_yaw_right", "ship_yaw_left",
                      "ship_pan", "ship_pitch", "ship_pitch_up", "ship_pitch_down",
                      "ship_tilt", "ship_roll", "ship_roll_right", "ship_roll_left",
@@ -28162,7 +28318,8 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
                 boolean groundVehicle,
                 double lookahead
         ) {
-            if (queuedSableRoute == null || queuedRouteOrigin == null) return null;
+            if (queuedSableRoute == null || queuedRouteOrigin == null
+                    || queuedSableRoute.finished() && !queuedSableRoute.result().reachedDestination()) return null;
             List<SablePathfinder.Waypoint> route = queuedSableRoute.result().waypoints();
             if (route.isEmpty()) return null;
             SablePathfinder.RouteMode mode = groundVehicle
@@ -28330,19 +28487,20 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
             }
         }
 
-        // Keep live Airship bends tied to the control point rather than the leading hull face
-        private boolean usesPointRouteProgress(boolean airship){
-            return airship && (!precomputedScheduleRoute || hasTemporaryRoutePrefix());
+        // Keep live flight checkpoints tied to the control point rather than the leading hull face
+        private boolean usesPointRouteProgress(boolean spatial){
+            return spatial && (!precomputedScheduleRoute || hasTemporaryRoutePrefix());
         }
 
-        // Slow at a live spatial bend before selecting its following clearance-tested leg
-        private boolean hasSpatialBend(boolean airship){
-            return usesPointRouteProgress(airship) && hasSableRoute() && waypointIndex + 1 < waypoints.size();
+        // Capture every intermediate spatial checkpoint, including the last point of a local bypass
+        private boolean hasSpatialWaypoint(boolean spatial){
+            return usesPointRouteProgress(spatial) && hasSableRoute()
+                    && WaypointCapture.intermediate(waypoints, waypointIndex, plannedTarget);
         }
 
-        // Capture a short Airship bend within the same margin used by its route clearance
-        private double waypointCaptureRadius(boolean airship, double localStep){
-            return usesPointRouteProgress(airship) ? COLLISION_HULL_MARGIN * 0.5D
+        // Capture a flight checkpoint within the same margin used by its route clearance
+        private double waypointCaptureRadius(boolean spatial, double localStep){
+            return usesPointRouteProgress(spatial) ? COLLISION_HULL_MARGIN * 0.5D
                     : Math.max(0.5D, localStep * 0.5D);
         }
 
@@ -28352,14 +28510,14 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
                 HullBounds hull,
                 boolean groundVehicle,
                 double capturePadding,
-                boolean airship
+                boolean spatial
         ) {
             Vec3 current = finite(position);
             Vec3 previous = routePositionInitialized ? previousRoutePosition : current;
             previousRoutePosition = current;
             routePositionInitialized = true;
             if (!hasSableRoute() || hull == null) return;
-            SablePathfinder.WaypointAdvance advance = usesPointRouteProgress(airship)
+            SablePathfinder.WaypointAdvance advance = usesPointRouteProgress(spatial)
                     ? SablePathfinder.advanceWaypointProgress(waypoints, waypointIndex, previous, current,
                     COLLISION_HULL_MARGIN * 0.5D)
                     : SablePathfinder.advanceRouteOverlap(
@@ -29676,6 +29834,14 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
                     scheduleRouteEntry, dockSubLevelId, target, speedFraction);
         }
 
+        // Store captured craft axes in the existing persisted orientation fields
+        private ActiveShipCommand withAttitudeTarget(ScmAttitudeControl.Target target){
+            return new ActiveShipCommand(id, type, amount, strength, targetY, targetPosition,
+                    targetSpeed, driveThrottle, tolerance, avoidCollisions, lockRotation, targetAttitude,
+                    targetPoint, targetConnectorIndex, target.forward(), target.up(), scheduleRouteEntry,
+                    dockSubLevelId, angleTarget, speedFraction);
+        }
+
         // Identify angle holds independently of their requested angle
         private boolean angleHold(){
             return lockRotation && AdvancedGraphCatalog.isShipRotationModeNode(type);
@@ -29908,7 +30074,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
                      "ship_backward", "ship_strafe_left", "ship_strafe_right",
                      "ship_ascend", "ship_descend" ->
                         Math.abs(amount) <= 1.0E-4D;
-                case "ship_stabilize", "ship_hold_yaw", "ship_decelerate", "ship_brake", "ship_hover" ->
+                case "ship_stabilize", "ship_hold_yaw", "ship_hold_attitude", "ship_decelerate", "ship_brake", "ship_hover" ->
                         strength <= 0.0D;
                 default -> false;
             };
@@ -29936,7 +30102,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
                      "ship_backward", "ship_strafe_left", "ship_strafe_right",
                      "ship_ascend", "ship_descend" ->
                         Double.compare(amount, other.amount) == 0;
-                case "ship_stabilize", "ship_hold_yaw", "ship_decelerate", "ship_brake", "ship_hover" ->
+                case "ship_stabilize", "ship_hold_yaw", "ship_hold_attitude", "ship_decelerate", "ship_brake", "ship_hover" ->
                         Double.compare(strength, other.strength) == 0;
                 case "ship_climb" ->
                         Double.compare(targetY, other.targetY) == 0

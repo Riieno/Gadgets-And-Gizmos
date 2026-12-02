@@ -47,6 +47,10 @@ public final class AccComputeBudget{
     private boolean detached, monitoring;
     private final com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload workload = new com.rieno.gadgetsandgizmos.lib.control.ComputeWorkload();
     private volatile Map<String, Object> statistics = Map.of();
+    private List<ComputeResources.Volume> connectedVolumes, pooledVolumes;
+    private boolean pooledRequiresSsd;
+    private MinecraftServer volumeServer, builtInServer;
+    private ComputeResources.Volume builtInVolume;
     public boolean monitoring(){ return monitoring; }
     public Map<String, Object> statistics(){ return statistics; }
     public void resume(){ detached = false; refreshed = Long.MIN_VALUE; }
@@ -62,16 +66,11 @@ public final class AccComputeBudget{
 
     public AccComputeBudget(AdvancedContraptionControllerBlockEntity controller){ this.controller = controller; }
 
-    // CPU and RAM follow their grouped upgrade switches; SSD storage needs the Compute Module and Requires SSD
+    // Server settings govern requirements independently of hardware item availability
     public static ComputeBudget.Requirements requirements(){
-        return new ComputeBudget.Requirements(itemEnabled("cpu_upgrades"), itemEnabled("ram_upgrades"),
-                blockEnabled("compute_module") && requiresSsd());
-    }
-
-    // Read the storage requirement once the common config has loaded
-    private static boolean requiresSsd(){
-        return com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON_SPEC.isLoaded() && com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.requiresSsd != null
-                && com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.requiresSsd.get();
+        var config = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER;
+        boolean loaded = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded() && blockEnabled("compute_module");
+        return new ComputeBudget.Requirements(loaded && config.requiresCpu.get(), loaded && config.requiresRam.get(), loaded && config.requiresSsd.get());
     }
 
     // Add the measured Ship Control Module load to a runtime's measured graph load
@@ -83,7 +82,7 @@ public final class AccComputeBudget{
     public ComputeBudget.Report liveReport(){
         var current = report;
         return new ComputeBudget.Report(current.required(), current.cpuCapacity(), Math.max(current.cpuLoad(), controller.graphLoadNanos()), current.ramCapacity(),
-                current.ramReserved(), current.ssdCapacity(), current.ssdUsed());
+                current.ramReserved(), current.ssdCapacity(), current.ssdUsed(), current.cpuBaseCapacity(), current.ramBaseCapacity());
     }
 
     public void tick(long gameTime){
@@ -99,7 +98,8 @@ public final class AccComputeBudget{
         if(detached) return;
         var required = requirements();
         var modules = controller.getComputeModules();
-        var installed = ComputeBudget.capacity(ComputeResources.hardware(modules));
+        var installed = com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.capacity(modules);
+        var baseInstalled = ComputeBudget.capacity(ComputeResources.hardware(modules));
         var shared = ComputeResourcePool.shared(server, controller, modules);
         var builtIn = ComputeBudget.BUILT_IN;
         int draftNodes = controller.graphNodeCount(true);
@@ -123,7 +123,9 @@ public final class AccComputeBudget{
         report = new ComputeBudget.Report(required,
                 Math.max(0, builtIn.cpuNanos() + installed.cpuNanos() - shared.cpuNanos()), load,
                 Math.max(0, builtIn.ramBytes() + installed.ramBytes() - shared.ramBytes()), ramReserved,
-                builtIn.ssdBytes() + installed.ssdBytes(), files + shared.ssdBytes());
+                builtIn.ssdBytes() + installed.ssdBytes(), files + shared.ssdBytes(),
+                Math.max(0, builtIn.cpuNanos() + baseInstalled.cpuNanos() - shared.cpuNanos()),
+                Math.max(0, builtIn.ramBytes() + baseInstalled.ramBytes() - shared.ramBytes()));
         ComputeResourcePool.publish(server, controller, modules, new ComputeBudget.Resources(load,
                 ComputeBudget.ramBytes(nodes, wires, ramReserved), ComputeBudget.storageBytes(draftNodes) + internalFiles), builtIn);
         statistics = com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.capture(server, controller.getComputeClusters());
@@ -138,11 +140,12 @@ public final class AccComputeBudget{
 
     public void remove(){
         detached = true; monitoring = false; statistics = Map.of(); reservedStorage = 0;
+        connectedVolumes = pooledVolumes = null; volumeServer = builtInServer = null; builtInVolume = null;
         workload.clear();
         ComputeResourcePool.remove(controller);
     }
 
-    public boolean cpuAllows(long load){ return report.cpuAllows(load); }
+    public boolean cpuAllows(long load){ return com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.cpuAllows(controller.getComputeModules(), report, load); }
 
     public boolean ramAllows(AdvancedGraphDocument prev, AdvancedGraphDocument next){
         if(next == null) return true;
@@ -157,7 +160,17 @@ public final class AccComputeBudget{
 
     // Mount the built-in drive ahead of connected SSDs and reserve the saved graph inside the shared quota
     public List<ComputeResources.Volume> volumes(MinecraftServer server, List<ComputeResources.Volume> connected) throws IOException{
-        if(!requirements().ssd()) return ComputeResources.pooled(connected);
+        boolean requiresSsd = requirements().ssd();
+        if(volumeServer == server && connectedVolumes == connected && pooledVolumes != null && pooledRequiresSsd == requiresSsd
+                && (!requiresSsd || builtInVolume != null && builtInVolume.id().equals(internalStorageId()))) return pooledVolumes;
+        List<ComputeResources.Volume> next;
+        if(!requiresSsd) next = ComputeResources.pooled(connected);
+        else next = pooledVolumesWithInternal(server, connected);
+        volumeServer = server; connectedVolumes = connected; pooledRequiresSsd = requiresSsd; pooledVolumes = next;
+        return next;
+    }
+
+    private List<ComputeResources.Volume> pooledVolumesWithInternal(MinecraftServer server, List<ComputeResources.Volume> connected) throws IOException{
         List<ComputeResources.Volume> volumes = new ArrayList<>();
         volumes.add(internalVolume(server));
         volumes.addAll(connected);
@@ -168,7 +181,12 @@ public final class AccComputeBudget{
     }
 
     public ComputeResources.Volume internalVolume(MinecraftServer server) throws IOException{
-        return ComputeResources.internalVolume(server, internalStorageId(), INTERNAL_STORAGE_LABEL, ComputeBudget.BUILT_IN.ssdBytes());
+        var id = internalStorageId();
+        if(builtInVolume == null || builtInServer != server || !builtInVolume.id().equals(id)){
+            builtInVolume = ComputeResources.internalVolume(server, id, INTERNAL_STORAGE_LABEL, ComputeBudget.BUILT_IN.ssdBytes());
+            builtInServer = server;
+        }
+        return builtInVolume;
     }
 
     // Derive the drive id from the ACC's persistent identity so it follows the controller's saved data

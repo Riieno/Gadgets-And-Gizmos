@@ -3,7 +3,7 @@
   "title": "Lua: peripherals",
   "screen": "createthrusters:acc/lua",
   "block": "createthrusters:advanced_contraption_controller",
-  "trigger": "manual",
+  "trigger": "first_open",
   "priority": 10,
   "revision": 1,
   "sandbox": {
@@ -52,9 +52,7 @@
         "x": 0.4921875,
         "y": 0.5107937489669586,
         "width": 0.3125,
-        "height": 0.13399625705800491,
-        "gui_width": 400,
-        "gui_height": 92
+        "height": 0.13399625705800491
       },
       "setup": [
         {
@@ -63,7 +61,8 @@
           "value": ""
         }
       ],
-      "require": []
+      "require": [],
+      "when": []
     },
     {
       "id": "step_b0d7c6f7",
@@ -90,9 +89,7 @@
         "x": 0.311328125,
         "y": 0.5308712737199618,
         "width": 0.25859375,
-        "height": 0.1245162700676609,
-        "gui_width": 331,
-        "gui_height": 85
+        "height": 0.1245162700676609
       },
       "state": {
         "host": {
@@ -140,7 +137,8 @@
           "target": "browser/createthrusters:lua",
           "value": ""
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_160299d1",
@@ -162,17 +160,17 @@
         "side": "below",
         "x": 0.492578125,
         "y": 0.6997392736986345,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
       "require": [
         {
-          "type": "text_contains",
-          "target": "modal/lua_name/field",
-          "value": "peripherals"
+          "type": "node",
+          "target": "createthrusters:lua",
+          "value": "1"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_ec79f2b1",
@@ -194,8 +192,7 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
       "require": [
@@ -204,7 +201,8 @@
           "target": "modal/lua_name/accept",
           "value": ""
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_00b2bafe",
@@ -231,9 +229,7 @@
         "x": 0.5142578125,
         "y": 0.2837043395733473,
         "width": 0.328515625,
-        "height": 0.15281013900070914,
-        "gui_width": 420,
-        "gui_height": 105
+        "height": 0.15281013900070914
       },
       "state": {
         "host": {
@@ -283,7 +279,8 @@
           "target": "node/createthrusters:lua",
           "value": ""
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_11a75e46",
@@ -317,12 +314,11 @@
         "x": 0.530859375,
         "y": 0.32168027170986335,
         "width": 0.32890625,
-        "height": 0.17620725874819387,
-        "gui_width": 420,
-        "gui_height": 121
+        "height": 0.17620725874819387
       },
       "setup": [],
-      "require": []
+      "require": [],
+      "when": []
     },
     {
       "id": "step_32c6c2a2",
@@ -349,12 +345,11 @@
       ],
       "bubble": {
         "side": "fixed",
-        "x": 0.5396484375,
-        "y": 0.2574264341279532,
+        "x": 0.5419921875,
+        "y": 0.29248105868741103,
         "width": 0.329296875,
-        "height": 0.19368498504422751,
-        "gui_width": 420,
-        "gui_height": 133
+        "gui_width": 322,
+        "gui_height": 153
       },
       "setup": [],
       "require": [
@@ -363,7 +358,8 @@
           "target": "lua",
           "value": ""
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_56b93000",
@@ -379,12 +375,11 @@
       ],
       "bubble": {
         "side": "fixed",
-        "x": 0.493359375,
-        "y": 0.8012108577308813,
+        "x": 0.501953125,
+        "y": 0.8143628734277778,
         "width": 0.32890625,
-        "height": 0.2670701081827537,
-        "gui_width": 420,
-        "gui_height": 183
+        "gui_width": 410,
+        "gui_height": 174
       },
       "setup": [
         {
@@ -414,7 +409,8 @@
           "target": "peripherals",
           "value": "node.addExecOut(\"complete\")"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_a7a998ab",
@@ -432,8 +428,7 @@
         "side": "fixed",
         "x": 0.491015625,
         "y": 0.8056474703150576,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
       "require": [
@@ -442,7 +437,8 @@
           "target": "peripherals",
           "value": "execEvent.on(\"update\").run = function()"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_c6e46618",
@@ -460,8 +456,7 @@
         "side": "fixed",
         "x": 0.535546875,
         "y": 0.324281669714694,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
       "require": [
@@ -470,7 +465,8 @@
           "target": "peripherals",
           "value": "end"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_17d0f900",
@@ -489,9 +485,7 @@
         "x": 0.49609375,
         "y": 0.8474153972477112,
         "width": 0.328125,
-        "height": 0.1590643711377584,
-        "gui_width": 420,
-        "gui_height": 109
+        "height": 0.1590643711377584
       },
       "setup": [],
       "require": [
@@ -500,15 +494,20 @@
           "target": "peripherals",
           "value": "local throttle = inputs.throttle"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_555d6c47",
       "title": "Peripheral control",
       "body": "Click \"Wrap Peripheral\" to open the peripheral target selector then select \"Thruster 1\"",
-      "interaction": "highlighted",
+      "interaction": "free",
       "advance": "auto",
       "highlights": [
+        {
+          "target": "modal/target_picker",
+          "style": "both"
+        },
         {
           "target": "lua/wrap_peripheral",
           "style": "both"
@@ -516,12 +515,11 @@
       ],
       "bubble": {
         "side": "fixed",
-        "x": 0.1484375,
-        "y": 0.24828821719727223,
+        "x": 0.1513671875,
+        "y": 0.26581872857272343,
         "width": 0.2453125,
-        "height": 0.17173705565893377,
-        "gui_width": 314,
-        "gui_height": 118
+        "gui_width": 244,
+        "gui_height": 116
       },
       "setup": [],
       "require": [
@@ -530,7 +528,8 @@
           "target": "peripherals",
           "value": "local Thruster_1 = peripheral.wrap(\"Thruster 1\")"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_42285c87",
@@ -548,8 +547,7 @@
         "side": "fixed",
         "x": 0.365234375,
         "y": 0.4601280704654151,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
       "require": [
@@ -558,7 +556,8 @@
           "target": "peripherals",
           "value": "Thruster_1.setThrottle(throttle)"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_f1b413ec",
@@ -577,9 +576,7 @@
         "x": 0.369921875,
         "y": 0.4878743608473339,
         "width": 0.328515625,
-        "height": 0.17897980837416622,
-        "gui_width": 420,
-        "gui_height": 123
+        "height": 0.17897980837416622
       },
       "setup": [],
       "require": [
@@ -588,7 +585,8 @@
           "target": "peripherals",
           "value": "execEvent.pulse(\"complete\")"
         }
-      ]
+      ],
+      "when": []
     },
     {
       "id": "step_cbc4eb5a",
@@ -607,12 +605,11 @@
         "x": 0.3359375,
         "y": 0.5615911235757359,
         "width": 0.26328125,
-        "height": 0.3484583024531733,
-        "gui_width": 337,
-        "gui_height": 239
+        "height": 0.3484583024531733
       },
       "setup": [],
-      "require": []
+      "require": [],
+      "when": []
     },
     {
       "id": "step_49973ad3",
@@ -625,11 +622,11 @@
         "side": "auto",
         "x": 0.5,
         "y": 0.5,
-        "width": 0.34,
-        "gui_width": 420
+        "width": 0.34
       },
       "setup": [],
-      "require": []
+      "require": [],
+      "when": []
     }
   ],
   "next": []

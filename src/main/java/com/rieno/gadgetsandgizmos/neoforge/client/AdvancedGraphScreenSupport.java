@@ -84,7 +84,6 @@ final class AdvancedGraphScreenSupport {
     static boolean usesBinding(AdvancedGraphDocument.Node node) {
         return node != null && (node.type().startsWith("controller_")
                 || "gamepad_input".equals(node.type())
-                || node.type().startsWith("local_redstone")
                 || "event_channel_change".equals(node.type())
                 || "event_redstone_change".equals(node.type()));
     }

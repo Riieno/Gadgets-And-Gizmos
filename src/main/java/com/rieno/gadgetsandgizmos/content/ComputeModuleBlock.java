@@ -65,6 +65,9 @@ public class ComputeModuleBlock extends HorizontalDirectionalBlock implements co
             new AABB(2D / 16, 3D / 16, -1.25D / 16, 7D / 16, 4D / 16, 1D / 16)));
     private static final VoxelShape BODY = Shapes.or(Block.box(0, 0, 0, 16, 8, 16),
             Block.box(-2.1, 2, 4.5, 0, 10, 11.5), Block.box(16, 2, 4.5, 18.1, 10, 11.5));
+    private static final java.util.Map<Direction, List<java.util.function.IntFunction<VoxelShape>>> MODULE_SHAPES = moduleShapes();
+    private static final com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache STACKED_SHAPES =
+            new com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache(1024);
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -117,21 +120,26 @@ public class ComputeModuleBlock extends HorizontalDirectionalBlock implements co
         if(state.getValue(STACKED)){
             BlockState upper = defaultBlockState().setValue(FACING, state.getValue(FACING));
             if(level.getBlockEntity(pos) instanceof ComputeModuleBlockEntity module) upper = module.upperModuleState();
-            shape = Shapes.or(shape, moduleShape(upper).move(0, .5D, 0));
+            shape = STACKED_SHAPES.union(shape, STACKED_SHAPES.move(moduleShape(upper), 0, .5D, 0));
         }
         return shape;
     }
 
+    // Geometry depends only on the authored facing, height and occupied slots
     private static VoxelShape moduleShape(BlockState state){
-        Direction facing = state.getValue(FACING);
-        double offset = state.getValue(ON_SCM) ? .5D : 0;
-        VoxelShape shape = SlotInteractionLayout.rotate(BODY, facing).move(0, offset, 0);
-        if(offset > 0) shape = Shapes.or(shape, Block.box(0, 0, 0, 16, 8, 16));
-        for(int idx = 0; idx < SLOT_INSTALLED.size(); idx++){
-            if(state.getValue(SLOT_INSTALLED.get(idx))) shape = Shapes.or(shape, SLOTS.shape(idx, facing, offset));
+        int mask = state.getValue(SLOT_LIT.get(4)) ? 1 << 4 : 0;
+        for(int idx = 0; idx < SLOT_INSTALLED.size(); idx++) if(state.getValue(SLOT_INSTALLED.get(idx))) mask |= 1 << idx;
+        return MODULE_SHAPES.get(state.getValue(FACING)).get(state.getValue(ON_SCM) ? 1 : 0).apply(mask);
+    }
+
+    private static java.util.Map<Direction, List<java.util.function.IntFunction<VoxelShape>>> moduleShapes(){
+        var shapes = new java.util.EnumMap<Direction, List<java.util.function.IntFunction<VoxelShape>>>(Direction.class);
+        for(Direction facing : Direction.Plane.HORIZONTAL){
+            VoxelShape base = SlotInteractionLayout.rotate(BODY, facing);
+            VoxelShape raised = Shapes.or(base.move(0, .5D, 0), Block.box(0, 0, 0, 16, 8, 16));
+            shapes.put(facing, List.of(SLOTS.combinations(base, facing, 0), SLOTS.combinations(raised, facing, .5D)));
         }
-        if(state.getValue(SLOT_LIT.get(4))) shape = Shapes.or(shape, SLOTS.shape(4, facing, offset));
-        return shape;
+        return java.util.Map.copyOf(shapes);
     }
 
     @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,

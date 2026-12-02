@@ -77,6 +77,12 @@ public final class AccNetworkPackets{
                                 AdvancedHudImageRequestPayload::handle);
         registrar.playToServer(AdvancedHudImageUploadPayload.TYPE, AdvancedHudImageUploadPayload.STREAM_CODEC,
                                 AdvancedHudImageUploadPayload::handle);
+        registrar.playToServer(com.rieno.gadgetsandgizmos.neoforge.network.AccHologramControlPayload.TYPE,
+                com.rieno.gadgetsandgizmos.neoforge.network.AccHologramControlPayload.STREAM_CODEC,
+                com.rieno.gadgetsandgizmos.neoforge.network.AccHologramControlPayload::handle);
+        registrar.playToServer(com.rieno.gadgetsandgizmos.neoforge.network.AccHologramPlanePayload.TYPE,
+                com.rieno.gadgetsandgizmos.neoforge.network.AccHologramPlanePayload.STREAM_CODEC,
+                com.rieno.gadgetsandgizmos.neoforge.network.AccHologramPlanePayload::handle);
         registrar.playToServer(AdvancedHudInteractionPayload.TYPE, AdvancedHudInteractionPayload.STREAM_CODEC,
                                 AdvancedHudInteractionPayload::handle);
 // Consumer integration: addon_AccNetworkPackets_2

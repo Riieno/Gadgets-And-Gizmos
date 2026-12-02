@@ -245,6 +245,14 @@ tasks.named('compileDocgenJava') {
     dependsOn tasks.named('classes')
 }
 
+tasks.named('processDocgenResources') {
+    if(librarySourceAvailable){
+        from(new File(libraryProjectDir, 'src/main/resources')){
+            include 'assets/gadgetsngizmos/web/graph-nodes.js'
+        }
+    }
+}
+
 // Expose nested runtime libraries to the standalone documentation exporter
 def documentationLibraries = layout.buildDirectory.dir('documentation-libraries')
 tasks.register('prepareDocumentationLibraries', Copy) {
@@ -320,6 +328,7 @@ tasks.named('build') {
 
 processResources {
     exclude 'assets/createthrusters/web/graph-editor/**'
+    exclude '**/*.bbmodel', '**/*.blend', '**/*.blend1', '**/*.psd', '**/*.xcf', '**/*.aseprite'
     inputs.properties addonReplaceProperties
     filesMatching(['META-INF/neoforge.mods.toml']) {
         expand addonReplaceProperties
@@ -339,3 +348,5 @@ tasks.withType(Test).configureEach { enabled = false }
 tasks.named('check') { setDependsOn([]) }
 
 apply from: file('gradle/accDisplayStackChecks.gradle')
+
+apply from: file('gradle/navigationWaypointChecks.gradle')

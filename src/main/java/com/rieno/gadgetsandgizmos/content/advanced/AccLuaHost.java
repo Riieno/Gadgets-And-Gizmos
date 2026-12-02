@@ -39,16 +39,19 @@ import com.rieno.gadgetsandgizmos.lib.script.ScriptTerminal;
 import com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.Direction;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -84,6 +87,11 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
     private LuaJScriptSession session;
     private AutoCloseable displaySource;
     private long discoveryTick = Long.MIN_VALUE;
+    private List<ScriptDevice> deviceSnapshot = List.of();
+    private Set<String> nativeReferences = Set.of();
+    private final Set<DeviceAddress> nativeTargets = new HashSet<>();
+    private final Map<DeviceAddress, String> targetNames = new HashMap<>();
+    private record DeviceAddress(Level level, BlockPos pos, Direction side){}
 
     private AccLuaHost(AdvancedContraptionControllerBlockEntity controller){ this.controller = controller; }
 
@@ -131,9 +139,13 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
     }
 
     @Override public List<ScriptDevice> devices(){
+        return devices(Set.of());
+    }
+    @Override public List<ScriptDevice> devices(Set<String> excludedReferences){
         if(controller.isRemoved() || controller.getLevel() == null){ targets.clear(); return List.of(); }
         long now = controller.getLevel().getGameTime();
-        if(!targets.isEmpty() && now >= discoveryTick && now - discoveryTick < 10) return targets.values().stream().map(Bound::device).toList();
+        if(!targets.isEmpty() && nativeReferences.equals(excludedReferences) && now >= discoveryTick && now - discoveryTick < 10) return deviceSnapshot;
+        nativeReferences = Set.copyOf(excludedReferences); nativeTargets.clear(); targetNames.clear();
         targets.clear();
         discoveryTick = now;
         addController();
@@ -164,15 +176,17 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
             data.put(AdvancedGraphCatalog.DATA_TARGET_FACES_TAG, faces); data.put(GraphTargetSelection.ALIASES_TAG, aliases);
             add(new AdvancedGraphDocument.Node("", "", "", 0, 0, data), selected);
         }
-        for(var graph : List.of(controller.getDraftGraph(), controller.getActiveGraph())){
-            List<AdvancedGraphDocument.Node> nodes = new ArrayList<>(graph.nodes()); graph.functions().forEach(function -> nodes.addAll(function.nodes()));
+        for(var nodes : List.of(controller.peripheralGraphReadNodes(true), controller.peripheralGraphReadNodes(false))){
             for(var node : nodes){
-                add(node, ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData")));
-                add(node, ControllerDiscoveryNode.fromTag(node.data().getCompound("SourceData")));
-                for(Tag tag : node.data().getList(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_COMPOUND)) add(node, ControllerDiscoveryNode.fromTag((CompoundTag)tag));
+                if(node.data().contains("TargetData", Tag.TAG_COMPOUND)) add(node, ControllerDiscoveryNode.fromTag(node.data().getCompound("TargetData")));
+                if(node.data().contains("SourceData", Tag.TAG_COMPOUND)) add(node, ControllerDiscoveryNode.fromTag(node.data().getCompound("SourceData")));
+                if(node.data().contains(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_LIST))
+                    for(Tag tag : node.data().getList(AdvancedGraphCatalog.DATA_TARGETS_TAG, Tag.TAG_COMPOUND)) add(node, ControllerDiscoveryNode.fromTag((CompoundTag)tag));
             }
         }
-        return targets.values().stream().map(Bound::device).toList();
+        var next = targets.values().stream().map(Bound::device).toList();
+        if(!deviceSnapshot.equals(next)) deviceSnapshot = next;
+        return deviceSnapshot;
     }
 
     @Override public Object[] call(String name, String method, List<Object> args) throws Exception{
@@ -198,6 +212,7 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
             for(var volume : volumes){
                 String path = com.rieno.gadgetsandgizmos.lib.control.ComputeResources.mountPath(volumes, volume);
                 String name = "compute_" + volume.id().toString().replace("-", "");
+                  if(nativeReferences.contains(name)) continue;
                 var methods = com.rieno.gadgetsandgizmos.lib.control.ComputeResources.driveMethods(volume, path);
                 var device = new ScriptDevice(name, "drive", Set.of("compute_storage"), Set.of(path), Set.of(name), methods.names());
                 targets.put(name, new Bound(device, methods, controller, null, null));
@@ -365,6 +380,13 @@ if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity dis
         if(resolved == null) return;
         BlockEntity target = resolved.level().getBlockEntity(resolved.pos());
         if(target == null || target == controller || target.isRemoved()) return;
+        var address = new DeviceAddress(resolved.level(), resolved.pos(), resolved.side());
+        if(nativeReferences.contains(selected.nodeId())){
+            nativeTargets.add(address);
+            String previousName = targetNames.remove(address); if(previousName != null) targets.remove(previousName);
+            return;
+        }
+        if(nativeTargets.contains(address)) return;
         ScriptPeripheralBinding binding = ScriptPeripheralRegistry.resolve(target, resolved.side());
         if(binding == null) binding = ControlPeripheralBindings.resolve(target);
         String type =
@@ -377,6 +399,7 @@ binding == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(t
         var names = NAMES.computeIfAbsent(controller, ignored -> new Names());
         String shortName = names.ids.computeIfAbsent(key, ignored -> type + "_" + (names.next.merge(type, 1, Integer::sum) - 1));
         String name = "acc_" + controller.getScmPersistenceId() + "/" + shortName;
+        targetNames.put(address, name);
         Set<String> aliases = new LinkedHashSet<>(Set.of(shortName)); Set<String> refs = new LinkedHashSet<>(Set.of(selected.nodeId()));
         if(!selected.label().isBlank()) aliases.add(selected.label());
         if(node != null){ String alias = node.data().getCompound(GraphTargetSelection.ALIASES_TAG).getString(selected.nodeId()); if(!alias.isBlank()) aliases.add(alias); }

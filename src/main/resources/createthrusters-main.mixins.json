@@ -118,7 +118,6 @@
     "PoweredZiplineRopeClientStrandMixin",
     "CreativeModeInventoryScreenBannerMixin",
     "ConfigModListScreenSearchMixin",
-    "EncryptedMusicDiscSoundBufferMixin",
     "PortableContraptionControllerHeldItemLayerMixin",
     "PortableContraptionControllerPlayerPoseMixin",
     "DockingConnectorModelDataMixin",

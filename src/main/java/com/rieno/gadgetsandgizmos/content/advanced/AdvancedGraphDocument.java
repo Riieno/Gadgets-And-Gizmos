@@ -1028,6 +1028,7 @@ public final class AdvancedGraphDocument
         for(Node node : nodes){
             if(!"camera".equals(node.type())) continue;
             cameras.add(node.id());
+            com.rieno.gadgetsandgizmos.lib.view.GraphViewFilters.retainLegacyInput(node.id(), node.data(), edges);
             CompoundTag defaults = node.data().getCompound("Defaults");
             if(!defaults.contains("auto_tracking")) defaults.put("auto_tracking", Value.bool(false).toTag());
             if(!defaults.contains("lock_target")) defaults.put("lock_target", Value.bool(false).toTag());

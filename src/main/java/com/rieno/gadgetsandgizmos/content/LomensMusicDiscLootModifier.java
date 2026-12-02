@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
-// Add the encrypted music disc to matching loot tables
+// Add the music disc to matching loot tables
 public class LomensMusicDiscLootModifier extends LootModifier {
     /*--------------------------------------------------------##---------------------------------------------------------
 

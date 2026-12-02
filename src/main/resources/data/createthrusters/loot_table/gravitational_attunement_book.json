@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:chest",
+  "pools": [{
+    "rolls": 1,
+    "entries": [{
+      "type": "minecraft:item",
+      "name": "minecraft:enchanted_book",
+      "functions": [
+        { "function": "minecraft:set_enchantments", "enchantments": { "createthrusters:gravitational_attunement": 1 } },
+        { "function": "minecraft:set_components", "components": { "minecraft:rarity": "rare" } }
+      ]
+    }]
+  }]
+}

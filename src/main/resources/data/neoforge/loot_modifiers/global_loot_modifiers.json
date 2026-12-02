@@ -1,6 +1,7 @@
 {
   "replace": false,
   "entries": [
-    "createthrusters:lomens_music_discs"
+    "createthrusters:lomens_music_discs",
+    "createthrusters:gravitational_attunement"
   ]
 }

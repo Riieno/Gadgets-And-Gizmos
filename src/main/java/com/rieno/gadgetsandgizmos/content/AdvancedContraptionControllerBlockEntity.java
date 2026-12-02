@@ -15,6 +15,7 @@ import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
 import com.rieno.gadgetsandgizmos.lib.text.LocalizedText;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphCatalog;
+import com.rieno.gadgetsandgizmos.content.advanced.AdvancedDisplayWidgets;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphLiveValue;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphFunctions;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphPortState;
@@ -267,8 +268,9 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private AdvancedGraphDocument shippingScheduleActiveGraph = new AdvancedGraphDocument();
     // Graph runtime
     private final GraphRuntime graphRuntime = new GraphRuntime(this);
-    private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter shipControlLoad = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter();
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter shipControlLoad = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter(com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.LOAD_WINDOW);
     private final com.rieno.gadgetsandgizmos.acc.AccComputeBudget computeBudget = new com.rieno.gadgetsandgizmos.acc.AccComputeBudget(this);
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeVolumeCache computeVolumes = new com.rieno.gadgetsandgizmos.lib.control.ComputeVolumeCache();
     private volatile boolean computeTearingDown;
     private long computeClusterTick = Long.MIN_VALUE;
     private volatile List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Cluster> computeClusters = List.of();
@@ -381,6 +383,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private boolean clientHudProfiler;
     // Request world presentation state after this controller's client chunk is loaded again
     private boolean clientHologramWidgets;
+    private CompoundTag hologramPlanes = new CompoundTag();
     private final Map<UUID, Long> runtimeResyncTicks = new LinkedHashMap<>();
     // Require a matching complete baseline before applying client HUD deltas
     private final com.rieno.gadgetsandgizmos.lib.util.ValueUpdateSequence clientHudSequence =
@@ -2337,9 +2340,11 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         restoreScmPersistenceIfAvailable();
         syncScmPersistenceSubLevel();
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.tick(this);
-        long shipControlStart = System.nanoTime();
         shipControlRuntime.tick();
-        sampleShipControlLoad(System.nanoTime() - shipControlStart);
+        long shipControlWork = shipControlRuntime.simulatedLoadNanos();
+        sampleShipControlLoad(shipControlWork);
+        if(currentLevel != null && !currentLevel.isClientSide && currentLevel.getServer() != null)
+            com.rieno.gadgetsandgizmos.lib.control.ComputeExecution.record(currentLevel.getServer(), this, shipControlWork);
         syncScmGoggleControl();
         if (currentLevel != null && !currentLevel.isClientSide
                 && Math.floorMod(currentLevel.getGameTime() + getBlockPos().asLong(), 20L) == 0L) {
@@ -2376,6 +2381,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
             List<GraphRuntimeObserver> observers = cachedGraphRuntimeObservers();
             syncGogglesPresentation(observers);
             if (!anyGraphHasContent && !graphRuntime.hasPendingWork()) {
+                graphRuntime.idleComputeTick();
                 updateMouseCaptureRequests(Map.of());
                 clearIdleGraphMirrors();
                 publishAccDisplayUpdates();
@@ -2391,8 +2397,8 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
                 if (graphRuntime.needsRegularTick(activeGraph, samplePassiveOutputs)
                         || graphRuntime.hasPendingWork()) {
                     graphRuntime.tick(activeGraph, samplePassiveOutputs);
-                }
-            }
+                }else graphRuntime.idleComputeTick();
+            }else graphRuntime.idleComputeTick();
             if (!transientMouseInputs.isEmpty()) {
                 for (String input : transientMouseInputs) {
                     mouseInputValues.remove(input);
@@ -2487,10 +2493,10 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeResources.Hardware> getComputeUpgrades(){
         return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.hardware(getComputeModules());
     }
-    // Grouped hardware switches also represent the synchronized ACC requirements
+    // Read the authoritative server requirements independently of item availability
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem.Kind> missingComputeUpgrades(){
-        boolean cpu = CTFeatureToggles.itemDefaults().containsKey("cpu_upgrades") && CTFeatureToggles.isItemEnabled("cpu_upgrades");
-        boolean ram = CTFeatureToggles.itemDefaults().containsKey("ram_upgrades") && CTFeatureToggles.isItemEnabled("ram_upgrades");
+        boolean cpu = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().cpu();
+        boolean ram = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().ram();
         if(!cpu && !ram) return java.util.List.of();
         return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.missingHardware(getComputeUpgrades(), cpu, ram);
     }
@@ -2503,8 +2509,21 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     // Get the live graph's measured load, including the measured Ship Control Module work
     public long graphLoadNanos(){ return computeBudget.load(graphRuntime.computeLoadNanos()); }
     // Get the settled per-tick time the attached Ship Control Module spends in its runtime
-    public long shipControlLoadNanos(){ return shipControlLoad.settledNanos(); }
-    // Profile the SCM runtime only while a module is attached
+    public boolean hasLocalGravityModule(){
+        var body = com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containing(this);
+        if(body == null) return false;
+        if(getComputeModules().stream().anyMatch(module -> module instanceof ComputeModuleBlockEntity compute && compute.hasGravityBook()
+                && body == com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containing(compute))) return true;
+        return com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector.getBlockEntities(body, ComputeModuleBlockEntity.class)
+                .stream().map(ComputeModuleBlockEntity.class::cast).anyMatch(ComputeModuleBlockEntity::hasGravityBook);
+    }
+    public void configureLocalGravity(boolean active, net.minecraft.core.Direction down){
+        if(level == null || level.isClientSide || !hasLocalGravityModule()) return;
+        var body = com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containing(this);
+        com.rieno.gadgetsandgizmos.lib.physics.SubLevelGravityEmitters.control(this, body, down, active);
+    }
+    public long shipControlLoadNanos(){ return shipControlLoad.averageNanos(); }
+    // Sample deterministic SCM complexity only while a module is attached
     private void sampleShipControlLoad(long nanos){
         if(hasShipControlModule()) shipControlLoad.sample(nanos);
         else if(shipControlLoad.samples() > 0) shipControlLoad.reset();
@@ -2516,7 +2535,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeResources.Volume> getComputeVolumes() throws java.io.IOException{
         if(getLevel() == null || getLevel().getServer() == null) return java.util.List.of();
         return computeBudget.volumes(getLevel().getServer(),
-                com.rieno.gadgetsandgizmos.lib.control.ComputeResources.volumes(getLevel().getServer(), this::getComputeModules));
+                computeVolumes.get(getLevel().getServer(), this::getComputeModules));
     }
     public int getComputeModuleCount(){ return getComputeModules().stream().mapToInt(com.rieno.gadgetsandgizmos.lib.control.UpgradeModule::moduleCount).sum(); }
 
@@ -3894,6 +3913,15 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         return function == null ? null : com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.fromTag(function.toTag());
     }
 
+    // Read the current definition without cloning its complete saved document every runtime tick
+    public boolean synchronizeLuaFunction(String id, CompoundTag instance){
+        loadLuaLibrary();
+        if(deletedLuaFunctions.contains(id)) return false;
+        var function = luaLibrary.get(id);
+        if(function == null) function = com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.find(draftGraph, id);
+        return function != null && function.applyRuntime(instance);
+    }
+
     public boolean renameLuaFunction(String id, String name){
         if(level == null || level.isClientSide) return false;
         var function = luaFunction(id);
@@ -3949,7 +3977,11 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Get the draft graph
     public AdvancedGraphDocument getDraftGraph() {
         loadLuaLibrary();
-        var graph = draftGraph.copy();
+        return prepareDraftGraph(draftGraph.copy());
+    }
+
+    // Apply the same live Lua overlays to editor and peripheral discovery snapshots
+    private AdvancedGraphDocument prepareDraftGraph(AdvancedGraphDocument graph){
         deletedLuaFunctions.forEach(id -> com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.remove(graph, id));
         for(var stored : luaLibrary.values()){
             var function = com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.find(graph, stored.id());
@@ -3962,6 +3994,32 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         }
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.synchronize(graph);
         return graph;
+    }
+
+    // Resolve peripheral targets from a fresh detached selection, including unsaved edits
+    private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<List<AdvancedGraphDocument.Node>>
+            peripheralDraftCache = new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>(),
+            peripheralActiveCache = new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>();
+
+    private long peripheralCacheTick = Long.MIN_VALUE;
+
+    // Borrow detached discovery metadata on the owning thread; consumers must keep node data read-only
+    public List<AdvancedGraphDocument.Node> peripheralGraphReadNodes(boolean draft){
+        if(draft) loadLuaLibrary();
+        long now = level == null ? 0 : level.getGameTime();
+        if(peripheralCacheTick == Long.MIN_VALUE || now < peripheralCacheTick || now - peripheralCacheTick >= 10){
+            peripheralDraftCache.invalidate(); peripheralActiveCache.invalidate(); peripheralCacheTick = now;
+        }
+        var source = draft ? draftGraph : activeGraph;
+        var cache = draft ? peripheralDraftCache : peripheralActiveCache;
+        var nodes = cache.get(source, source.revision(), () -> List.copyOf(peripheralGraphNodes(draft)));
+        return nodes == null ? List.of() : nodes;
+    }
+
+    public List<AdvancedGraphDocument.Node> peripheralGraphNodes(boolean draft){
+        if(draft) loadLuaLibrary();
+        var graph = com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphPeripheralSnapshot.copy(draft ? draftGraph : activeGraph);
+        return graphNodesIncludingFunctions(draft ? prepareDraftGraph(graph) : graph);
     }
 
     // Get a detached document for editing or export
@@ -4448,6 +4506,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     private void invalidateGraphPresentationCaches(){
         hudRuntimeSync.clear();
         activeGraphReadCache.invalidate();
+        peripheralDraftCache.invalidate(); peripheralActiveCache.invalidate();
         gogglesPresentationFingerprints.clear();
         lastGraphRuntimeObserverScan = Long.MIN_VALUE;
         lastGraphObserverSample = Long.MIN_VALUE;
@@ -6949,6 +7008,52 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
     // Let the block renderer recover a missing world presentation baseline without opening the editor
     public boolean hasClientHologramWidgets(){ return clientHologramWidgets; }
 
+    // Physical placement is independent of graph source, display targets and authored canvas pixels.
+    public com.rieno.gadgetsandgizmos.lib.display.HologramPlane hologramPlane(String nodeId){
+        var plane = com.rieno.gadgetsandgizmos.lib.display.HologramPlane.read(hologramPlanes.getCompound(nodeId));
+        return (plane != null ? plane : com.rieno.gadgetsandgizmos.lib.display.HologramPlane.above(
+                getBlockState().getValue(AnalogueContraptionControllerBlock.HORIZONTAL_FACING))).clampCenter(
+                new Vec3(.5, .5, .5), com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_OFFSET);
+    }
+    public AdvancedGraphDocument.Value hologramWidgetValue(AdvancedGraphDocument.Node node, String port){
+        String key = node.id() + ":" + port;
+        var value = graphRuntime.liveInputsView().get(key);
+        if(value == null) value = graphRuntime.liveOutputsView().get(key);
+        if(value != null) return value;
+        return AdvancedGraphCatalog.outputs(node).containsKey(port) ? graphRuntime.previewOutput(activeGraph, node, port)
+                : graphRuntime.previewInput(activeGraph, node, port);
+    }
+    public List<AdvancedGraphDocument.Node> hologramWidgets(){
+        var nodes = level != null && level.isClientSide ? clientHudNodes : graphRuntime.presentationNodes();
+        return nodes.stream().filter(node -> "acc_hologram_widget".equals(node.type())).toList();
+    }
+    public AdvancedGraphDocument.Node hologramWidget(String nodeId){
+        return hologramWidgets().stream().filter(node -> nodeId.equals(node.id())).findFirst().orElse(null);
+    }
+    public boolean hologramLocked(String nodeId){
+        var node = hologramWidget(nodeId);
+        return AdvancedDisplayWidgets.hologramLocked(node, port -> AccHologramWidgetGeometry.value(this, node, port));
+    }
+    public boolean moveHologram(ServerPlayer player, String nodeId, CompoundTag data){
+        if(level == null || level.isClientSide || player == null || nodeId == null || nodeId.length() > 128
+                || hologramWidget(nodeId) == null || hologramLocked(nodeId)
+                || !(player.getMainHandItem().is(net.neoforged.neoforge.common.Tags.Items.TOOLS_WRENCH)
+                || player.getOffhandItem().is(net.neoforged.neoforge.common.Tags.Items.TOOLS_WRENCH))
+                || !ShipPermissions.allows(player, this, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.ACC_GRAPH)
+                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(this), getBlockPos())) return false;
+        var plane = com.rieno.gadgetsandgizmos.lib.display.HologramPlane.read(data);
+        if(plane == null || plane.center().distanceTo(new Vec3(.5, .5, .5)) > com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_OFFSET + 1E-7) return false;
+        var origin = Vec3.atLowerCornerOf(getBlockPos());
+        var before = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(this, origin.add(hologramPlane(nodeId).center()));
+        var after = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(this, origin.add(plane.center()));
+        if(player.getEyePosition().distanceTo(before) > 96 || player.getEyePosition().distanceTo(after) > 96) return false;
+        var encoded = plane.toTag();
+        if(encoded.equals(hologramPlanes.getCompound(nodeId))) return true;
+        hologramPlanes.put(nodeId, encoded); setChanged(); sendData(); return true;
+    }
+
+
     // Report profiler samples only when the server's compiled runtime requests them
     public boolean clientHudProfiler(){ return clientHudProfiler; }
 
@@ -6998,6 +7103,7 @@ if (node == null || (!AccDisplayBlockEntity.isShippingInformationNode(node)
         clientGraphSnapshotActiveRevision = activeRevision;
         clientGraphSnapshotApplied = true;
         activeGraphReadCache.invalidate();
+        peripheralDraftCache.invalidate(); peripheralActiveCache.invalidate();
         removeImplicitPresetBindings(draftGraph);
         removeImplicitPresetBindings(activeGraph);
         graphRuntime.compile(activeGraph);
@@ -11013,6 +11119,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
         super.write(tag, provider, clientPacket);
+        tag.put(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG, hologramPlanes.copy());
         tag.put("DisplayLinkInbox", displayLinkInbox.save());
         tag.put("FlightControl", com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.save(this));
         if (!clientPacket) {
@@ -11047,6 +11154,11 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     // Read the advanced contraption controller
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
+        if(tag.contains(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG, Tag.TAG_COMPOUND)){
+            hologramPlanes = tag.getCompound(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG).copy();
+            com.rieno.gadgetsandgizmos.lib.display.HologramPlane.clampSavedCenters(hologramPlanes,
+                    new Vec3(.5, .5, .5), com.rieno.gadgetsandgizmos.lib.display.HologramPlane.MAX_OFFSET);
+        }
         AdvancedGraphDocument retainedClientDraft = clientPacket ? draftGraph : null;
         AdvancedGraphDocument retainedClientActive = clientPacket ? activeGraph : null;
         AdvancedGraphDocument retainedClientScheduleDraft = clientPacket ? shippingScheduleDraftGraph : null;

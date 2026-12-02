@@ -9,6 +9,8 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.simibubi.create.content.trains.schedule.ScheduleItem;
+import com.rieno.gadgetsandgizmos.lib.create.schedule.ScheduleDestinationProvider;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -18,7 +20,7 @@ import net.minecraft.world.item.TooltipFlag;
 import java.util.List;
 
 // Add addon schedule instructions to the standard Shipping schedule tooltip
-public class ShippingScheduleItem extends ScheduleItem {
+public class ShippingScheduleItem extends ScheduleItem implements ScheduleDestinationProvider {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -39,6 +41,15 @@ public class ShippingScheduleItem extends ScheduleItem {
     =======================================================================================================================
 
     ------------------------------------------------------------##-----------------------------------------------------*/
+
+    // Supply Ship Docks to the library's Create schedule autocomplete
+    @Override
+    public List<Destination> scheduleDestinations(ServerPlayer player, ItemStack schedule){
+        return ShipDockRegistry.get(player.serverLevel().getServer())
+                .allIn(player.serverLevel().dimension().location()).stream()
+                .map(dock -> new Destination(dock.name(), (int)Math.min(Integer.MAX_VALUE,
+                        dock.worldPosition().distanceTo(player.position())))).toList();
+    }
 
     // Add the hover text
     @Override

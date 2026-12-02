@@ -81,6 +81,7 @@ public final class CTClientBootstrap {
 
     // Register the CT client bootstrap
     public static void register(IEventBus modEventBus, ModContainer modContainer) {
+        GravitationalAttunementClient.register();
         com.rieno.gadgetsandgizmos.lib.client.input.ClientBlockInteractions.registerAttack(
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID, "display"),
                 AccDisplayClientScreens::attack);
@@ -308,6 +309,11 @@ public final class CTClientBootstrap {
         NeoForge.EVENT_BUS.addListener(AccDisplayGuiProjection::onClientTick);
         NeoForge.EVENT_BUS.addListener(AccHologramWidgetClient::onInteraction);
         NeoForge.EVENT_BUS.addListener(AccHologramWidgetClient::onClientTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, AccHologramPlaneClient::onInteraction);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, AccHologramPlaneClient::onScroll);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AccHologramPlaneClient::onTick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AccHologramControls::onInteraction);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AccHologramControls::onTick);
         NeoForge.EVENT_BUS.addListener(ShipDockApproachClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(ShippingRouteSplineClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(DiagnosticTabletGuiProjection::onClientTick);

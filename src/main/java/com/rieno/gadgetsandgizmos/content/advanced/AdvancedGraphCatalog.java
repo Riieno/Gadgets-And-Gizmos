@@ -134,7 +134,7 @@ public final class AdvancedGraphCatalog {
         REGISTRY.register(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.definition("createthrusters"));
         register("camera", "controller", GraphPortOrder.ports(
                 "interact_with_hit", "exec", "target", "target", "max_ray_length", "number", "rays_per_second", "number",
-                "filter", "any", "filter_type", "string", "mode", "string", "orientation_mode", "string",
+                "filter", "any", "mode", "string", "orientation_mode", "string",
                 "auto_tracking", "boolean", "lock_target", "boolean"),
                 com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.ports(), true);
         register("control_camera", "controller", GraphPortOrder.ports("exec", "exec", "target", "target"), GraphPortOrder.ports(), true);
@@ -405,11 +405,13 @@ public final class AdvancedGraphCatalog {
                 GraphPortOrder.ports("exec", "exec", "success", "boolean"), false);
         register("hud_element", "hud", GraphPortOrder.ports("label", "string", "visible", "boolean"), GraphPortOrder.ports(), true);
         register("advanced_hud_element", "hud", GraphPortOrder.ports("label", "string", "visible", "boolean"), GraphPortOrder.ports("widget", "widget"), true);
+        register("local_gravity", "controller", GraphPortOrder.ports("exec", "exec", "active", "boolean", "down", "direction"), GraphPortOrder.ports("exec", "exec"), true);
+        register("compute_thermal_stats", "data", GraphPortOrder.ports(), GraphPortOrder.ports(
+                "temperature", "number", "overclocked", "boolean", "thermal_shutdown", "boolean", "energy_per_tick", "number"), false);
+        GraphApi.runtimes("createthrusters").register("compute_thermal_stats", com.rieno.gadgetsandgizmos.lib.graph.ComputeThermalNodes::execute);
+        register("acc_display_compute_temperature", "hud", GraphPortOrder.ports("visible", "boolean"), GraphPortOrder.ports(), true);
         register("acc_display_widget", "hud", GraphPortOrder.ports("target", "target", "visible", "boolean"), GraphPortOrder.ports("widget", "widget"), true);
-        register("acc_hologram_widget", "hud", GraphPortOrder.entries(
-                Map.entry("target", "target"), Map.entry("visible", "boolean"),
-                Map.entry("offset_x", "number"), Map.entry("offset_y", "number"), Map.entry("offset_z", "number"),
-                Map.entry("size_x", "number"), Map.entry("size_y", "number"), Map.entry("projection_rotation", "number")), GraphPortOrder.ports("widget", "widget"), true);
+        register("acc_hologram_widget", "hud", GraphPortOrder.ports("visible", "boolean", "locked", "boolean", "emissive", "boolean"), GraphPortOrder.ports("widget", "widget"), true);
         register("compute_cluster_stats", "data", GraphPortOrder.ports(), GraphPortOrder.ports("clusters", "map", "total", "map"), false);
         GraphApi.runtimes("createthrusters").register("compute_cluster_stats", com.rieno.gadgetsandgizmos.lib.graph.ComputeClusterGraphNodes::execute);
         register("acc_display_compute_module_stats", "hud", GraphPortOrder.ports("target", "target", "visible", "boolean"),
@@ -475,7 +477,7 @@ public final class AdvancedGraphCatalog {
         register("mouse_input", "controller", GraphPortOrder.ports("capture_input", "boolean", "reset_axis", "boolean", "timeout", "number"),
                 GraphPortOrder.ports("exec", "exec", "value", "number", "active", "boolean"), false);
         register("controller_channel_output", "controller", GraphPortOrder.ports("exec", "exec", "value", "number"), GraphPortOrder.ports("exec", "exec"), false);
-        register("local_redstone_input", "controller", GraphPortOrder.ports(), GraphPortOrder.ports("exec", "exec", "value", "number", "active", "boolean"), false);
+        register("local_redstone_input", "controller", GraphPortOrder.ports("face", "direction"), GraphPortOrder.ports("exec", "exec", "value", "number", "active", "boolean"), false);
         register("local_redstone_output", "controller", GraphPortOrder.ports("exec", "exec", "value", "number", "face", "direction"), GraphPortOrder.ports("exec", "exec"), false);
         register("wireless_frequency_input", "controller", GraphPortOrder.ports("frequency", "frequency"), GraphPortOrder.ports("exec", "exec", "value", "number", "active", "boolean"), false);
         register("wireless_frequency_output", "controller", GraphPortOrder.ports("exec", "exec", "frequency", "frequency", "value", "number"), GraphPortOrder.ports("exec", "exec"), false);
@@ -592,6 +594,8 @@ public final class AdvancedGraphCatalog {
         register("ship_decelerate", "ship_control",
                 GraphPortOrder.ports("exec", "exec", "strength", "number"), commandOutputs(), true);
         register("ship_hold_yaw", "ship_control",
+                GraphPortOrder.ports("exec", "exec", "strength", "number"), commandOutputs(), true);
+        register("ship_hold_attitude", "ship_control",
                 GraphPortOrder.ports("exec", "exec", "strength", "number"), commandOutputs(), true);
         register("ship_brake", "ship_control",
                 GraphPortOrder.ports("exec", "exec", "strength", "number"), commandOutputs(), true);
@@ -1071,6 +1075,7 @@ public final class AdvancedGraphCatalog {
                 || "ship_strafe_right".equals(type)
                 || "ship_accelerate".equals(type)
                 || "ship_hold_yaw".equals(type)
+                || "ship_hold_attitude".equals(type)
                 || "ship_brake".equals(type);
     }
 
@@ -1779,6 +1784,9 @@ public final class AdvancedGraphCatalog {
             case "acc_display_camera_source" -> "ACC Display Camera Source";
             case "acc_display_crn" -> "ACC Display Ship Information";
             case "acc_display_shipping_information" -> "ACC Display Shipping Information";
+            case "local_gravity" -> "Local Gravity";
+            case "compute_thermal_stats" -> "Compute Thermal Stats";
+            case "acc_display_compute_temperature" -> "ACC Display Compute Temperature";
             case "acc_display_scm_information" -> "ACC Display SCM Information";
             case "acc_display_mode" -> "Set Display Mode";
             case "validate_number" -> "Validate Number";
@@ -1832,6 +1840,7 @@ public final class AdvancedGraphCatalog {
             case "ship_stabilize" -> "Stabilize";
             case "ship_decelerate" -> "Decelerate";
             case "ship_hold_yaw" -> "Hold yaw";
+            case "ship_hold_attitude" -> "Hold Attitude";
             case "ship_brake" -> "Brake";
             case "ship_hover" -> "Hover";
             case "ship_climb" -> "Climb to Y Level";

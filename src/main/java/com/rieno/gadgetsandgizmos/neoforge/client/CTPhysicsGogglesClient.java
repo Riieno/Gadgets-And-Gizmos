@@ -9,6 +9,9 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.client.render.StyledText;
+import com.rieno.gadgetsandgizmos.lib.client.ui.CursorHintButton;
+import com.rieno.gadgetsandgizmos.lib.config.OverlayInteractionConfig;
+import net.minecraft.client.gui.components.Button;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedHudDropdown;
 import com.rieno.gadgetsandgizmos.lib.client.ui.HudWidgetRenderer;
 import com.rieno.gadgetsandgizmos.lib.client.ui.HudControlRenderer;
@@ -1416,6 +1419,7 @@ public final class CTPhysicsGogglesClient {
 
     // Draw the cursor mode tooltip
     private static void drawCursorModeTooltip(GuiGraphics graphics, OverlayMode mode, int mouseX, int mouseY) {
+        if(!OverlayInteractionConfig.cursorHints()) return;
         List<String> lines;
         if (mode == OverlayMode.EDIT) {
             lines = List.of(
@@ -1750,6 +1754,7 @@ public final class CTPhysicsGogglesClient {
 
     // Draw and handle overlay interaction
     private static final class OverlayInteractionScreen extends Screen {
+        private Button cursorHints;
         // Overlay interaction mode
         private final OverlayMode mode;
         // Current dragging
@@ -1785,11 +1790,18 @@ public final class CTPhysicsGogglesClient {
             this.mode = mode;
         }
 
+        @Override
+        protected void init(){
+            cursorHints = addRenderableWidget(CursorHintButton.create(font, width, height));
+        }
+
         // Draw the overlay interaction
         @Override
         public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
             renderOverlay(graphics, mode, mouseX, mouseY, partialTick);
-            drawCursorModeTooltip(graphics, mode, mouseX, mouseY);
+            if(!cursorHints.isMouseOver(mouseX, mouseY)) drawCursorModeTooltip(graphics, mode, mouseX, mouseY);
+            // Draw the button over the HUD without the screen background.
+            cursorHints.render(graphics, mouseX, mouseY, partialTick);
         }
 
         // Update the overlay interaction
@@ -1813,6 +1825,7 @@ public final class CTPhysicsGogglesClient {
             if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                 return super.mouseClicked(mouseX, mouseY, button);
             }
+            if(super.mouseClicked(mouseX, mouseY, button)) return true;
             // ------------------------------------DIAGRAM INPUT------------------------------------
             if (mode == OverlayMode.DIAGRAM) {
                 for (int idx = HUD_INTERACTION_TARGETS.size() - 1; idx >= 0; idx--) {

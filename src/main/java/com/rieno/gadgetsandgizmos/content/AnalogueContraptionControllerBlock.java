@@ -488,7 +488,7 @@ if (stack.getItem() instanceof PortableContraptionControllerItem portable) {
     protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction dir) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (blockEntity instanceof AnalogueContraptionControllerBlockEntity controller) {
-            return controller.getLocalOutputSignal(dir);
+            return controller.getLocalOutputSignal(com.rieno.gadgetsandgizmos.lib.control.BlockRedstoneSignals.outputFace(dir));
         }
         return 0;
     }

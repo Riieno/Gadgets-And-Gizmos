@@ -78,8 +78,8 @@ public final class BoundGlassesCamera{
         ViewRaySampler sampler = sensors.values().computeIfAbsent(node.id(), ignored -> new ViewRaySampler());
         sampler.sample(controller.getLevel(), source.viewPose(1), input.apply("max_ray_length").asNumber(),
                 input.apply("rays_per_second").asNumber(),
-                ViewRaycast.Filter.fromValue(GraphRuntime.toLibraryValue(input.apply("filter")),
-                        "allowlist".equalsIgnoreCase(input.apply("filter_type").asString())), source.viewEntity().getUUID());
+                com.rieno.gadgetsandgizmos.lib.view.GraphViewFilters.read(node.data(),
+                        GraphRuntime.toLibraryValue(input.apply("filter")), GraphRuntime.toLibraryValue(input.apply("filter_type"))), source.viewEntity().getUUID());
         var value = sampler.values(controller.getLevel()).get(port);
         return value == null ? com.rieno.gadgetsandgizmos.content.advanced.CameraGraphNodes.unavailable(port)
                 : GraphRuntime.fromLibraryValue(value);

@@ -90,6 +90,7 @@ public final class ShipDockApproachClient{
             if(editing(payload.pos(), payload.subLevelId())) clear();
             return;
         }
+        if(!editing(payload.pos(), payload.subLevelId())) EDITOR.setHelpFade(3000L, 500L);
         draft = payload;
         network = payload.data().contains("Network") ? SplinePathNetwork.fromTag(payload.data().getCompound("Network"))
                 : SplinePathNetwork.linear(WaypointSplineData.readPoints(payload.data().getList("Corridor", Tag.TAG_COMPOUND), DockingApproachPath.MAX_POINTS));
