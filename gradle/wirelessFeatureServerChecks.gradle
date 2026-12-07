@@ -1,0 +1,40 @@
+def speakerCc = providers.gradleProperty('wireless_cc').map { it.toBoolean() }.getOrElse(false)
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in (['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'] + (speakerCc ? ['gu7yAYhd'] : [])))
+}
+sourceSets {
+    wirelessFeatureServerChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/WirelessFeatureServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.wirelessFeatureServerChecks } }
+    runs {
+        wirelessFeatureWorldChecks {
+            server()
+            gameDirectory = layout.buildDirectory.dir(speakerCc ? 'wireless-cc-server' : 'wireless-server').get().asFile
+            systemProperty 'gadgetsngizmos.wirelessFeatureChecks', 'true'
+            def socket = new java.net.ServerSocket(0)
+            systemProperty 'createthrusters.graphEditorPort', socket.localPort.toString()
+            socket.close()
+            programArgument '--nogui'
+        }
+    }
+}
+tasks.named('prepareWirelessFeatureWorldChecksRun') {
+    doLast {
+        def directory = layout.buildDirectory.dir(speakerCc ? 'wireless-cc-server' : 'wireless-server').get().asFile
+        directory.mkdirs()
+        new File(directory, 'eula.txt').text = 'eula=true\n'
+        new File(directory, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+tasks.named('runWirelessFeatureWorldChecks') {
+    doLast {
+        def log = layout.buildDirectory.file((speakerCc ? 'wireless-cc-server' : 'wireless-server') + '/logs/latest.log').get().asFile.text
+        if(!log.contains('WIRELESS FEATURE SERVER CHECKS PASSED')) throw new GradleException('Wireless feature world checks failed; inspect the isolated server log.')
+    }
+}

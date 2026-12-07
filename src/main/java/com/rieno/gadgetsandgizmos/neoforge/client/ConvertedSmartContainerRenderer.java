@@ -25,12 +25,11 @@ public final class ConvertedSmartContainerRenderer{
         for(var target : tracked){
             if(target.getLevel() != level || SimulatedHelper.getContainingSubLevelId(target) != null) continue;
             var pos = target.getBlockPos();
-            if(pos.distToCenterSqr(camera) > RANGE_SQUARED || !SmartContainerTablets.ownsPanel(target)) continue;
+            if(pos.distToCenterSqr(camera) > RANGE_SQUARED) continue;
             poses.pushPose();
             try{
                 poses.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
-                SmartContainerTabletRenderer.renderConverted(target, poses, buffers);
-                drawn = true;
+                drawn |= SmartContainerTabletRenderer.renderConvertedPanels(target, poses, buffers);
             }finally{ poses.popPose(); }
         }
         if(drawn) buffers.endBatch();

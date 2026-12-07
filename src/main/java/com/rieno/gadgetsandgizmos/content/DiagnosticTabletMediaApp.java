@@ -80,6 +80,7 @@ public final class DiagnosticTabletMediaApp{
                 case "pause" -> session.togglePlayback(now, catalog(ctx), lengths);
                 case "next" -> session.step(1, now, catalog(ctx), lengths);
                 case "previous" -> session.step(-1, now, catalog(ctx), lengths);
+                case "volume" -> session.setVolume(Float.parseFloat(val));
                 case "playlist_create" -> session.create(val);
                 case "playlist_select" -> session.select(val.isEmpty() ? null : UUID.fromString(val), now, lengths);
                 case "playlist_delete" -> session.delete(UUID.fromString(val), now);
@@ -111,11 +112,13 @@ public final class DiagnosticTabletMediaApp{
     // Only consult app storage when the current disc reaches its end
     public static void tick(DiagnosticTabletBlockEntity tablet){
         if(!(tablet.getLevel() instanceof ServerLevel level) || tablet.state().tabletId() == null) return;
+        com.rieno.gadgetsandgizmos.lib.media.WirelessMedia.observe(level.getServer(), tablet.state().tabletId(), tablet.playback());
         if(!tablet.playback().finished(level.getGameTime())) return;
         tablet.setPlayback(advance(level, tablet.state().tabletId()));
     }
 
     public static void tick(ItemStack stack, ServerPlayer player){
+        com.rieno.gadgetsandgizmos.lib.media.WirelessMedia.observe(player.server, DiagnosticTabletData.read(stack).tabletId(), readPlayback(stack));
         if(!readPlayback(stack).finished(player.level().getGameTime())) return;
         UUID id = DiagnosticTabletData.read(stack).tabletId();
         if(id != null) writePlayback(stack, advance(player.serverLevel(), id));

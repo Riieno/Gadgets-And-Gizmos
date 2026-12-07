@@ -15,6 +15,9 @@ import com.rieno.gadgetsandgizmos.lib.script.ScriptFunction;
 import com.rieno.gadgetsandgizmos.lib.client.control.HardwareControllers;
 import com.rieno.gadgetsandgizmos.lib.control.hardware.HardwareControllerBindings;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphFrequencyData;
+import com.rieno.gadgetsandgizmos.lib.inventory.GhostSlotSelection;
+import com.rieno.gadgetsandgizmos.lib.client.ui.PlayerInventoryCursor;
 import com.rieno.gadgetsandgizmos.lib.display.DropdownOptions;
 import com.rieno.gadgetsandgizmos.lib.text.LocalizedText;
 import com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers;
@@ -476,10 +479,6 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private static final int[][] NODE_FRAME_SOURCES = {
             {3, 3}, {70, 3}, {3, 38}, {70, 38}, {3, 73}, {3, 108}, {3, 143}, {3, 178}, {3, 213}
     };
-    private static final int[] NODE_TITLE_COLORS = {
-            0xFF5468AF, 0xFF787C8B, 0xFFB4B44F, 0xFFC93A3A, 0xFF2447AE,
-            0xFF4EB55C, 0xFFCCCD35, 0xFFC7833B, 0xFFA650B2
-    };
     private static final int NODE_OPTION_SRC_X = 179;
     private static final int NODE_OPTION_SRC_Y = 3;
     private static final int NODE_OPTION_SRC_W = 58;
@@ -578,6 +577,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Tracks whether draft is dirty
     private boolean draftDirty;
     private AdvancedControllerLuaEditor luaEditor;
+    private net.minecraft.client.gui.Font detailFont;
+    private net.minecraft.client.gui.Font codeFont;
     private com.rieno.gadgetsandgizmos.lib.script.ScriptWorkspacePreferences luaWorkspacePreferences;
     private com.rieno.gadgetsandgizmos.lib.script.ScriptWorkspaceState savedLuaWorkspace;
     private boolean luaWorkspaceLoaded;
@@ -601,9 +602,27 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private UUID draftSessionId = UUID.randomUUID();
     private long draftSessionRevision = -1;
     private long draftRuntimeRevision = -1;
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Decoder<AdvancedGraphDocument.Value> draftValueStream =
+            new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Decoder<>(AdvancedGraphDocument.Value::fromTag);
     private int draftSessionFingerprint;
     private CompoundTag draftSessionDocument;
     private int draftVisibilityTicks;
+    private ListTag draftObservedSent;
+    private CompoundTag collaborationJoinBase;
+    private final com.rieno.gadgetsandgizmos.lib.graph.edit.GraphDocumentReferences collaborationReferences = new com.rieno.gadgetsandgizmos.lib.graph.edit.GraphDocumentReferences();
+    private final com.rieno.gadgetsandgizmos.lib.client.graph.GraphCollaborationEditor collaborationEditor =
+            new com.rieno.gadgetsandgizmos.lib.client.graph.GraphCollaborationEditor(new com.rieno.gadgetsandgizmos.lib.client.graph.GraphCollaborationEditor.Host(){
+                @Override public CompoundTag document(){ collaborationReferences.capture(collaborativeData(draft)); return draft.toTag(); }
+                @Override public CompoundTag initialDocument(){ return collaborationJoinBase == null ? savedDraft.toTag() : collaborationJoinBase; }
+                @Override public void apply(CompoundTag document){ adoptCollaborativeDocument(document); }
+                @Override public void send(CompoundTag message){ sendCollaboration(message); }
+                @Override public void rejected(){ showGraphToast("Shared edit rejected; refreshed from server", GraphActionToastSeverity.WARNING); }
+                @Override public UUID player(){ return Minecraft.getInstance().player == null ? null : Minecraft.getInstance().player.getUUID(); }
+                @Override public void disabled(){
+                    collaborationReferences.clear(); draftValueStream.clear(); draftSessionDocument = null; draftSessionId = UUID.randomUUID(); draftSessionRevision = -1; draftRuntimeRevision = -1;
+                }
+            }, com.rieno.gadgetsandgizmos.content.AdvancedGraphCollaboration.LOCAL_FIELDS);
+
     private boolean draftPreviewVisible = true;
     private final Map<String, AdvancedGraphDocument.Value> draftRuntimeInputs = new LinkedHashMap<>();
     private final Map<String, AdvancedGraphDocument.Value> draftRuntimeOutputs = new LinkedHashMap<>();
@@ -714,7 +733,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Current block browser scroll
     private int blockBrowserScroll;
     // Current mini browser scroll
-    private int miniBrowserScroll;
+    private final ListScrollState miniBrowserScroll = new ListScrollState();
     // Current inspector options scroll
     private int inspectorOptionsScroll;
     // Current inspector targets scroll
@@ -723,6 +742,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private int inspectorVariablesScroll;
     // Active function id
     private String activeFunctionId;
+    private final Map<String, CompoundTag> diskFunctions = new LinkedHashMap<>();
+    private List<CompoundTag> functionDisks = List.of();
+    private int diskFunctionTicks = 20, diskFunctionHash;
+    private boolean diskFunctionsKnown;
+    private String diskContextFunction;
+    private List<CompoundTag> diskContextDisks = List.of();
+    private final Map<String, String> diskSaveDestinations = new LinkedHashMap<>();
+    private long diskImportToken;
+    private double diskImportX, diskImportY;
     // Dedicated SCM graph overview. It is a separate authoring surface which
     // exposes the action-function bindings invoked by SCM nodes in Main Graph.
     private boolean scmGraphOverview;
@@ -929,6 +957,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private int themeScrollDrag;
     private double themeScrollGrab;
     private boolean themeNameEditing;
+    private String themeNameDraft = "";
+    private boolean themeWindowDragging;
+    private Integer themeWindowX, themeWindowY;
+    private double themeWindowGrabX, themeWindowGrabY;
     // Current selectable client-local theme presets.
     private List<AdvancedControllerThemePresets.Preset> themePresets = List.of();
     // Selected theme preset id retained while this ACC screen is open.
@@ -1309,6 +1341,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private final Map<String, NodePortLayout> graphRenderPortLayouts = new LinkedHashMap<>();
     // Current graph render cache document
     private AdvancedGraphDocument graphRenderCacheDocument;
+    private long graphRenderCacheBuilds;
     // Cache graph-space paths so panning and zooming only transform the completed routes
     private final com.rieno.gadgetsandgizmos.lib.graph.render.GraphWireRouteCache graphWireRoutes =
             new com.rieno.gadgetsandgizmos.lib.graph.render.GraphWireRouteCache();
@@ -1393,7 +1426,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         collapsedNodes.addAll(preferences.collapsedNodeIds());
         if (v2Ui) {
             collapsedCategories.addAll(V2_CATEGORY_ORDER);
-            collapsedCategories.remove("core");
+            collapsedCategories.addAll(WORKER_GRAPH_CATEGORY_ORDER);
+            AdvancedGraphCatalog.all().forEach(definition -> collapsedCategories.add(browserCategory(definition)));
+            collapsedCategories.add("lua_nodes");
+            collapsedCategories.remove(DOCUMENTATION_CATEGORY);
         }
         draft = menu.getInitialDraft();
         scheduleDraft = menu.getInitialShippingScheduleDraft();
@@ -1436,6 +1472,18 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     public ResourceLocation tutorialBlockId(){
         var controller = menu.getMenuConfigTargetBlockEntity();
         return controller == null ? null : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(controller.getBlockState().getBlock());
+    }
+
+    // Create an unplaced controller solely for the library's isolated tutorial sandbox
+    static AdvancedContraptionControllerScreen createTutorialScreen(com.google.gson.JsonObject settings){
+        var minecraft = Minecraft.getInstance();
+        if(minecraft.player == null || minecraft.level == null || CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER == null) return null;
+        var controller = new AdvancedContraptionControllerBlockEntity(BlockPos.ZERO, CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get().defaultBlockState());
+        controller.setLevel(minecraft.level);
+        var menu = new AdvancedContraptionControllerMenu(-TUTORIAL_MENU_IDS.incrementAndGet(), minecraft.player.getInventory(), controller);
+        var screen = new AdvancedContraptionControllerScreen(menu, minecraft.player.getInventory(), Component.translatable("block.createthrusters.advanced_contraption_controller"));
+        screen.configureForTutorialSandbox(settings, null);
+        return screen;
     }
 
     // Build a real ACC screen over a detached menu; the library isolates its packets, closes and child screens
@@ -2496,6 +2544,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     @Override
     protected void containerTick() {
         super.containerTick();
+        if(savedDraft != null && !tutorialSandbox && ++diskFunctionTicks >= 20){
+            diskFunctionTicks = 0;
+            var request = new CompoundTag(); request.putBoolean("Known", diskFunctionsKnown); request.putInt("Hash", diskFunctionHash);
+            sendLuaAction("function_disk_catalog", request, "", 0L);
+        }
         updateComputeLimitWarnings();
         AnalogueContraptionControllerClientHandler.ensureRuntimeBaseline(menu.getMenuConfigTargetBlockEntity(), menu.containerId);
         if(shareModalOpen && ++sharedGraphRefreshTicks >= 20){
@@ -2669,7 +2722,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         var button = computeAdviceBounds();
         AdvancedControllerV2Theme.drawPanel(graphics, button.x(), button.y(), button.width(), button.height());
         graphics.drawString(font, computeAdviceLabel(), button.x() + 8, button.y() + 6, computeOverclockBadge() ? 0xFFFFC34D : AdvancedControllerV2Theme.DANGER, false);
-        if(button.contains(mouseX, mouseY)) graphics.renderTooltip(font,
+        if(button.contains(mouseX, mouseY)) graphics.renderTooltip(detailFont,
                 Component.literal(computeOverclockBadge() ? "CPU: " + computeBudget().cpuUsageText() : "Show upgrades needed to get below 100%"), mouseX, mouseY);
     }
 
@@ -2714,12 +2767,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         String title = nodeTitle(node);
         if(graphProfilerActive()){
             int available = (int)((x + width - nodeTitleLeft(node, x)) / zoom)
-                    - font.width(graphProfilerPanel.label(graphProfileNodeId(node))) - 12;
+                    - detailFont.width(graphProfilerPanel.label(graphProfileNodeId(node))) - 12;
             title = font.plainSubstrByWidth(title, Math.max(0, available));
         }
         // Renaming replaces the title draw that normally submits the node frame before its body controls.
         if(nodeTitleEditing(node)) graphics.flush();
-        else drawNodeString(graphics, title, nodeTitleLeft(node, x), y + (int)Math.round(7 * zoom), color);
+        else drawNodeTitle(graphics, title, nodeTitleLeft(node, x), y + (int)Math.round(7 * zoom), color);
         drawNodeProfile(graphics, node, x, y, width, false);
     }
 
@@ -2728,14 +2781,18 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(!graphProfilerActive() || !nodeDetailsVisible()) return;
         String id = graphProfileNodeId(node);
         String label = graphProfilerPanel.label(id);
-        int left = beside ? x + width + 4 : x + width - (int)Math.round((font.width(label) + 5) * zoom);
+        int left = beside ? x + width + 4 : x + width - (int)Math.round((detailFont.width(label) + 5) * zoom);
         drawNodeString(graphics, label, left, y + (int)Math.round(7 * zoom), graphProfilerPanel.color(id));
     }
 
     // Update the draft simulation
     private void tickDraftSimulation() {
-        AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
-        if (controller == null || draft == null) {
+        if(collaborationEditor.active()){
+            collaborationEditor.tick();
+            if(++draftVisibilityTicks >= 5){ draftVisibilityTicks = 0; sendDraftVisibility(true); }
+            return;
+        }
+        if (draft == null) {
             clearDraftSimulation();
             return;
         }
@@ -2747,8 +2804,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(draftSessionDocument == null || draftSessionFingerprint != draftFingerprint){
             CompoundTag next = draft.toTag();
             boolean full = draftSessionDocument == null;
-            CompoundTag patch = full ? next
+            if(full && collaborationJoinBase == null) collaborationJoinBase = next.copy();
+            CompoundTag patch = full ? next.copy()
                     : com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagDelta.between(draftSessionDocument, next);
+            draftObservedSent = draftObservedNodes();
+            patch.put("ObservedNodes", draftObservedSent.copy());
             long base = draftSessionRevision;
             draftSessionRevision++;
             draftSessionDocument = next;
@@ -2766,9 +2826,20 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         return mc.screen == this && GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_FALSE
                 && GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_VISIBLE) == GLFW.GLFW_TRUE;
     }
+    private ListTag draftObservedNodes(){
+        var nodes = new ListTag();
+        var function = activeFunction();
+        for(var node : activeNodes()) nodes.add(StringTag.valueOf(function == null ? node.id() : "function:" + function.id() + "/" + node.id()));
+        return nodes;
+    }
+
     private void sendDraftVisibility(boolean visible){
         if(draftSessionDocument == null || Minecraft.getInstance().getConnection() == null) return;
         var patch = new CompoundTag(); patch.putBoolean("PreviewVisible", visible);
+        if(visible){
+            ListTag nodes = draftObservedNodes();
+            if(!nodes.equals(draftObservedSent)){ draftObservedSent = nodes; patch.put("ObservedNodes", nodes.copy()); }
+        }
         PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
                 MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId()), menu.containerId,
                 draftSessionId, draftSessionRevision, draftSessionRevision, false, patch));
@@ -2780,7 +2851,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(!(Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen screen)
                 || screen.menu.containerId != payload.containerId()
                 || !screen.draftSessionId.equals(payload.sessionId())) return;
+        if(payload.changes().contains("Collaboration", Tag.TAG_COMPOUND)){
+            screen.collaborationEditor.receive(payload.changes().getCompound("Collaboration"));
+            screen.draftSessionRevision = screen.collaborationEditor.revision(); return;
+        }
         if(!payload.accepted()){
+            screen.collaborationEditor.reset();
+            screen.draftValueStream.clear();
             screen.draftSessionId = UUID.randomUUID();
             screen.draftSessionRevision = -1;
             screen.draftRuntimeRevision = -1;
@@ -2792,8 +2869,16 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             return;
         }
         if(payload.revision() < screen.draftRuntimeRevision) return;
-        var update = com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeNbt.read(
-                payload.changes(), AdvancedGraphDocument.Value::fromTag);
+        com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value> update;
+        try{ update = screen.draftValueStream.read(payload.changes()); }
+        catch(IllegalArgumentException error){
+            screen.draftValueStream.clear(); screen.draftRuntimeRevision = -1;
+            var request = new CompoundTag(); request.putBoolean("RuntimeResync", true);
+            PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
+                    MenuConfigTarget.of(screen.menu.getContentPos(), screen.menu.getContentSubLevelId()), screen.menu.containerId,
+                    screen.draftSessionId, screen.draftSessionRevision, screen.draftSessionRevision, false, request));
+            return;
+        }
         if(update.reset()){
             screen.draftRuntimeInputs.clear();
             screen.draftRuntimeOutputs.clear();
@@ -2827,6 +2912,49 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             }
         }
         screen.draftRuntimeRevision = payload.revision();
+    }
+
+    private void sendCollaboration(CompoundTag message){
+        var patch = new CompoundTag(); patch.put("Collaboration", message);
+        PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
+                MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId()), menu.containerId,
+                draftSessionId, draftSessionRevision, draftSessionRevision, false, patch));
+    }
+
+    private void adoptCollaborativeDocument(CompoundTag document){
+        var next = AdvancedGraphDocument.fromTag(document); next.setRevision(savedDraft.revision());
+        next.setViewport(draft.viewportX(), draft.viewportY(), draft.viewportZoom());
+        var remote = com.rieno.gadgetsandgizmos.lib.graph.edit.GraphDocumentPatch.between(draft.toTag(), next.toTag(), com.rieno.gadgetsandgizmos.content.AdvancedGraphCollaboration.LOCAL_FIELDS);
+        com.rieno.gadgetsandgizmos.lib.graph.edit.GraphDocumentPatch.rebase(undo, remote, AdvancedGraphDocument::toTag, AdvancedGraphDocument::fromTag);
+        com.rieno.gadgetsandgizmos.lib.graph.edit.GraphDocumentPatch.rebase(redo, remote, AdvancedGraphDocument::toTag, AdvancedGraphDocument::fromTag);
+        reuseCollaborativeNodes(draft.nodes(), next.nodes());
+        for(var function : next.functions()){
+            var previous = draft.functions().stream().filter(value -> value.id().equals(function.id())).findFirst().orElse(null);
+            if(previous != null){
+                function.setViewport(previous.viewportX(), previous.viewportY(), previous.viewportZoom());
+                reuseCollaborativeNodes(previous.nodes(), function.nodes());
+            }
+        }
+        var previousData = collaborativeData(draft); var nextData = collaborativeData(next);
+        previousData.forEach((key, value) -> { var replacement = nextData.get(key); if(replacement != null) collaborationReferences.bind(key, value, replacement); });
+        draft = next; draftDirty = true; simulatedDraft = null; clearGraphRenderCache();
+        if(activeFunctionId != null && draft.functions().stream().noneMatch(function -> activeFunctionId.equals(function.id()))) activeFunctionId = null;
+    }
+
+    private static Map<String, CompoundTag> collaborativeData(AdvancedGraphDocument graph){
+        Map<String, CompoundTag> data = new java.util.HashMap<>();
+        graph.nodes().forEach(node -> data.put(node.id(), node.data()));
+        graph.functions().forEach(function -> function.nodes().forEach(node -> data.put("function:" + function.id() + "/" + node.id(), node.data())));
+        graph.luaFunctions().forEach(function -> data.put("lua:" + function.id(), function.data()));
+        return data;
+    }
+
+    private static void reuseCollaborativeNodes(List<AdvancedGraphDocument.Node> previous, List<AdvancedGraphDocument.Node> next){
+        Map<String, AdvancedGraphDocument.Node> byId = new java.util.HashMap<>(); previous.forEach(node -> byId.put(node.id(), node));
+        for(int index = 0; index < next.size(); index++){
+            var node = next.get(index); var old = byId.get(node.id());
+            if(old != null && old.equals(node)) next.set(index, old);
+        }
     }
 
     // Clear the draft simulation
@@ -2897,6 +3025,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         linkerY = Math.max(TOOLBAR_HEIGHT + 8, (height - LINKER_MODAL_HEIGHT) / 2);
         clampLinkerWindow();
         super.init();
+        font = AccFonts.ui(minecraft.font);
+        detailFont = AccFonts.detail(minecraft.font);
+        codeFont = AccFonts.code(minecraft.font);
+        ensureThemeSelection();
+        clearGraphRenderCache();
         migrateCommentGroups(draft);
         imageWidth = layoutRight() - layoutLeft();
         leftPos = layoutLeft();
@@ -2904,9 +3037,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         setLinkerOpen(false, false);
 
         // -----------------------------------------------------SEARCH FIELDS-----------------------------------------------------
-        graphSearch = new EditBox(font, 0, 0, 120, 18,
-                Component.translatable("createthrusters.advanced_controller.search.hint"));
-        graphSearch.setHint(Component.translatable("createthrusters.advanced_controller.search.hint"));
+        graphSearch = themeSearchBox(120, Component.translatable("createthrusters.advanced_controller.search.hint"));
         graphSearch.setValue(graphSearchQuery);
         graphSearch.setResponder(value -> { graphSearchQuery = value; graphSearchCurrent = null; });
         addRenderableWidget(graphSearch);
@@ -2943,11 +3074,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         controllerAliasEditor.setVisible(false);
         addRenderableWidget(controllerAliasEditor);
 
-        miniBrowserSearch = new EditBox(font, 0, 0, MINI_BROWSER_WIDTH - 12, 18,
-                Component.translatable("createthrusters.text.search_nodes"));
-        miniBrowserSearch.setHint(Component.translatable("createthrusters.text.search_nodes_2"));
+        miniBrowserSearch = themeSearchBox(MINI_BROWSER_WIDTH - 12, Component.translatable("createthrusters.text.search_nodes_2"));
         miniBrowserSearch.setVisible(false);
-        miniBrowserSearch.setResponder(val -> miniBrowserScroll = 0);
+        miniBrowserSearch.setResponder(val -> miniBrowserScroll.scrollToFraction(0));
         addRenderableWidget(miniBrowserSearch);
 
         functionNameEditor = new EditBox(font, 0, 0, 120, 16, Component.translatable("createthrusters.text.function_name"));
@@ -2966,7 +3095,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         addRenderableWidget(optionDropdownSearch);
 
         // ------------------------------------INSPECTOR / HUD FIELDS------------------------------------
-        inspectorValue = new EditBox(font, graphRight() + 8, 118, RIGHT_WIDTH - 16, 18, Component.translatable("createthrusters.text.node_value"));
+        inspectorValue = new EditBox(detailFont, graphRight() + 8, 118, RIGHT_WIDTH - 16, 18, Component.translatable("createthrusters.text.node_value"));
         inspectorValue.setMaxLength(Integer.MAX_VALUE);
         inspectorValue.setVisible(false);
         inspectorValue.setResponder(this::updateNodeProperty);
@@ -2997,7 +3126,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         workerResource.setVisible(false);
         addRenderableWidget(workerResource);
 
-        workerAmount = new EditBox(font, 0, 0, 120, 18, Component.translatable("createthrusters.text.requested_amount"));
+        workerAmount = new EditBox(detailFont, 0, 0, 120, 18, Component.translatable("createthrusters.text.requested_amount"));
         workerAmount.setMaxLength(18);
         workerAmount.setHint(Component.translatable("createthrusters.text.amount"));
         workerAmount.setFilter(value -> value.isBlank() || value.chars().allMatch(Character::isDigit));
@@ -3010,7 +3139,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         workerOutputResource.setVisible(false);
         addRenderableWidget(workerOutputResource);
 
-        workerOutputAmount = new EditBox(font, 0, 0, 120, 18, Component.translatable("createthrusters.text.output_amount"));
+        workerOutputAmount = new EditBox(detailFont, 0, 0, 120, 18, Component.translatable("createthrusters.text.output_amount"));
         workerOutputAmount.setMaxLength(18);
         workerOutputAmount.setHint(Component.translatable("createthrusters.text.output_amount"));
         workerOutputAmount.setFilter(value -> value.isBlank() || value.chars().allMatch(Character::isDigit));
@@ -3027,14 +3156,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         // The Schedule tab uses the same ACC inspector shell. Its value editor
         // writes the selected block's real ScheduleDataEntry data, rather than
         // maintaining a separate Scratch-only property store.
-        schedulePropertyValue = new EditBox(font, graphRight() + 8, 118,
+        schedulePropertyValue = new EditBox(detailFont, graphRight() + 8, 118,
                 Math.max(48, RIGHT_WIDTH - 16), 18, Component.translatable("createthrusters.text.schedule_property"));
         schedulePropertyValue.setMaxLength(256);
         schedulePropertyValue.setVisible(false);
         schedulePropertyValue.setResponder(this::updateScheduleProperty);
         addRenderableWidget(schedulePropertyValue);
 
-        scheduleInlinePropertyValue = new EditBox(font, 0, 0, 70, 16,
+        scheduleInlinePropertyValue = new EditBox(detailFont, 0, 0, 70, 16,
                 Component.translatable("createthrusters.text.block_property"));
         scheduleInlinePropertyValue.setMaxLength(128);
         scheduleInlinePropertyValue.setBordered(false);
@@ -3043,14 +3172,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         scheduleInlinePropertyValue.setResponder(this::updateScheduleProperty);
         addRenderableWidget(scheduleInlinePropertyValue);
 
-        hudText = new EditBox(font, 0, 0, 160, 18, Component.translatable("createthrusters.text.widget_text"));
+        hudText = new EditBox(detailFont, 0, 0, 160, 18, Component.translatable("createthrusters.text.widget_text"));
         hudText.setVisible(false);
         hudText.setResponder(val -> updateHudTextField("Text", val));
         hudText.setBordered(false);
         hudText.setHeight(12);
         addWidget(hudText);
 
-        hudTexture = new EditBox(font, 0, 0, 160, 18, Component.literal("URL"));
+        hudTexture = new EditBox(detailFont, 0, 0, 160, 18, Component.literal("URL"));
         hudTexture.setMaxLength(Integer.MAX_VALUE);
         hudTexture.setVisible(false);
         hudTexture.setResponder(this::updateHudUrlField);
@@ -3058,21 +3187,21 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudTexture.setHeight(12);
         addWidget(hudTexture);
 
-        hudWidth = new EditBox(font, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_width"));
+        hudWidth = new EditBox(detailFont, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_width"));
         hudWidth.setVisible(false);
         hudWidth.setResponder(val -> updateHudNumField("W", val));
         hudWidth.setBordered(false);
         hudWidth.setHeight(12);
         addWidget(hudWidth);
 
-        hudHeight = new EditBox(font, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_height"));
+        hudHeight = new EditBox(detailFont, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_height"));
         hudHeight.setVisible(false);
         hudHeight.setResponder(val -> updateHudNumField("H", val));
         hudHeight.setBordered(false);
         hudHeight.setHeight(12);
         addWidget(hudHeight);
 
-        hudRotation = new EditBox(font, 0, 0, 72, 18,
+        hudRotation = new EditBox(detailFont, 0, 0, 72, 18,
                 Component.translatable("createthrusters.text.widget_rotation"));
         hudRotation.setVisible(false);
         hudRotation.setResponder(val -> updateHudDoubleField(
@@ -3081,7 +3210,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudRotation.setHeight(12);
         addWidget(hudRotation);
 
-        hudScale = new EditBox(font, 0, 0, 72, 18,
+        hudScale = new EditBox(detailFont, 0, 0, 72, 18,
                 Component.translatable("createthrusters.text.widget_scale"));
         hudScale.setVisible(false);
         hudScale.setResponder(val -> updateHudDoubleField(
@@ -3090,7 +3219,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudScale.setHeight(12);
         addWidget(hudScale);
 
-        hudBorderWidth = new EditBox(font, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_border_width"));
+        hudBorderWidth = new EditBox(detailFont, 0, 0, 72, 18, Component.translatable("createthrusters.text.widget_border_width"));
         hudBorderWidth.setMaxLength(2);
         hudBorderWidth.setVisible(false);
         hudBorderWidth.setResponder(val -> updateHudClampedNumField(
@@ -3099,9 +3228,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         hudBorderWidth.setHeight(12);
         addWidget(hudBorderWidth);
 
-        hudMinimum = new EditBox(font, 0, 0, 48, 12, Component.translatable("createthrusters.text.min"));
-        hudMaximum = new EditBox(font, 0, 0, 48, 12, Component.translatable("createthrusters.text.max"));
-        hudStep = new EditBox(font, 0, 0, 48, 12, Component.translatable("createthrusters.text.step"));
+        hudMinimum = new EditBox(detailFont, 0, 0, 48, 12, Component.translatable("createthrusters.text.min"));
+        hudMaximum = new EditBox(detailFont, 0, 0, 48, 12, Component.translatable("createthrusters.text.max"));
+        hudStep = new EditBox(detailFont, 0, 0, 48, 12, Component.translatable("createthrusters.text.step"));
         hudMinimum.setResponder(val -> updateHudDoubleField("Min", val, -Double.MAX_VALUE, Double.MAX_VALUE));
         hudMaximum.setResponder(val -> updateHudDoubleField("Max", val, -Double.MAX_VALUE, Double.MAX_VALUE));
         hudStep.setResponder(val -> updateHudDoubleField("Step", val, 0.0D, Double.MAX_VALUE));
@@ -3111,7 +3240,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             addWidget(field);
         }
 
-        hudResetTime = new EditBox(font, 0, 0, 64, 14, Component.literal("Reset Time (seconds)"));
+        hudResetTime = new EditBox(detailFont, 0, 0, 64, 14, Component.literal("Reset Time (seconds)"));
         hudResetTime.setResponder(val -> updateHudDoubleField("ResetTime", val, 0, Double.MAX_VALUE));
         hudResetTime.setVisible(false);
         hudResetTime.setBordered(false);
@@ -3184,6 +3313,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             miniBrowserSearch.setVisible(true);
             posMiniSearch();
         }
+        applyThemeDraft();
         if (themeEditorOpen) syncThemeNameEditor();
         requestDiscoveryRefresh();
         sendLinkerAction("linker_targets", new CompoundTag(), 0);
@@ -3299,17 +3429,20 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         return false;
     }
 
-    // Open the client-local ACC theme preset editor.
+    // Restore the account selection only before this screen has an active theme.
+    private void ensureThemeSelection(){
+        if(selectedThemePreset != null) return;
+        themePresets = AdvancedControllerThemePresets.load();
+        selectThemePreset(AdvancedControllerThemePresets.selected(themePresets, AdvancedControllerThemePresets.selection(themePresets)), false);
+    }
+
+    // Open the editor without replacing the active palette or its unsaved draft.
     private void openThemeEditor() {
         toolsMenuOpen = false;
         themeColorPicker = null;
         themeColorPickerKey = null;
-        themePresets = AdvancedControllerThemePresets.load();
-        selectedThemePreset = themePresets.stream()
-                .filter(preset -> preset.id().equals(themePresetId))
-                .findFirst().orElse(themePresets.getFirst());
-        themePresetId = selectedThemePreset.id();
-        themeDraft = selectedThemePreset.palette();
+        ensureThemeSelection();
+        themeWindowDragging = false;
         themeEditorOpen = true;
         themeNameEditing = false;
         themeScrollDrag = 0;
@@ -3317,13 +3450,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         configureThemeScroll();
         themeColorsScroll.scrollToFraction(0);
         themePresetScroll.ensureVisible(themePresets.indexOf(selectedThemePreset));
-        applyThemeDraft();
         syncThemeNameEditor();
     }
 
     // Close the theme editor without writing its live preview to disk.
     private void closeThemeEditor() {
         themeEditorOpen = false;
+        themeWindowDragging = false;
         themeNameEditing = false;
         themeScrollDrag = 0;
         themeColorPicker = null;
@@ -3337,17 +3470,18 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Draw the complete theme editor and its custom preset controls.
     private void drawThemeEditor(GuiGraphics graphics, int mouseX, int mouseY, float partialTick){
-        graphics.fill(0, 0, width, height, 0xA8000000);
         GuiCanvasTransform transform = themeEditorTransform();
         int localX = (int)transform.localX(mouseX);
         int localY = (int)transform.localY(mouseY);
-        boolean locked = selectedThemePreset == null || selectedThemePreset.locked();
+        boolean editable = selectedThemePreset != null;
+        boolean custom = editable && !selectedThemePreset.locked();
+        Component tooltip = null;
         configureThemeScroll();
         graphics.pose().pushPose();
         graphics.pose().translate(transform.x(), transform.y(), 0);
         graphics.pose().scale(transform.scale(), transform.scale(), 1);
         try{
-            AdvancedControllerThemeModal.draw(graphics, font, localX, localY, !locked, themeNameEditing);
+            AdvancedControllerThemeModal.draw(graphics, font, localX, localY, editable, themeNameEditing, custom);
             UiRect presets = AdvancedControllerThemeModal.presets();
             try(var clip = GuiPoseScissor.push(graphics, presets.x(), presets.y(), presets.right(), presets.bottom())){
                 for(int index = themePresetScroll.firstVisibleIndex(); index < themePresets.size(); index++){
@@ -3355,7 +3489,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     if(row.y() >= presets.bottom()) break;
                     var preset = themePresets.get(index);
                     AdvancedControllerThemeModal.drawPreset(graphics, font, row, preset.name(),
-                            preset.id().equals(themePresetId), row.contains(localX, localY));
+                            preset.id().equals(themePresetId), !preset.locked(), localX, localY);
+                    if(!preset.locked() && presets.contains(localX, localY) && AdvancedControllerThemeModal.remove(row).contains(localX, localY)){
+                        tooltip = Component.translatable("createthrusters.advanced_controller.theme.delete");
+                    }
                 }
             }
             UiRect colors = AdvancedControllerThemeModal.colors();
@@ -3366,7 +3503,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     ThemeColorEntry entry = THEME_COLOR_ENTRIES.get(index);
                     AdvancedControllerThemeModal.drawColor(graphics, font, row,
                             AdvancedControllerThemeModal.label("color." + entry.key()), themeColor(themeDraft, entry.key()),
-                            !locked, row.contains(localX, localY));
+                            editable, row.contains(localX, localY));
                 }
             }
             AdvancedControllerThemeModal.drawScroll(graphics, AdvancedControllerThemeModal.presetTrack(),
@@ -3379,8 +3516,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             graphics.pose().popPose();
         }
         drawGraphActionToast(graphics);
+        if(tooltip != null && (themeColorPicker == null || !themeColorPicker.isOpen())) graphics.renderTooltip(font, tooltip, mouseX, mouseY);
         if(themeColorPicker != null && themeColorPicker.isOpen()){
-            recordTutorialModal("theme_color_picker", () -> themeColorPicker.renderTextured(graphics, font, width, height, colorPickerAppearance(), mouseX, mouseY));
+            recordTutorialModal("theme_color_picker", () -> themeColorPicker.renderTextured(graphics, font, width, height, CTColorPickerAppearance.THEME, mouseX, mouseY));
         }
     }
 
@@ -3389,9 +3527,17 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(themeColorPicker != null && themeColorPicker.isOpen()) return themeColorPicker.mouseClicked(mouseX, mouseY, button);
         if(button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
         GuiCanvasTransform transform = themeEditorTransform();
+        double screenX = mouseX, screenY = mouseY;
         mouseX = transform.localX(mouseX);
         mouseY = transform.localY(mouseY);
-        boolean editable = selectedThemePreset != null && !selectedThemePreset.locked();
+        if(AdvancedControllerThemeModal.header().contains(mouseX, mouseY)){
+            if(themeNameEditing) finishThemeNameEditing(false);
+            themeWindowDragging = true;
+            themeWindowX = transform.x(); themeWindowY = transform.y();
+            themeWindowGrabX = screenX - transform.x(); themeWindowGrabY = screenY - transform.y();
+            return true;
+        }
+        boolean editable = selectedThemePreset != null;
         if(editable && AdvancedControllerThemeModal.rename().contains(mouseX, mouseY)){
             if(themeNameEditing) finishThemeNameEditing(false);
             else beginThemeNameEditing();
@@ -3417,7 +3563,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 UiRect row = AdvancedControllerThemeModal.preset(themePresetScroll.rowOffset(index));
                 if(row.y() >= AdvancedControllerThemeModal.presets().bottom()) break;
                 if(row.contains(mouseX, mouseY)){
-                    selectThemePreset(themePresets.get(index));
+                    var preset = themePresets.get(index);
+                    if(!preset.locked() && AdvancedControllerThemeModal.remove(row).contains(mouseX, mouseY)) deleteThemePreset(preset);
+                    else selectThemePreset(preset);
                     return true;
                 }
             }
@@ -3437,11 +3585,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     private void confirmThemeEditor(){
         if(themeNameEditing) finishThemeNameEditing(false);
-        if(selectedThemePreset == null || selectedThemePreset.locked() || saveThemePreset()) closeThemeEditor();
+        if(selectedThemePreset == null || saveThemePreset()) closeThemeEditor();
     }
 
     private void beginThemeNameEditing(){
-        if(selectedThemePreset == null || selectedThemePreset.locked() || themeNameEditor == null) return;
+        if(selectedThemePreset == null || themeNameEditor == null) return;
         themeNameEditing = true;
         themeNameEditor.setEditable(true);
         themeNameEditor.setFocused(true);
@@ -3453,14 +3601,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void finishThemeNameEditing(boolean cancel){
         if(!themeNameEditing || themeNameEditor == null) return;
         themeNameEditing = false;
-        if(!cancel && selectedThemePreset != null && !selectedThemePreset.locked()){
-            selectedThemePreset = selectedThemePreset.withName(themeNameEditor.getValue());
-            List<AdvancedControllerThemePresets.Preset> updated = new ArrayList<>(themePresets);
-            for(int idx = 0; idx < updated.size(); idx++){
-                if(updated.get(idx).id().equals(selectedThemePreset.id())) updated.set(idx, selectedThemePreset);
-            }
-            themePresets = List.copyOf(updated);
-        }
+        if(!cancel && selectedThemePreset != null) themeNameDraft = themeNameEditor.getValue().strip();
         themeNameEditor.setFocused(false);
         if(getFocused() == themeNameEditor) setFocused(null);
         syncThemeNameEditor();
@@ -3503,15 +3644,21 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Select one saved preset and apply it immediately as the live preview.
     private void selectThemePreset(AdvancedControllerThemePresets.Preset preset) {
+        selectThemePreset(preset, true);
+    }
+
+    private void selectThemePreset(AdvancedControllerThemePresets.Preset preset, boolean remember) {
         if (preset == null) return;
         selectedThemePreset = preset;
         themeNameEditing = false;
         themePresetId = preset.id();
         themeDraft = preset.palette();
+        themeNameDraft = preset.name();
         configureThemeScroll();
         themePresetScroll.ensureVisible(themePresets.indexOf(preset));
         applyThemeDraft();
         syncThemeNameEditor();
+        if(remember && !tutorialSandbox) AdvancedControllerThemePresets.remember(preset);
     }
 
     // Create a memory-only preset that is written when the player confirms the editor.
@@ -3520,19 +3667,26 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         List<AdvancedControllerThemePresets.Preset> next = new ArrayList<>(themePresets);
         next.add(preset);
         themePresets = List.copyOf(next);
-        selectThemePreset(preset);
+        selectThemePreset(preset, false);
         beginThemeNameEditing();
     }
 
     // Save the selected custom theme as its own local JSON document.
     private boolean saveThemePreset() {
-        if (selectedThemePreset == null || selectedThemePreset.locked()) {
-            showGraphToast("Default theme is locked", GraphActionToastSeverity.WARNING);
+        if(selectedThemePreset == null) return false;
+        if(themeNameEditing) finishThemeNameEditing(false);
+        String name = themeNameDraft.strip();
+        boolean template = selectedThemePreset.locked();
+        if(template && name.equalsIgnoreCase(selectedThemePreset.name()) && themeDraft.equals(selectedThemePreset.palette())) return rememberThemeSelection();
+        if(name.isEmpty() || themePresets.stream().anyMatch(preset -> preset.name().equalsIgnoreCase(name)
+                && (template || !preset.id().equals(selectedThemePreset.id())))){
+            showGraphToast(template ? "Enter a new, unique name to save this template" : "Choose a unique theme name", GraphActionToastSeverity.WARNING);
+            beginThemeNameEditing();
             return false;
         }
-        String name = themeNameEditor == null ? selectedThemePreset.name() : themeNameEditor.getValue();
-        AdvancedControllerThemePresets.Preset saved = AdvancedControllerThemePresets.save(selectedThemePreset, name, themeDraft);
-        if (saved == null) {
+        var target = template ? AdvancedControllerThemePresets.create(name, themeDraft, themePresets) : selectedThemePreset;
+        var saved = AdvancedControllerThemePresets.save(target, name, themeDraft);
+        if(saved == null){
             showGraphToast("Failed to save theme", GraphActionToastSeverity.ERROR);
             return false;
         }
@@ -3540,18 +3694,45 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         next.removeIf(preset -> preset.id().equals(saved.id()));
         next.add(saved);
         themePresets = next.stream().sorted((first, second) -> {
-            if (first.locked()) return -1;
-            if (second.locked()) return 1;
+            if(first.locked() != second.locked()) return first.locked() ? -1 : 1;
+            if(first.locked()) return 0;
             return first.name().compareToIgnoreCase(second.name());
         }).toList();
         selectedThemePreset = saved;
         themePresetId = saved.id();
         themeDraft = saved.palette();
+        themeNameDraft = saved.name();
         configureThemeScroll();
         themePresetScroll.ensureVisible(themePresets.indexOf(saved));
         syncThemeNameEditor();
+        if(!rememberThemeSelection()) return false;
         showGraphToast("Theme saved: " + saved.name(), GraphActionToastSeverity.SUCCESS);
         return true;
+    }
+
+    private boolean rememberThemeSelection(){
+        if(tutorialSandbox || AdvancedControllerThemePresets.remember(selectedThemePreset)) return true;
+        showGraphToast("Failed to save theme selection", GraphActionToastSeverity.ERROR);
+        return false;
+    }
+
+    private void deleteThemePreset(AdvancedControllerThemePresets.Preset deleted){
+        if(deleted == null || deleted.locked()) return;
+        if(!AdvancedControllerThemePresets.delete(deleted)){
+            showGraphToast("Failed to delete theme", GraphActionToastSeverity.ERROR);
+            return;
+        }
+        themePresets = themePresets.stream().filter(preset -> !preset.id().equals(deleted.id())).toList();
+        if(deleted.id().equals(themePresetId)) selectThemePreset(themePresets.getFirst());
+        else configureThemeScroll();
+        showGraphToast("Theme deleted: " + deleted.name(), GraphActionToastSeverity.SUCCESS);
+    }
+
+    private ColorPickerModal activeColorPicker(){
+        if(themeEditorOpen && themeColorPicker != null && themeColorPicker.isOpen()) return themeColorPicker;
+        if(hudColorPicker != null && hudColorPicker.isOpen()) return hudColorPicker;
+        if(graphColorPicker != null && graphColorPicker.isOpen()) return graphColorPicker;
+        return null;
     }
 
     // Open the library color modal for one custom palette field.
@@ -3574,10 +3755,25 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void applyThemeDraft() {
         AdvancedControllerV2Theme.applyPalette(themeDraft);
         applyThemeTextColors(nodeSearch, blockSearch, miniBrowserSearch, functionNameEditor, optionDropdownSearch,
-                inspectorValue, scmVehicleName, workerName, workerSkinName, workerResource, workerAmount,
+                graphSearch, inspectorValue, scmVehicleName, workerName, workerSkinName, workerResource, workerAmount,
                 workerOutputResource, workerOutputAmount, workerResourceSearch, schedulePropertyValue,
                 scheduleInlinePropertyValue, hudText, hudTexture, hudWidth, hudHeight, hudRotation, hudScale,
                 hudBorderWidth, hudMinimum, hudMaximum, hudStep, linkerShareName);
+    }
+
+    // Paint ACC search fields with the live palette while preserving native text input.
+    private EditBox themeSearchBox(int fieldWidth, Component hint){
+        EditBox editor = new com.rieno.gadgetsandgizmos.lib.client.ui.PaintedEditBox(font, 0, 0, fieldWidth, 18, hint,
+                (ctx, x, y, w, h, focused, hovered) -> {
+                    AdvancedControllerV2Theme.drawRoundedRect(ctx, x, y, w, h, 4,
+                            focused ? AdvancedControllerV2Theme.ACCENT : AdvancedControllerV2Theme.BORDER_STRONG);
+                    AdvancedControllerV2Theme.drawRoundedRect(ctx, x + 1, y + 1, w - 2, h - 2, 3,
+                            hovered ? AdvancedControllerV2Theme.PANEL_HOVERED : AdvancedControllerV2Theme.PANEL_RAISED);
+                });
+        editor.setHint(hint);
+        editor.setTextColor(AdvancedControllerV2Theme.PRIMARY);
+        editor.setTextColorUneditable(AdvancedControllerV2Theme.MUTED);
+        return editor;
     }
 
     // Update all visible ACC text controls after a palette color changes.
@@ -3593,10 +3789,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Keep the custom preset name editor positioned and synchronized with its selected preset.
     private void syncThemeNameEditor(){
         if(themeNameEditor == null) return;
-        boolean editable = themeEditorOpen && themeNameEditing && selectedThemePreset != null && !selectedThemePreset.locked();
+        boolean editable = themeEditorOpen && themeNameEditing && selectedThemePreset != null;
         themeNameEditor.setVisible(themeEditorOpen);
         themeNameEditor.setEditable(editable);
-        themeNameEditor.setValue(selectedThemePreset == null ? "" : selectedThemePreset.name());
+        themeNameEditor.setValue(selectedThemePreset == null ? "" : themeNameDraft);
         themeNameEditor.setTextColor(0xFFFFFFFF);
         themeNameEditor.setTextColorUneditable(0xFFFFFFFF);
         if(!editable) themeNameEditor.setFocused(false);
@@ -3623,7 +3819,17 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     }
 
     private GuiCanvasTransform themeEditorTransform(){
-        return GuiCanvasTransform.fit(THEME_EDITOR_WIDTH, THEME_EDITOR_HEIGHT, width, height, 8);
+        var fitted = GuiCanvasTransform.fit(THEME_EDITOR_WIDTH, THEME_EDITOR_HEIGHT, width, height, 8);
+        if(themeWindowX == null || themeWindowY == null) return fitted;
+        var positioned = fitted.positioned(themeWindowX, themeWindowY, THEME_EDITOR_WIDTH, THEME_EDITOR_HEIGHT, width, height, 8);
+        themeWindowX = positioned.x(); themeWindowY = positioned.y();
+        return positioned;
+    }
+
+    private void dragThemeWindow(double mouseX, double mouseY){
+        themeWindowX = (int)Math.round(mouseX - themeWindowGrabX);
+        themeWindowY = (int)Math.round(mouseY - themeWindowGrabY);
+        themeEditorTransform();
     }
 
     private void configureThemeScroll(){
@@ -3937,7 +4143,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Get the node titlebar color
     private static int nodeTitlebarColor(String category) {
-        return NODE_TITLE_COLORS[nodeFrameIndex(category)];
+        return AdvancedGraphCatalog.categoryColor(category);
     }
 
     // Get the contrast text color
@@ -4285,6 +4491,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Draw the bg
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        if(collaborationEditor.active() && inside(mouseX, mouseY, graphLeft(), graphTop(), graphRight() - graphLeft(), graphBottom() - graphTop()))
+            collaborationEditor.cursor(activeFunctionId == null ? "" : activeFunctionId, graphX(mouseX), graphY(mouseY));
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
@@ -4402,7 +4610,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.drawString(font, "Configure groups, then let the SCM graph drive them.",
                 bounds.x() + 16, bounds.y() + 24,
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
-        graphics.drawString(font, "×", bounds.x() + bounds.width() - 20, bounds.y() + 11,
+        graphics.drawString(font, "\u00D7", bounds.x() + bounds.width() - 20, bounds.y() + 11,
                 v2Ui ? AdvancedControllerV2Theme.DANGER : 0xFFE0A0A0, false);
 
         }
@@ -4428,7 +4636,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 minecraft == null ? 0.0F : minecraft.getTimer().getGameTimeDeltaPartialTick(false),
                 scmConfigurationHighlights(), scmConfigurationMarkers())) {
             graphics.drawCenteredString(font, scmConfigurationScanning
-                            ? "Loading the live craft view…"
+                            ? "Loading the live craft view\u2026"
                             : "The parent sub-level is not loaded on this client.",
                     previewBounds.x() + previewBounds.width() / 2,
                     previewBounds.y() + previewBounds.height() / 2 - 6,
@@ -4441,7 +4649,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.renderOutline(viewX, viewY, viewWidth,
                 viewHeight,
                 v2Ui ? AdvancedControllerV2Theme.BORDER : 0xFF344A5C);
-        graphics.drawString(font, "Live 3D sub-level • left-drag orbit • right-drag pan • scroll zoom • click block faces to select",
+        graphics.drawString(font, "Live 3D sub-level \u2022 left-drag orbit \u2022 right-drag pan \u2022 scroll zoom \u2022 click block faces to select",
                 viewX + 8, viewY + viewHeight - 14,
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
 
@@ -4494,7 +4702,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.drawString(font, scmLogisticsMode ? "Logistics group" : "SCM node / function", panelX, controlsY + 19,
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
         drawScmButton(graphics, panelX, controlsY + 33, panelWidth,
-                scmConfigurationTargetLabel(activeScmConfigurationAction()) + " ▾", mouseX, mouseY);
+                scmConfigurationTargetLabel(activeScmConfigurationAction()) + " \u25BE", mouseX, mouseY);
         markTutorialRegion(graphics, "scm/group", new UiRect(panelX, controlsY + 33, panelWidth, 18));
         int controlModeY = controlsY + 71;
         markTutorialRegion(graphics, "scm/control_mode", new UiRect(panelX, controlModeY, panelWidth, 18));
@@ -4502,7 +4710,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.drawString(font, scmLogisticsMode ? "Storage access" : "Control mode", panelX, controlsY + 57,
                 v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
         drawScmButton(graphics, panelX, controlModeY, panelWidth,
-                (scmLogisticsMode ? (faceMode ? "Selected Face" : "Whole Block") : scmConfigurationControlBindingMode.label()) + " ▾", mouseX, mouseY);
+                (scmLogisticsMode ? (faceMode ? "Selected Face" : "Whole Block") : scmConfigurationControlBindingMode.label()) + " \u25BE", mouseX, mouseY);
         int assignY = controlsY + 95;
         int blacklistY = controlsY + 119;
         int groupsLabelY = controlsY + 151;
@@ -4511,7 +4719,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             graphics.drawString(font, "Control face", panelX, controlsY + 95,
                     v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFF91A9B8, false);
             drawScmButton(graphics, panelX, controlsY + 109, panelWidth,
-                    scmConfigurationFaceLabel() + " ▾", mouseX, mouseY);
+                    scmConfigurationFaceLabel() + " \u25BE", mouseX, mouseY);
             assignY = controlsY + 133;
             blacklistY = controlsY + 157;
             groupsLabelY = controlsY + 189;
@@ -5008,7 +5216,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     hovered ? (v2Ui ? AdvancedControllerV2Theme.ACCENT_LIGHT : 0xFF91D9FF)
                             : (v2Ui ? AdvancedControllerV2Theme.BORDER : 0xFF344A5C));
             if (enabled) {
-                graphics.drawString(font, "✓", checkbox.x() + 2, checkbox.y() + 5,
+                graphics.drawString(font, "\u2713", checkbox.x() + 2, checkbox.y() + 5,
                         0xFF071219, false);
             }
             graphics.drawString(font, filter.label(), checkbox.x() + 14, checkbox.y() + 7,
@@ -5581,7 +5789,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         AdvancedGraphDocument.FunctionGraph function = draft == null ? null
                 : draft.function(draft.scmActionFunction(action));
         String label = scmConfigurationActionLabel(action);
-        return trim(function == null ? label + " (built-in)" : label + " → " + function.name(), 31);
+        return trim(function == null ? label + " (built-in)" : label + " \u2192 " + function.name(), 31);
     }
 
     private static String scmConfigurationActionLabel(String action) {
@@ -5836,7 +6044,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             int groupColor = scmGroupColor(index);
             String actions = scmActionsForGroup(group.id());
             String label = group.label().isBlank() ? group.id() : group.label();
-            if (!actions.isBlank()) label += " — " + actions;
+            if (!actions.isBlank()) label += " \u2014 " + actions;
             rows.add(new ScmConfigurationGroupRow(group.id(), label, null,
                     groupColor, group.units().size()));
             if (scmConfigurationCollapsedGroups.contains(group.id())) continue;
@@ -6362,7 +6570,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (graphRenderCacheDocument == draft) return;
         graphRenderNodes.clear();
         graphRenderPortLayouts.clear();
-        graphRenderCacheDocument = draft;
+        graphRenderCacheDocument = draft; graphRenderCacheBuilds++;
         for (AdvancedGraphDocument.Node node : activeNodes()) {
             graphRenderNodes.put(node.id(), node);
             Map<String, String> inputs = editorPorts(node, false);
@@ -6613,7 +6821,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             }
             UiRect pen = controllerAliasPenBounds();
             int color = v2Ui ? AdvancedControllerV2Theme.SECONDARY : 0xFFE7F4FF;
-            graphics.drawString(font, "✎", pen.x() + 3, pen.y() + 3, color, false);
+            graphics.drawString(font, "\u270E", pen.x() + 3, pen.y() + 3, color, false);
         }
     }
 
@@ -6627,7 +6835,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         String title = controllerAlias.isBlank() ? "Advanced Contraption Controller" : controllerAlias;
         int available = Math.max(0, (layoutRight() - (hasScmWorkspace() ? 536 : 526)) - (layoutLeft() + 276) - 28);
         if (font.width(title) <= available) return title;
-        return font.plainSubstrByWidth(title, Math.max(0, available - font.width("…"))) + "…";
+        return font.plainSubstrByWidth(title, Math.max(0, available - font.width("\u2026"))) + "\u2026";
     }
 
     private void beginControllerAliasRename() {
@@ -6718,7 +6926,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawWorkerAutomationHeader(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.fill(0, 0, width, 54, 0xFF0A1B28);
         graphics.fill(0, 53, width, 54, 0xFF31536A);
-        graphics.drawCenteredString(font, "⚙  Worker Graph", width / 2, 11, 0xFFE6F4FF);
+        graphics.drawCenteredString(font, "\u2699  Worker Graph", width / 2, 11, 0xFFE6F4FF);
         graphics.drawCenteredString(font, "Worker Automation Editor", width / 2, 25, 0xFF83A8C4);
         UiRect mainGraph = new UiRect(110, 10, 102, 24);
         drawWorkerAutomationButton(graphics, mainGraph, "Main Graph", mainGraph.contains(mouseX, mouseY));
@@ -6804,7 +7012,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.fill(bounds.x() + 10, bounds.y() + 27, bounds.right() - 10, bounds.y() + 54, 0xFF142D3D);
         graphics.fill(bounds.x() + 10, bounds.y() + 27, bounds.x() + 14, bounds.y() + 54, accent);
         graphics.drawString(font, nodeTitle(node), bounds.x() + 21, bounds.y() + 34, 0xFFE6F4FF, false);
-        graphics.drawString(font, trim(workerAutomationDescription(node), 33), bounds.x() + 21, bounds.y() + 45,
+        graphics.drawString(detailFont, trim(workerAutomationDescription(node), 33), bounds.x() + 21, bounds.y() + 45,
                 0xFF86AABD, false);
         int y = bounds.y() + 68;
         for (WorkerAutomationField field : workerAutomationFields(node, bounds.x() + 10, y, bounds.width() - 20)) {
@@ -8080,8 +8288,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     AdvancedControllerV2Theme.drawBrowserNode(graphics, left + 7, y,
                             activeLeftWidth() - 14, SCHEDULE_PALETTE_ROW_HEIGHT - 1,
                             definition.colour(), blockHovered);
-                    graphics.drawString(font, trim(definition.title().toUpperCase(Locale.ROOT), 27),
-                            left + 23, y + 4, AdvancedControllerV2Theme.PRIMARY, false);
+                    graphics.drawString(font, font.plainSubstrByWidth(definition.title().toUpperCase(Locale.ROOT), activeLeftWidth() - 31),
+                            left + 23, y + (SCHEDULE_PALETTE_ROW_HEIGHT - 1 - font.lineHeight) / 2, AdvancedControllerV2Theme.PRIMARY, false);
                 } else {
                     if (blockHovered) graphics.fill(left + 8, y, left + activeLeftWidth() - 7,
                             y + SCHEDULE_PALETTE_ROW_HEIGHT - 1, 0x663B617C);
@@ -9415,7 +9623,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Check if the node item overlay is open
     private boolean nodeItemOverlayOpen() {
-        return blockingOverlayOpen() || frequencyModalOpen || graphActionToast != null;
+        return blockingOverlayOpen() || frequencyModalOpen;
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -9473,6 +9681,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             finally{ renderingContainerForeground = false; }
         }
         drawHighlightedWire(graphics);
+        drawCollaboratorOverlay(graphics);
         if(itemPickerOpen()){
             try(var layer = GuiRenderLayer.push(graphics, 700)){
                 recordTutorialModal("item_picker", () -> itemPickerModal.render(graphics, font, width, height, mouseX, mouseY));
@@ -9592,12 +9801,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             if (!pinnedPortInspectorAt(mouseX, mouseY) && !drawShiftPortInspector(graphics, mouseX, mouseY)) {
                 if (nodeBrowserTooltip != null) {
                     if (!nodeBrowserTooltip.isEmpty()) {
-                        graphics.renderTooltip(font, nodeBrowserTooltip, java.util.Optional.empty(), mouseX, mouseY);
+                        graphics.renderTooltip(detailFont, nodeBrowserTooltip, java.util.Optional.empty(), mouseX, mouseY);
                     }
                 } else {
                     String tooltip = hoverTooltip(mouseX, mouseY);
                     if (tooltip != null && !tooltip.isBlank()) {
-                        graphics.renderTooltip(font, Component.literal(tooltip), mouseX, mouseY);
+                        graphics.renderTooltip(detailFont, Component.literal(tooltip), mouseX, mouseY);
                     }
                 }
             }
@@ -9638,6 +9847,17 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             }
         }
         drawLuaNameModal(graphics, mouseX, mouseY, partialTick);
+    }
+
+    // Presence has its own GUI pass; cursor movement never invalidates graph geometry or node layout.
+    private void drawCollaboratorOverlay(GuiGraphics graphics){
+        if(!collaborationEditor.active() || luaTabOpen || scmGraphOverview || scheduleGraphOverview || workerGraphOverview
+                || hudOpen || graphRight() <= graphLeft()) return;
+        try(var layer = GuiRenderLayer.push(graphics, 450)){
+            try(var clip = GuiPoseScissor.push(graphics, graphLeft(), graphTop(), graphRight(), graphBottom())){
+                collaborationEditor.render(graphics, font, activeFunctionId == null ? "" : activeFunctionId, this::screenX, this::screenY);
+            }
+        }
     }
 
     // Continue scrolling at the edge even when the held pointer stops moving
@@ -10500,7 +10720,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 choice -> workerTargetPending != null && choice.target().nodeId().equals(workerTargetPending.target().nodeId()), Component.translatable("createthrusters.text.no_matching_linked_targets"));
         AdvancedControllerTargetModal.text(graphics, font, "Automatic / Clear", workerTargetClearBounds(bounds),
                 AdvancedControllerTargetModal.scale(bounds) * 0.7F, 0xFF303030, false);
-        if(workerTargetClearBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(font, Component.translatable("createthrusters.text.automatic_clear"), mouseX, mouseY);
+        if(workerTargetClearBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(detailFont, Component.translatable("createthrusters.text.automatic_clear"), mouseX, mouseY);
     }
 
 
@@ -10744,10 +10964,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(graphTargetPickerBlockTab) drawGraphTargetPickerBlockTab(graphics, bounds, mouseX, mouseY);
         else drawGraphTargetPickerLinkerTab(graphics, bounds, mouseX, mouseY);
         AdvancedControllerTargetModal.drawSelectionLabel(graphics, font, bounds, graphTargetPickerSelectionLabel());
-        if(graphTargetPickerLinkerTabBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(font, Component.translatable("createthrusters.text.linker_targets"), mouseX, mouseY);
-        if(graphTargetPickerHasBlockTab() && graphTargetPickerBlockTabBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(font, Component.translatable("createthrusters.text.3d_block_picker"), mouseX, mouseY);
+        if(graphTargetPickerLinkerTabBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(detailFont, Component.translatable("createthrusters.text.linker_targets"), mouseX, mouseY);
+        if(graphTargetPickerHasBlockTab() && graphTargetPickerBlockTabBounds(bounds).contains(mouseX, mouseY)) graphics.renderTooltip(detailFont, Component.translatable("createthrusters.text.3d_block_picker"), mouseX, mouseY);
         if(graphTargetPickerAcceptBounds(bounds).contains(mouseX, mouseY)){
-            graphics.renderTooltip(font, Component.translatable("createthrusters.text.accept"), mouseX, mouseY);
+            graphics.renderTooltip(detailFont, Component.translatable("createthrusters.text.accept"), mouseX, mouseY);
         }
     }
 
@@ -11620,15 +11840,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private String scmSimulationValue(String port) {
         CompoundTag encoded = scmSimulationTelemetry.get(port);
         if (encoded == null || encoded.isEmpty()) {
-            return "—";
+            return "\u2014";
         }
         CompoundTag payload = encoded.getCompound("Payload");
         return switch (encoded.getString("Type")) {
             case "number" -> formatScmSimulationNumber(payload.getDouble("Value"));
             case "boolean" -> payload.getBoolean("Value") ? "true" : "false";
             case "string", "direction" -> payload.getString("Value");
-            case "map" -> "inertia_tensor".equals(port) ? formatScmInertiaTensor(payload) : "—";
-            default -> "—";
+            case "map" -> "inertia_tensor".equals(port) ? formatScmInertiaTensor(payload) : "\u2014";
+            default -> "\u2014";
         };
     }
 
@@ -11668,7 +11888,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     private static String formatScmSimulationNumber(double value) {
         if (!Double.isFinite(value)) {
-            return "—";
+            return "\u2014";
         }
         double magnitude = Math.abs(value);
         if (magnitude >= 1000.0D || (magnitude > 0.0D && magnitude < 0.01D)) {
@@ -11679,7 +11899,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     private static String formatScmInertiaTensor(CompoundTag values) {
         if (values == null || values.isEmpty()) {
-            return "—";
+            return "\u2014";
         }
         return "[" + formatScmSimulationNumber(scmTensorValue(values, "m00"))
                 + ", " + formatScmSimulationNumber(scmTensorValue(values, "m11"))
@@ -12632,7 +12852,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             if (isReroute(node)) {
                 drawRerouteNode(graphics, node, selected);
                 if(nodeDetailsVisible() && !nodeTitleEditing(node) && !node.label().isBlank() && !node.label().equals(node.type())){
-                    drawNodeString(graphics, nodeTitle(node), x, y - (int)Math.round((font.lineHeight + 5) * zoom), nodeValueTextColor());
+                    drawNodeTitle(graphics, nodeTitle(node), x, y - (int)Math.round((font.lineHeight + 5) * zoom), nodeValueTextColor());
                 }
                 drawNodeProfile(graphics, node, x, y, w, true);
                 drawPreciseValuesButton(graphics, node, mouseX, mouseY);
@@ -12681,12 +12901,30 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         return zoom >= com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.accNodeDetailZoomThreshold.get();
     }
 
+    private void drawNodeTitle(GuiGraphics graphics, String text, int x, int y, int col){
+        graphics.pose().pushPose();
+        try{
+            graphics.pose().translate(x, y, 0);
+            graphics.pose().scale((float)zoom, (float)zoom, 1);
+            graphics.drawString(font, text, 0, 0, col, false);
+        }finally{ graphics.pose().popPose(); }
+    }
+
+    private void drawNodeTitle(GuiGraphics graphics, FormattedCharSequence text, int x, int y, int col){
+        graphics.pose().pushPose();
+        try{
+            graphics.pose().translate(x, y, 0);
+            graphics.pose().scale((float)zoom, (float)zoom, 1);
+            graphics.drawString(font, text, 0, 0, col, false);
+        }finally{ graphics.pose().popPose(); }
+    }
+
     // Draw the node string
     private void drawNodeString(GuiGraphics graphics, String text, int x, int y, int col) {
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0F);
         graphics.pose().scale((float) zoom, (float) zoom, 1.0F);
-        graphics.drawString(font, text, 0, 0, col, false);
+        graphics.drawString(detailFont, text, 0, 0, col, false);
         graphics.pose().popPose();
     }
 
@@ -12695,7 +12933,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0F);
         graphics.pose().scale((float) zoom, (float) zoom, 1.0F);
-        graphics.drawString(font, text, 0, 0, col, false);
+        graphics.drawString(detailFont, text, 0, 0, col, false);
         graphics.pose().popPose();
     }
 
@@ -12704,14 +12942,14 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.pose().pushPose();
         graphics.pose().translate(right, y, 0.0F);
         graphics.pose().scale((float) zoom, (float) zoom, 1.0F);
-        graphics.drawString(font, text, -font.width(text), 0, col, false);
+        graphics.drawString(detailFont, text, -detailFont.width(text), 0, col, false);
         graphics.pose().popPose();
     }
 
     // Draw an input value within its node control
     private void drawNodeInputValue(GuiGraphics graphics, String val, int left, int right, int y) {
         int width = Math.max(0, (int) Math.floor((right - left) / zoom));
-        String shown = GraphTextLayout.ellipsize(val, font::width, width);
+        String shown = GraphTextLayout.ellipsize(val, detailFont::width, width);
         if (shown.isEmpty()) return;
         drawNodeStringRight(graphics, shown, right, y, nodeValueTextColor());
     }
@@ -12721,7 +12959,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.pose().pushPose();
         graphics.pose().translate(centerX, y, 0.0F);
         graphics.pose().scale((float) zoom, (float) zoom, 1.0F);
-        graphics.drawString(font, text, -font.width(text) / 2, 0, col, false);
+        graphics.drawString(detailFont, text, -detailFont.width(text) / 2, 0, col, false);
         graphics.pose().popPose();
     }
 
@@ -12740,6 +12978,15 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Draw the rich node body
     private void drawRichNodeBody(GuiGraphics graphics, AdvancedGraphDocument.Node node, int x, int y, int width) {
         int bodyY = nodeBodyTop(node, y);
+        if("play_sound".equals(node.type())){
+            int count = node.data().contains("AudioTargets") ? node.data().getList("AudioTargets", Tag.TAG_STRING).size() : 1;
+            drawBodySelector(graphics, x, bodyY, width, "Targets", count + " selected", AdvancedGraphCatalog.categoryColor("controller"));
+            bodyY += (int)(15 * zoom);
+        }
+        if("createthrusters:generate_pulse".equals(node.type())){
+            drawBodyControl(graphics, x, bodyY, width, "Generate Pulse", "Click", AdvancedGraphCatalog.categoryColor("events"), false);
+            bodyY += (int)(15 * zoom);
+        }
         if("createthrusters:gradient".equals(node.type())) drawNodeGradient(graphics, node, x, y);
         if(("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))){
             drawBodySelector(graphics, x, bodyY, width, "acc_display_compute_module_stats".equals(node.type()) ? "Display" : "Target",
@@ -12795,7 +13042,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             bodyY += (int) (15 * zoom);
         }
         for (var port : nodeInputs(node).entrySet()) {
-            if ("exec".equals(port.getValue()) || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             GraphPortSection section = portSectionStartingAt(node, port.getKey(), false);
             if (section != null) {
                 drawNodePortSection(graphics, node, section, false, x, bodyY, width);
@@ -12946,7 +13193,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                                        WorkerResourceType type, int x, int y, int width, boolean selected) {
         int right = x + width - 5;
         int labelLeft = x + 5;
-        int labelWidth = (int) Math.round((font.width(label) + 7) * zoom);
+        int labelWidth = (int) Math.round((detailFont.width(label) + 7) * zoom);
         int controlLeft = Math.min(right - Math.max(34, (int) Math.round(44 * zoom)),
                 labelLeft + labelWidth + Math.max(3, (int) Math.round(4 * zoom)));
         int rowHeight = Math.max(12, (int) (13 * zoom));
@@ -12999,12 +13246,12 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private int nodeInputControlLeft(AdvancedGraphDocument.Node node, String port, int x, int width) {
         int labelLeft = x + 5 + inputControlInset(node, port);
         int right = x + width - 5;
-        int labelWidth = (int) Math.round((font.width(inputDisplayLabel(node, port)) + 7) * zoom);
+        int labelWidth = (int) Math.round((detailFont.width(inputDisplayLabel(node, port)) + 7) * zoom);
         int gap = Math.max(3, (int) Math.round(4 * zoom));
         int minimumControlWidth = Math.max(34, (int) Math.round(44 * zoom));
         if(GraphNumberDisplay.precise(node.data())){
             minimumControlWidth = Math.max(minimumControlWidth,
-                    (int)Math.ceil((font.width(GraphNumberDisplay.PRECISE_WIDTH_SAMPLE) + 12) * zoom));
+                    (int)Math.ceil((detailFont.width(GraphNumberDisplay.PRECISE_WIDTH_SAMPLE) + 12) * zoom));
         }
         return Math.min(right - minimumControlWidth, labelLeft + labelWidth + gap);
     }
@@ -13017,9 +13264,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         graphics.fill(x + 7, lineY, x + width - 7, lineY + 1, 0xAA000000 | (color & 0x00FFFFFF));
         String label = (isPortSectionCollapsed(node, section.ports().getFirst(), output) ? "> " : "v ")
                 + section.label();
-        label = GraphTextLayout.ellipsize(label, font::width, Math.max(1, (int)Math.floor((width - 28) / zoom)));
+        label = GraphTextLayout.ellipsize(label, detailFont::width, Math.max(1, (int)Math.floor((width - 28) / zoom)));
         int labelWidth = Math.min(width - 16, Math.max(44,
-                (int) Math.round((font.width(label) + 12) * zoom)));
+                (int) Math.round((detailFont.width(label) + 12) * zoom)));
         renderControllerOption(graphics, x + 8, y, labelWidth,
                 Math.max(10, (int) Math.round(12 * zoom)), color, false, false);
         drawNodeString(graphics, label, x + 12, y + 2, nodeMutedTextColor());
@@ -13080,7 +13327,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawInspectorFrequency(GuiGraphics graphics, AdvancedGraphDocument.Node node, int x, int y) {
         int right = layoutRight() - 8;
         renderControllerOption(graphics, x + 7, y - 3, right - x - 7, 20, portColor("frequency"), false);
-        graphics.drawString(font, "Frequency", x + 14, y + 2, nodeMutedTextColor(), false);
+        graphics.drawString(detailFont, "Frequency", x + 14, y + 2, nodeMutedTextColor(), false);
         boolean renderStacks = !nodeItemOverlayOpen();
         drawFrequencyGhostSlot(graphics, frequencyStack(node, "FrequencyFirst"), right - 40, y - 2, 0xFFE45B67,
                 renderStacks);
@@ -13092,7 +13339,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawFrequencyModal(GuiGraphics graphics, int mouseX, int mouseY) {
         UiRect bounds = frequencyModalBounds();
         graphics.fill(layoutLeft(), 0, layoutRight(), height, 0x99000000);
-        com.rieno.gadgetsandgizmos.lib.client.ui.LinkFrequencyModal.frame(graphics, font,
+        com.rieno.gadgetsandgizmos.lib.client.ui.LinkFrequencyModal.frame(graphics, detailFont,
                 FREQUENCY_MODAL_BACKGROUND, bounds.x(), bounds.y(),
                 scheduleParameterEditor ? "Schedule Parameters" : "Redstone Link Frequency", CTCreateScreenHelper.BANNER_TITLE_COLOR);
 
@@ -13102,24 +13349,24 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         drawFreqSlotBgs(graphics, mouseX, mouseY);
         if (scheduleParameterEditor) {
             AdvancedGraphDocument.Node node = scheduleNode(frequencyNode);
-            GuiControlPreviews.drawFittedText(graphics, font, Component.literal(ShippingScheduleGraph.inputSlotLabel(node, 0)),
+            GuiControlPreviews.drawFittedText(graphics, detailFont, Component.literal(ShippingScheduleGraph.inputSlotLabel(node, 0)),
                     bounds.x() + 8, bounds.y() + 46, 72, 8, 0.8F, 0xFFE45B67, false);
             if (scheduleParameterSlotCount() > 1) {
-                GuiControlPreviews.drawFittedText(graphics, font, Component.literal(ShippingScheduleGraph.inputSlotLabel(node, 1)),
+                GuiControlPreviews.drawFittedText(graphics, detailFont, Component.literal(ShippingScheduleGraph.inputSlotLabel(node, 1)),
                         bounds.x() + 96, bounds.y() + 46, 72, 8, 0.8F, 0xFF5D9FE3, false);
             }
         } else {
-            graphics.drawString(font, "A", firstX + 6, slotY - 11, 0xFFE45B67, false);
-            graphics.drawString(font, "B", secondX + 6, slotY - 11, 0xFF5D9FE3, false);
+            graphics.drawString(detailFont, "A", firstX + 6, slotY - 11, 0xFFE45B67, false);
+            graphics.drawString(detailFont, "B", secondX + 6, slotY - 11, 0xFF5D9FE3, false);
         }
 
         UiRect clear = freqClearBtnBounds();
         if(clear.contains(mouseX, mouseY)){
             graphics.fill(clear.x() + 1, clear.y() + 1, clear.right() - 1, clear.bottom() - 1, 0x18FFFFFF);
-            graphics.renderTooltip(font, Component.translatable("createthrusters.text.clear_slots"), mouseX, mouseY);
+            graphics.renderTooltip(detailFont, Component.translatable("createthrusters.text.clear_slots"), mouseX, mouseY);
         }
 
-        graphics.drawString(font, "Inventory", leftPos + AdvancedContraptionControllerMenu.PLAYER_SLOTS_X,
+        graphics.drawString(detailFont, "Inventory", leftPos + AdvancedContraptionControllerMenu.PLAYER_SLOTS_X,
                 topPos + AdvancedContraptionControllerMenu.PLAYER_SLOTS_Y - 12, 0xFF404040, false);
     }
 
@@ -13233,9 +13480,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Get the slider value width
     private int sliderValueWidth(AdvancedGraphDocument.Node node, String port, int minimum, int padding) {
         double[] range = numberRange(node, port);
-        int width = font.width(inputNumberLabel(node, port));
-        width = Math.max(width, font.width(nodeNumber(node, range[0])));
-        width = Math.max(width, font.width(nodeNumber(node, range[1])));
+        int width = detailFont.width(inputNumberLabel(node, port));
+        width = Math.max(width, detailFont.width(nodeNumber(node, range[0])));
+        width = Math.max(width, detailFont.width(nodeNumber(node, range[1])));
         return Math.max(minimum, width + padding);
     }
 
@@ -13244,22 +13491,22 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             AdvancedGraphDocument.Node node, String port, int minimum, int padding
     ) {
         double[] range = numberRange(node, port);
-        int width = font.width(nodeNumber(node, outputNumber(node, port)));
-        width = Math.max(width, font.width(nodeNumber(node, range[0])));
-        width = Math.max(width, font.width(nodeNumber(node, range[1])));
+        int width = detailFont.width(nodeNumber(node, outputNumber(node, port)));
+        width = Math.max(width, detailFont.width(nodeNumber(node, range[0])));
+        width = Math.max(width, detailFont.width(nodeNumber(node, range[1])));
         return Math.max(minimum, width + padding);
     }
 
     // Draw the selected value and arrow compartment through the shared library control
     private void drawDropdownContents(GuiGraphics graphics, String value, int x, int y, int width, int height, double scale){
-        GuiDropdownControl.drawContents(graphics, font, value, x, y, width, height, scale,
+        GuiDropdownControl.drawContents(graphics, detailFont, value, x, y, width, height, scale,
                 new GuiDropdownControl.Colors(AdvancedControllerV2Theme.PANEL_RAISED, AdvancedControllerV2Theme.BORDER_SOFT,
                         nodeValueTextColor(), nodeMutedTextColor()));
     }
 
     private void drawSelectorButton(GuiGraphics graphics, UiRect bounds, String value, boolean hovered, boolean enabled){
-        renderAdvancedButton(graphics, font, bounds.x(), bounds.y(), bounds.width(), bounds.height(), Component.empty(), hovered, enabled);
-        GuiDropdownControl.drawContents(graphics, font, value, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 1,
+        renderAdvancedButton(graphics, detailFont, bounds.x(), bounds.y(), bounds.width(), bounds.height(), Component.empty(), hovered, enabled);
+        GuiDropdownControl.drawContents(graphics, detailFont, value, bounds.x(), bounds.y(), bounds.width(), bounds.height(), 1,
                 new GuiDropdownControl.Colors(AdvancedControllerV2Theme.PANEL_RAISED, AdvancedControllerV2Theme.BORDER_SOFT,
                         enabled ? nodeValueTextColor() : nodeMutedTextColor(), nodeMutedTextColor()));
     }
@@ -13268,7 +13515,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private void drawBodySelector(GuiGraphics graphics, int x, int y, int width, String label, String value, int color){
         int right = x + width - 5, labelLeft = x + 5;
         int left = Math.min(right - Math.max(34, (int)Math.round(44 * zoom)),
-                labelLeft + (int)Math.round((font.width(label) + 11) * zoom));
+                labelLeft + (int)Math.round((detailFont.width(label) + 11) * zoom));
         int height = Math.max(12, (int)(13 * zoom));
         drawClippedNodeInputLabel(graphics, label, labelLeft, left, y, height);
         renderControllerOption(graphics, left, y, right - left + 1, height, color, false, false);
@@ -13304,11 +13551,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                 drawExecDiamond(graphics, pos);
                 if (isExecutionCombinerNode(node) || isSetResetLatch(node) || isBodyExecutionPort(node, port.getKey(), false)
                         || ("play_sound".equals(node.type()) && "stop".equals(port.getKey()))) {
-                    String label = isBodyExecutionPort(node, port.getKey(), false) ? font.plainSubstrByWidth(inputDisplayLabel(node, port.getKey()), nodeWidth(node) - 18)
+                    String label = isBodyExecutionPort(node, port.getKey(), false) ? detailFont.plainSubstrByWidth(inputDisplayLabel(node, port.getKey()), nodeWidth(node) - 18)
                             : humanPort(port.getKey());
                     if(bodyLabelEditing(node, port.getKey())) label = "";
                     drawNodeString(graphics, label,
-                            pos.x() + 9, pos.y() - (isBodyExecutionPort(node, port.getKey(), false) ? (int)Math.round(font.lineHeight * zoom / 2.0D) : 4), 0xFFC8D7E3);
+                            pos.x() + 9, pos.y() - (isBodyExecutionPort(node, port.getKey(), false) ? (int)Math.round(detailFont.lineHeight * zoom / 2.0D) : 4), nodeMutedTextColor());
                 }
                 continue;
             }
@@ -13337,7 +13584,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                             : humanPort(port.getKey());
                     if(bodyLabelEditing(node, port.getKey())) label = "";
                     if(isBodyExecutionPort(node, port.getKey(), true)) drawWrappedOutputPortLabel(graphics, node, port.getKey(), x + width - 9, pos.y());
-                    else drawNodeStringRight(graphics, label, x + width - 9, pos.y() - 4, 0xFFC8D7E3);
+                    else drawNodeStringRight(graphics, label, x + width - 9, pos.y() - 4, nodeMutedTextColor());
                 }
                 continue;
             }
@@ -13375,7 +13622,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int titleHeight = Math.max(16, (int) Math.round(20 * zoom));
         graphics.fill(x + 1, y + 1, x + width - 1, y + titleHeight, 0xFFE5C752);
         if (nodeDetailsVisible()) {
-            if(!nodeTitleEditing(node)) drawNodeString(graphics, nodeTitle(node), x + 7, y + 6, 0xFF3C3318);
+            if(!nodeTitleEditing(node)) drawNodeTitle(graphics, nodeTitle(node), x + 7, y + 6, 0xFF3C3318);
             int textLeft = x + 7;
             int textTop = y + titleHeight + 5;
             int textRight = x + width - 7;
@@ -13392,7 +13639,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                     Component line = stickyMarkdownLine(rawLine);
                     for (FormattedCharSequence wrapped : font.split(line, wrapWidth)) {
                         if (lineY + lineHeight > textBottom) break;
-                        drawNodeString(graphics, wrapped, textLeft, lineY, 0xFF3C3318);
+                        drawNodeTitle(graphics, wrapped, textLeft, lineY, 0xFF3C3318);
                         lineY += lineHeight;
                     }
                     if (lineY + lineHeight > textBottom) break;
@@ -13426,7 +13673,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                         font.width(text.substring(line.start(), highlightedEnd)) * zoom);
                 graphics.fill(startX, y - 1, endX, y + lineHeight, 0x665A83B0);
             }
-            drawNodeString(graphics, line.text(), left, y, 0xFF3C3318);
+            drawNodeTitle(graphics, line.text(), left, y, 0xFF3C3318);
             if (lineIndex == caretLine
                     && (Util.getMillis() / 500L) % 2L == 0L) {
                 int caretX = left + (int) Math.round(
@@ -13481,7 +13728,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (line.startsWith("### ")) return Component.literal(line.substring(4)).withStyle(ChatFormatting.BOLD);
         if (line.startsWith("## ")) return Component.literal(line.substring(3)).withStyle(ChatFormatting.BOLD);
         if (line.startsWith("# ")) return Component.literal(line.substring(2)).withStyle(ChatFormatting.BOLD, ChatFormatting.UNDERLINE);
-        if (line.startsWith("- ")) return Component.literal("• " + line.substring(2));
+        if (line.startsWith("- ")) return Component.literal("\u2022 " + line.substring(2));
         if (line.length() >= 4 && line.startsWith("**") && line.endsWith("**")) {
             return Component.literal(line.substring(2, line.length() - 2)).withStyle(ChatFormatting.BOLD);
         }
@@ -13532,13 +13779,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if (lines == null) {
             lines = wrappedOutputPortLabel(node, port);
         }
-        int y = -lines.size() * font.lineHeight / 2;
+        int y = -lines.size() * detailFont.lineHeight / 2;
         graphics.pose().pushPose();
         graphics.pose().translate(right, centerY, 0.0F);
         graphics.pose().scale((float) zoom, (float) zoom, 1.0F);
         for (FormattedCharSequence line : lines) {
-            graphics.drawString(font, line, -font.width(line), y, nodeMutedTextColor(), false);
-            y += font.lineHeight;
+            graphics.drawString(detailFont, line, -detailFont.width(line), y, nodeMutedTextColor(), false);
+            y += detailFont.lineHeight;
         }
         graphics.pose().popPose();
     }
@@ -13546,7 +13793,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     // Get the wrapped output port label
     private List<FormattedCharSequence> wrappedOutputPortLabel(AdvancedGraphDocument.Node node, String port) {
         int availableWidth = nodeWidth(node) - 18 - inspectorInlineMapPortIndent(node, port, true);
-        return font.split(Component.literal(outputDisplayLabel(node, port)), availableWidth);
+        return detailFont.split(Component.literal(outputDisplayLabel(node, port)), availableWidth);
     }
 
     // Get the output data port row height
@@ -13554,7 +13801,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         int normalHeight = 13;
         NodePortLayout layout = graphRenderCacheDocument == draft ? graphRenderPortLayouts.get(node.id()) : null;
         List<FormattedCharSequence> labels = layout == null ? null : layout.outputLabels().get(port);
-        return Math.max(normalHeight, (labels == null ? wrappedOutputPortLabel(node, port) : labels).size() * font.lineHeight);
+        return Math.max(normalHeight, (labels == null ? wrappedOutputPortLabel(node, port) : labels).size() * detailFont.lineHeight);
     }
 
     // Get the output data port offset
@@ -13570,7 +13817,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             if (!isDataPortVisible(node, entry.getKey(), true)) continue;
             int rowHeight = outputDataPortRowHeight(node, entry.getKey());
             if (entry.getKey().equals(port)) {
-                return offset + Math.max(0, (rowHeight - font.lineHeight) / 2);
+                return offset + Math.max(0, (rowHeight - detailFont.lineHeight) / 2);
             }
             offset += rowHeight;
         }
@@ -13729,7 +13976,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         for (GraphPortSection section : portSections(node, false)) labels.add(section.label());
         for (GraphPortSection section : portSections(node, true)) labels.add(section.label());
-        return GraphNodeLayout.width(labels, font::width, NODE_WIDTH, 960, 82);
+        return GraphNodeLayout.width(labels, text -> Math.max(font.width(text), detailFont.width(text)), NODE_WIDTH, 960, 82);
     }
 
     // Check if this is reroute
@@ -13796,13 +14043,13 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
 
     // Count node-body rows while rebuilding the structural render cache.
     private int measureBodyControlCount(AdvancedGraphDocument.Node node) {
-        int count = (usesBinding(node) ? 1 : 0) + propertyControlCount(node)
+        if("createthrusters:generate_pulse".equals(node.type())) return 1;
+        int count = ("play_sound".equals(node.type()) ? 1 : 0) + (usesBinding(node) ? 1 : 0) + propertyControlCount(node)
                 + (("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type())) ? 1 : 0);
         List<GraphNodeLayout.Row> rows = new ArrayList<>();
         rows.add(new GraphNodeLayout.Row("", count));
         for (var port : nodeInputs(node).entrySet()) {
-            if ("exec".equals(port.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             if (portSectionStartingAt(node, port.getKey(), false) != null){
                 count++;
                 rows.add(new GraphNodeLayout.Row("", 1));
@@ -14075,7 +14322,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             case "exec" -> 0xFFFFFFFF;
             case "boolean" -> 0xFFE45B67;
             case "number" -> 0xFF69D19A;
-            case "string" -> 0xFFE79DD2;
+            case "string" -> AdvancedGraphCatalog.categoryColor("string");
             case "color" -> 0xFFFFB76B;
             case "direction" -> 0xFFF0B85C;
             case "player" -> 0xFF79ADF5;
@@ -14475,8 +14722,8 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         boolean hovered = inside(mouseX, mouseY, left + 7, y, panelWidth - 14, rowHeight - 1);
         AdvancedControllerV2Theme.drawBrowserNode(graphics, left + 7, y, panelWidth - 14, rowHeight - 1,
                 nodeTitlebarColor(browserEntryCategory(entry.id())), hovered);
-        graphics.drawString(font, trim(browserEntryName(entry.id()).toUpperCase(Locale.ROOT), 27),
-                left + 23, y + 4, AdvancedControllerV2Theme.PRIMARY, false);
+        graphics.drawString(font, font.plainSubstrByWidth(browserEntryName(entry.id()).toUpperCase(Locale.ROOT), panelWidth - 31),
+                left + 23, y + (rowHeight - 1 - font.lineHeight) / 2, AdvancedControllerV2Theme.PRIMARY, false);
     }
 
     // Draw a Worker Graph browser entry through the classic main-graph theme primitives.
@@ -14539,7 +14786,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         else graphics.drawCenteredString(font, graphInspectorGlyph(node), x + 30, 68, interfacePrimaryColor());
         int titleWidth = Math.max(8, (panelWidth - 96) / 6);
         graphics.drawString(font, trim(nodeTitle(node), titleWidth), x + 57, 57, interfacePrimaryColor(), false);
-        graphics.drawString(font, trim(description, titleWidth), x + 57, 72, interfaceMutedColor(), false);
+        graphics.drawString(detailFont, trim(description, titleWidth), x + 57, 72, interfaceMutedColor(), false);
         renderControllerOption(graphics, x + panelWidth - 31, 55, 20, 20, 0xFF485B68,
                 inside(mouseX, mouseY, x + panelWidth - 31, 55, 20, 20), false);
         graphics.drawCenteredString(font, "?", x + panelWidth - 21, 61, interfacePrimaryColor());
@@ -15433,7 +15680,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private String workerTaskTitle(WorkerTaskChain chain, int index) {
         if (chain.function() != null) return chain.function().name();
         String alias = chain.root().data().getString(GraphNodeAlias.DATA_KEY).strip();
-        return alias.isBlank() ? "Task " + (index + 1) + " — " + nodeTitle(chain.root()) : alias;
+        return alias.isBlank() ? "Task " + (index + 1) + " \u2014 " + nodeTitle(chain.root()) : alias;
     }
 
     // Check whether one graph node belongs in the Worker Graph task view.
@@ -15775,8 +16022,9 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
                             nodeTitlebarColor(category), hovered);
                     boolean function = entry.id().startsWith("function:");
                     graphics.drawString(font,
-                            trim(browserEntryName(entry.id()).toUpperCase(Locale.ROOT), function ? 22 : 27),
-                            left + 23, y + 4, AdvancedControllerV2Theme.PRIMARY, false);
+                            font.plainSubstrByWidth(browserEntryName(entry.id()).toUpperCase(Locale.ROOT),
+                                    activeLeftWidth() - (function ? 58 : 31)),
+                            left + 23, y + (rowHeight - 1 - font.lineHeight) / 2, AdvancedControllerV2Theme.PRIMARY, false);
                     if (function && hovered) {
                         int deleteX = left + activeLeftWidth() - 24;
                         graphics.drawString(font, "X", deleteX + 4, y + 7,
@@ -15822,7 +16070,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
             case "lua_nodes" -> "Lua Nodes";
             case "controller" -> "Sensors & I/O";
             case "flow" -> "Execution";
-            case "data" -> "Data & Strings";
+            case "data" -> "Data";
             case "ship_control" -> "Ship Blueprints";
             default -> AdvancedGraphCatalog.categoryName(category);
         };
@@ -15838,6 +16086,10 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(!workerGraphMode && !workerGraphOverview){
             draft.functions().stream().filter(function -> !isWorkerPrivateFunction(function))
                     .map(this::functionDefinition).forEach(definitions::add);
+            diskFunctions.forEach((id, entry) -> {
+                var function = AdvancedGraphDocument.FunctionGraph.fromTag(entry.getCompound("Preview"));
+                definitions.add(new AdvancedGraphCatalog.Definition(id, "functions", AdvancedGraphFunctions.inputs(function), AdvancedGraphFunctions.outputs(function), true));
+            });
         }
         draft.luaFunctions().stream().map(this::luaDefinition).forEach(definitions::add);
         return definitions;
@@ -16007,8 +16259,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                     graphics.renderOutline(cx - 1, cy - 1, 34, 18, interfacePrimaryColor());
                 }
             }
-            graphics.drawString(font, "Drag the header to move.", x + 10, 225, interfaceMutedColor(), false);
-            graphics.drawString(font, "Drag the lower-right handle to resize.", x + 10, 239,
+            graphics.drawString(detailFont, "Drag the header to move.", x + 10, 225, interfaceMutedColor(), false);
+            graphics.drawString(detailFont, "Drag the lower-right handle to resize.", x + 10, 239,
                     interfaceMutedColor(), false);
         } else if (selectedNode != null) {
             AdvancedGraphDocument.Node node = selectedNode;
@@ -16023,18 +16275,18 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                             interfaceSecondaryColor(), false);
                 } else if (editableInputLabelPort != null) {
                     String nameType = isFunctionInterfaceNode(node) ? "Port" : "Input";
-                    graphics.drawString(font, nameType + " name: " + humanPort(editableInputLabelPort), x + 10, 112,
+                    graphics.drawString(detailFont, nameType + " name: " + humanPort(editableInputLabelPort), x + 10, 112,
                             interfaceSecondaryColor(), false);
                 } else if (selectedOutputPort != null) {
-                    graphics.drawString(font, "Output value: " + humanPort(selectedOutputPort), x + 10, 112,
+                    graphics.drawString(detailFont, "Output value: " + humanPort(selectedOutputPort), x + 10, 112,
                             interfaceSecondaryColor(), false);
                 } else if (property != null) {
                     graphics.drawString(font, property, x + 10, 112, interfaceSecondaryColor(), false);
                 } else if (isFunctionInterfaceNode(node)) {
-                    graphics.drawString(font, "Right-click a port name to rename.", x + 10, 112,
+                    graphics.drawString(detailFont, "Right-click a port name to rename.", x + 10, 112,
                             interfaceMutedColor(), false);
                 } else if (isHudNode(node) || isConstructorNode(node)) {
-                    graphics.drawString(font, "Right-click an input to rename; Shift-right-click removes it.",
+                    graphics.drawString(detailFont, "Right-click an input to rename; Shift-right-click removes it.",
                             x + 10, 112,
                             interfaceMutedColor(), false);
                 }
@@ -16042,9 +16294,9 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 if ("curve".equals(node.type())) {
                     graphics.drawString(font, "Custom Curve", x + 10, y, interfaceAccentTextColor(), false);
                     drawCurveEditor(graphics, node, x + 10, y + 15, RIGHT_WIDTH - 20, 116, true);
-                    graphics.drawString(font, "Ctrl-click adds a point.", x + 10, y + 136,
+                    graphics.drawString(detailFont, "Ctrl-click adds a point.", x + 10, y + 136,
                             interfaceMutedColor(), false);
-                    graphics.drawString(font, "Right-click deletes a point.", x + 10, y + 150,
+                    graphics.drawString(detailFont, "Right-click deletes a point.", x + 10, y + 150,
                             interfaceMutedColor(), false);
                     y += 170;
                 }
@@ -16061,19 +16313,19 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                     renderAdvancedButton(graphics, font, uploadButton.x(), uploadButton.y(),
                             uploadButton.width(), uploadButton.height(),
                             Component.translatable("createthrusters.text.embed_image"), false, true);
-                    graphics.drawString(font, "URLs or embedded image data are saved in the graph.",
+                    graphics.drawString(detailFont, "URLs or embedded image data are saved in the graph.",
                             x + 10, uploadButton.bottom() + 7, interfaceMutedColor(), false);
                 }
             }
         } else if (selectedNodes.size() > 1) {
             graphics.drawString(font, selectedNodes.size() + " nodes selected", x + 10, 60,
                     interfacePrimaryColor(), false);
-            graphics.drawString(font, "Drag any selected node to move all.", x + 10, 78,
+            graphics.drawString(detailFont, "Drag any selected node to move all.", x + 10, 78,
                     interfaceMutedColor(), false);
-            graphics.drawString(font, "Right-click for group actions.", x + 10, 92,
+            graphics.drawString(detailFont, "Right-click for group actions.", x + 10, 92,
                     interfaceMutedColor(), false);
         } else {
-            graphics.drawString(font, "Select a node to edit it.", x + 10, 60, interfaceMutedColor(), false);
+            graphics.drawString(detailFont, "Select a node to edit it.", x + 10, 60, interfaceMutedColor(), false);
         }
 
         // -----------------------------------------------------INSPECTOR SECTIONS------------------------------------------------
@@ -16118,8 +16370,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 y += 17;
             }
             for (var port : AdvancedGraphCatalog.inputs(selectedNode).entrySet()) {
-                if ("exec".equals(port.getValue())
-                        || ("curve".equals(selectedNode.type()) && "value".equals(port.getKey()))) continue;
+                if ("exec".equals(port.getValue())) continue;
                 if (isInputConnected(selectedNode, port.getKey())) {
                     drawDrivenInspectorControl(graphics, selectedNode, port.getKey(), port.getValue(), x, y);
                 } else if ("frequency".equals(port.getValue())) {
@@ -16167,7 +16418,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                     boolean selected = option.id().equals(selectedNode.data().getString("BindingId"));
                     if (selected) renderControllerOption(graphics, x + 7, y - 2,
                             layoutRight() - x - 14, 14, AdvancedGraphCatalog.categoryColor("controller"), true);
-                    graphics.drawString(font, trim(option.label(), 25), x + 12, y,
+                    graphics.drawString(detailFont, trim(option.label(), 25), x + 12, y,
                             selected ? nodeValueTextColor() : interfaceSecondaryColor(), false);
                     y += 14;
                 }
@@ -16192,7 +16443,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                     if (!consoleSections.isEmpty()) {
                         targetLabel = "\u25be " + targetLabel;
                     }
-                    graphics.drawString(font, trim(targetLabel, 25),
+                    graphics.drawString(detailFont, trim(targetLabel, 25),
                             x + 12, y, selected ? nodeValueTextColor() : interfaceSecondaryColor(), false);
                     y += 14;
                     for (AeroworksControllerCompat.ConsoleSection section : consoleSections) {
@@ -16330,9 +16581,9 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     private void drawInspectorSelector(GuiGraphics graphics, int x, int y, String label, String value, int color, boolean selected){
         int right = layoutRight() - 7, labelLeft = x + 10;
-        int left = Math.min(right - 54, labelLeft + Math.min(100, font.width(label) + 11));
-        String shown = GraphTextLayout.ellipsize(label, font::width, Math.max(0, left - labelLeft - 3));
-        graphics.drawString(font, shown, labelLeft, y, nodeMutedTextColor(), false);
+        int left = Math.min(right - 54, labelLeft + Math.min(100, detailFont.width(label) + 11));
+        String shown = GraphTextLayout.ellipsize(label, detailFont::width, Math.max(0, left - labelLeft - 3));
+        graphics.drawString(detailFont, shown, labelLeft, y, nodeMutedTextColor(), false);
         renderControllerOption(graphics, left, y - 3, right - left, 15, color, selected, false);
         drawDropdownContents(graphics, value, left, y - 3, right - left, 15, 1);
     }
@@ -16364,9 +16615,9 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         int controlLeft = x + 7 + inspectorInlineMapPortIndent(node, port, false);
         renderControllerOption(graphics, controlLeft, y - 3, layoutRight() - controlLeft - 7, 15, portColor(type), false);
         String label = inputDisplayLabel(node, port);
-        graphics.drawString(font, trim(label, 15), controlLeft + 7, y, nodeMutedTextColor(), false);
+        graphics.drawString(detailFont, trim(label, 15), controlLeft + 7, y, nodeMutedTextColor(), false);
         String shown = trim(wiredInputValueLabel(node, port, type), 12);
-        graphics.drawString(font, shown, layoutRight() - font.width(shown) - 11, y, nodeValueTextColor(), false);
+        graphics.drawString(detailFont, shown, layoutRight() - detailFont.width(shown) - 11, y, nodeValueTextColor(), false);
     }
 
     // Draw the inspector slider
@@ -16379,10 +16630,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         double[] range = numberRange(node, port);
         double amount = sliderAmount(inputNumber(node, port), range);
         renderControllerOption(graphics, left, y - 3, right - left, 15, portColor("number"), port.equals(selectedInputPort));
-        graphics.drawString(font, trim(inputDisplayLabel(node, port), 11), left + 5, y, nodeMutedTextColor(), false);
+        graphics.drawString(detailFont, trim(inputDisplayLabel(node, port), 11), left + 5, y, nodeMutedTextColor(), false);
         renderControllerSlider(graphics, track.left(), trackY, track.width(), amount, portColor("number"),
                 draggingInspectorSlider && port.equals(draggingSliderPort));
-        graphics.drawString(font, val, right - font.width(val) - 2, y, nodeValueTextColor(), false);
+        graphics.drawString(detailFont, val, right - detailFont.width(val) - 2, y, nodeValueTextColor(), false);
     }
 
     // Draw the inspector output slider
@@ -16398,12 +16649,12 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         double amount = sliderAmount(num, numberRange(node, port));
         renderControllerOption(graphics, left, y - 3, right - left, 15,
                 portColor("number"), outputSelection(port).equals(selectedInputPort));
-        graphics.drawString(font, trim("Output " + humanPort(port), 11),
+        graphics.drawString(detailFont, trim("Output " + humanPort(port), 11),
                 left + 5, y, nodeMutedTextColor(), false);
         renderControllerSlider(graphics, track.left(), y + 4, track.width(),
                 amount, portColor("number"), draggingInspectorSlider
                         && draggingOutputSlider && port.equals(draggingSliderPort));
-        graphics.drawString(font, val, right - font.width(val) - 2, y,
+        graphics.drawString(detailFont, val, right - detailFont.width(val) - 2, y,
                 nodeValueTextColor(), false);
     }
 
@@ -16475,8 +16726,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if (hasTypeControl(node)) height += 17;
         if (hasPropertyControl(node)) height += 17;
         for (var port : nodeInputs(node).entrySet()) {
-            if ("exec".equals(port.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             height += "frequency".equals(port.getValue()) ? 22 : 17;
         }
         if (isConstructorNode(node) || isFunctionInterfaceNode(node)) height += 17;
@@ -17331,9 +17581,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                     inside(mouseX, mouseY, x + 6, buttonY, width - 12, 17), true);
         }
         int rowsTop = miniBrowserRowsTop();
-        int rowY = y + rowsTop - miniBrowserScroll;
+        var entries = miniBrowserEntries();
+        int rowY = y + rowsTop - miniBrowserScroll.offset();
         graphics.enableScissor(x + 2, y + rowsTop - 4, x + width - 2, y + height - 3);
-        for (BrowserEntry entry : miniBrowserEntries()) {
+        for (BrowserEntry entry : entries) {
             int rowHeight = entry.category() ? 20 : 16;
             if (rowY + rowHeight < y + rowsTop - 4) {
                 rowY += rowHeight;
@@ -17440,6 +17691,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle mouse clicked
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        ColorPickerModal activePicker = activeColorPicker();
+        if(activePicker != null) return activePicker.mouseClicked(mouseX, mouseY, button);
         if(luaNameModal != null) return luaNameModal.mouseClicked(mouseX, mouseY, button);
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen()){
             if(luaEditor.workspace().modalOpen()) return luaEditor.workspace().mouseClicked(mouseX, mouseY, button);
@@ -17516,10 +17769,6 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             if(getFocused() == graphSearch) setFocused(null);
         }
         if(playerSelectOpen()) return playerSelectModal.mouseClicked(mouseX, mouseY, button);
-        if(hudColorPicker != null && hudColorPicker.isOpen())
-            return hudColorPicker.mouseClicked(mouseX, mouseY, button);
-        if (graphColorPicker != null && graphColorPicker.isOpen())
-            return graphColorPicker.mouseClicked(mouseX, mouseY, button);
         if (commentGroupLabelEditing() && commentGroupLabelEditor.mouseClicked(mouseX, mouseY, button)) return true;
         if(shipPermissionsOpen) return clickShipPermissions(mouseX, mouseY, button);
         if (themeEditorOpen) return clickThemeEditor(mouseX, mouseY, button);
@@ -17849,34 +18098,33 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle the freq modal click
     private boolean clickFreqModal(double mouseX, double mouseY, int btn) {
         UiRect bounds = frequencyModalBounds();
-        if (btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && freqClearBtnBounds().contains(mouseX, mouseY)) {
+        if(btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && freqClearBtnBounds().contains(mouseX, mouseY)){
             clearFrequencySlots();
             return true;
         }
-
         Slot slot = activeSlotAt(mouseX, mouseY);
-        if(btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && menu.getCarried().isEmpty() && slot instanceof SlotItemHandler itemSlot
-                && isFrequencyGhostSlot(itemSlot) && bounds.contains(mouseX, mouseY)){
-            openFrequencyItemPicker(itemSlot.getSlotIndex());
+        if(slot != null && bounds.contains(mouseX, mouseY)){
+            if(slot instanceof SlotItemHandler itemSlot && isFrequencyGhostSlot(itemSlot)){
+                if(copyCarriedFrequency(slot, btn)) return true;
+                if(btn == GLFW.GLFW_MOUSE_BUTTON_RIGHT) clearFrequencySlot(itemSlot.getSlotIndex());
+                else if(btn == GLFW.GLFW_MOUSE_BUTTON_LEFT) openFrequencyItemPicker(itemSlot.getSlotIndex());
+            }else if(slot.container == menu.playerInventory){
+                PlayerInventoryCursor inventory = PlayerInventoryCursor.current();
+                if(inventory != null) inventory.click(slot.getContainerSlot(), btn);
+            }
             return true;
         }
-        if (slot != null && bounds.contains(mouseX, mouseY)) {
-            if (btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && hasShiftDown()
-                    && isControllerUtilityItem(slot.getItem())) {
-                return true;
-            }
-            if (btn == GLFW.GLFW_MOUSE_BUTTON_RIGHT && slot instanceof SlotItemHandler itemSlot
-                    && isFrequencyGhostSlot(itemSlot)) {
-                clearFrequencySlot(itemSlot.getSlotIndex());
-                return true;
-            }
-            super.mouseClicked(mouseX, mouseY, btn);
-            syncFrequencyNode();
-            return true;
-        }
+        if(!bounds.contains(mouseX, mouseY)) closeFrequencyEditor();
+        return true;
+    }
 
-        if (!bounds.contains(mouseX, mouseY)) {
-            closeFrequencyEditor();
+    // Copy a held item without sending a physical inventory click to the ghost slot
+    private boolean copyCarriedFrequency(Slot slot, int button){
+        if((button != GLFW.GLFW_MOUSE_BUTTON_LEFT && button != GLFW.GLFW_MOUSE_BUTTON_RIGHT)
+                || menu.getCarried().isEmpty() || !GhostSlotSelection.contains(menu, slot)) return false;
+        if(!ItemStack.isSameItemSameComponents(slot.getItem(), menu.getCarried())){
+            checkpoint();
+            if(GhostSlotSelection.accept(menu, slot, menu.getCarried())) syncFrequencyNode();
         }
         return true;
     }
@@ -17953,6 +18201,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle mouse dragged
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        ColorPickerModal activePicker = activeColorPicker();
+        if(activePicker != null) return activePicker.mouseDragged(mouseX, mouseY, button);
         if(luaNameModal != null) return luaNameModal.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen()) return luaEditor.workspace().mouseDragged(mouseX, mouseY);
         if(imageSourceModal != null) return imageSourceModal.mouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -17982,16 +18232,14 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if(boundHeadwearOpen) return boundHeadwearModal.mouseDragged(width, height, mouseX, mouseY, button);
         if(bodyValueEditor != null) return bodyValueEditor.mouseDragged(mouseX, mouseY, button);
         if(playerSelectOpen()) return true;
-        if(hudColorPicker != null && hudColorPicker.isOpen())
-            return hudColorPicker.mouseDragged(mouseX, mouseY, button);
-        if (graphColorPicker != null && graphColorPicker.isOpen())
-            return graphColorPicker.mouseDragged(mouseX, mouseY, button);
         if (commentGroupLabelEditing()) return commentGroupLabelEditor.mouseDragged(mouseX, mouseY, button);
         wireMouseX = mouseX;
         wireMouseY = mouseY;
         if(themeEditorOpen){
-            if(themeColorPicker != null && themeColorPicker.isOpen()) return themeColorPicker.mouseDragged(mouseX, mouseY, button);
-            if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT) dragThemeScroll(themeEditorTransform().localY(mouseY));
+            if(button == GLFW.GLFW_MOUSE_BUTTON_LEFT){
+                if(themeWindowDragging) dragThemeWindow(mouseX, mouseY);
+                else dragThemeScroll(themeEditorTransform().localY(mouseY));
+            }
             return true;
         }
         if (draggingGridSnapSlider && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
@@ -18211,6 +18459,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle mouse released
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        ColorPickerModal activePicker = activeColorPicker();
+        if(activePicker != null) return activePicker.mouseReleased(mouseX, mouseY, button);
         if(luaNameModal != null) return true;
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen()){ luaEditor.workspace().mouseReleased(); return true; }
         if(imageSourceModal != null) return imageSourceModal.mouseReleased(mouseX, mouseY, button);
@@ -18218,6 +18468,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             if(bubble.mouseReleased()) return true;
         if(draggingGradientNode != null){ gradientEditor(draggingGradientNode).mouseReleased(); draggingGradientNode = null; return true; }
         if(itemPickerOpen()) return itemPickerModal.mouseReleased();
+        if(frequencyModalOpen){
+            Slot slot = activeSlotAt(mouseX, mouseY);
+            if(slot != null && frequencyModalBounds().contains(mouseX, mouseY)) copyCarriedFrequency(slot, button);
+            return true;
+        }
         if(workerTargetPickerOpen){ workerTargetGrid.mouseReleased(); return true; }
         if(texturePickerOpen()) return texturePickerModal.mouseReleased();
         if(soundPickerOpen()) return soundPickerModal.mouseReleased();
@@ -18238,14 +18493,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) canvasDragHeld = false;
         if(bodyValueEditor != null) return bodyValueEditor.mouseReleased(mouseX, mouseY, button);
         if(playerSelectOpen()) return true;
-        if(hudColorPicker != null && hudColorPicker.isOpen())
-            return hudColorPicker.mouseReleased(mouseX, mouseY, button);
-        if (graphColorPicker != null && graphColorPicker.isOpen())
-            return graphColorPicker.mouseReleased(mouseX, mouseY, button);
         if (commentGroupLabelEditing()) return commentGroupLabelEditor.mouseReleased(mouseX, mouseY, button);
         if(themeEditorOpen){
+            themeWindowDragging = false;
             themeScrollDrag = 0;
-            if(themeColorPicker != null && themeColorPicker.isOpen()) return themeColorPicker.mouseReleased(mouseX, mouseY, button);
             return true;
         }
         if (draggingGridSnapSlider && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
@@ -18408,6 +18659,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Handle the right click graph
     private void rightClickGraph(double mouseX, double mouseY) {
+        diskContextFunction = null;
         contextNodeId = null;
         PortHit port = portAt(mouseX, mouseY);
         if (port != null) {
@@ -18742,7 +18994,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             return true;
         }
         if (miniBrowser != null) {
-            miniBrowserScroll = Math.max(0, miniBrowserScroll - (int) (scrollY * 34));
+            miniBrowserEntries();
+            miniBrowserScroll.scrollBy(-(int)(scrollY * 34));
             return true;
         }
         // -----------------------------------------------------SIDE PANELS-----------------------------------------------------
@@ -18801,6 +19054,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle key pressed
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        ColorPickerModal activePicker = activeColorPicker();
+        if(activePicker != null) return activePicker.keyPressed(keyCode, scanCode, modifiers);
         if(luaNameModal != null) return luaNameModal.keyPressed(keyCode, scanCode, modifiers);
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen()){
             if(luaEditor.workspace().modalOpen()) return luaEditor.workspace().keyPressed(keyCode, modifiers);
@@ -18870,10 +19125,6 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if(playerSelectOpen()) return playerSelectModal.keyPressed(keyCode, scanCode, modifiers);
         boolean controlDown = (modifiers & (Minecraft.ON_OSX ? GLFW.GLFW_MOD_SUPER : GLFW.GLFW_MOD_CONTROL)) != 0 || hasControlDown();
         boolean shiftDown = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0 || hasShiftDown();
-        if(hudColorPicker != null && hudColorPicker.isOpen())
-            return hudColorPicker.keyPressed(keyCode, scanCode, modifiers);
-        if (graphColorPicker != null && graphColorPicker.isOpen())
-            return graphColorPicker.keyPressed(keyCode, scanCode, modifiers);
         if (commentGroupLabelEditing()) return commentGroupLabelEditor.keyPressed(keyCode, scanCode, modifiers);
         if (controllerAliasEditor != null && controllerAliasEditor.visible) {
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -18890,15 +19141,14 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             return true;
         }
         if(themeEditorOpen){
-            if(themeColorPicker != null && themeColorPicker.isOpen()) return themeColorPicker.keyPressed(keyCode, scanCode, modifiers);
-            if(themeNameEditing){
+            if(controlDown && keyCode == GLFW.GLFW_KEY_S){
+                saveThemePreset();
+            }else if(themeNameEditing){
                 if(keyCode == GLFW.GLFW_KEY_ESCAPE) finishThemeNameEditing(true);
                 else if(keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) finishThemeNameEditing(false);
                 else themeNameEditor.keyPressed(keyCode, scanCode, modifiers);
             }else if(keyCode == GLFW.GLFW_KEY_ESCAPE){
                 closeThemeEditor();
-            }else if(controlDown && keyCode == GLFW.GLFW_KEY_S){
-                if(selectedThemePreset != null && !selectedThemePreset.locked()) saveThemePreset();
             }else if(keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER){
                 confirmThemeEditor();
             }
@@ -19109,8 +19359,9 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             }
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 List<String> actions = filteredContextItems();
+                var previous = contextMenu;
                 if (!actions.isEmpty()) runContextMenuAction(actions.getFirst());
-                contextMenu = null;
+                if(contextMenu == previous) contextMenu = null;
                 return true;
             }
         }
@@ -19171,6 +19422,8 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle typed characters
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+        ColorPickerModal activePicker = activeColorPicker();
+        if(activePicker != null) return activePicker.charTyped(codePoint, modifiers);
         if(luaNameModal != null) return luaNameModal.charTyped(codePoint, modifiers);
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen()){ luaEditor.workspace().charTyped(codePoint, modifiers); return true; }
         if(portInspectorCanvasAvailable()) for(var bubble : renderedInspectors) if(bubble.charTyped(codePoint, modifiers)) return true;
@@ -19195,18 +19448,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if(bodyValueEditor != null) return bodyValueEditor.charTyped(codePoint, modifiers);
         if(graphSearch != null && graphSearch.visible && graphSearch.isFocused()) return graphSearch.charTyped(codePoint, modifiers);
         if(playerSelectOpen()) return playerSelectModal.charTyped(codePoint, modifiers);
-        if(hudColorPicker != null && hudColorPicker.isOpen())
-            return hudColorPicker.charTyped(codePoint, modifiers);
-        if (graphColorPicker != null && graphColorPicker.isOpen())
-            return graphColorPicker.charTyped(codePoint, modifiers);
         if (commentGroupLabelEditing()) return commentGroupLabelEditor.charTyped(codePoint, modifiers);
         if (controllerAliasEditor != null && controllerAliasEditor.visible) {
             return controllerAliasEditor.charTyped(codePoint, modifiers);
         }
         if (themeEditorOpen) {
-            if (themeColorPicker != null && themeColorPicker.isOpen()) {
-                return themeColorPicker.charTyped(codePoint, modifiers);
-            }
             if (themeNameEditor != null && themeNameEditor.visible && themeNameEditor.isFocused()) {
                 return themeNameEditor.charTyped(codePoint, modifiers);
             }
@@ -19296,13 +19542,22 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Handle the node browser click
     private boolean handleNodeBrowserClick(double mouseX, double mouseY, int btn) {
-        if (btn != GLFW.GLFW_MOUSE_BUTTON_LEFT || mouseY < 82) return true;
-        if (clickLeftVariableBrowser(mouseX, mouseY)) return true;
+        if ((btn != GLFW.GLFW_MOUSE_BUTTON_LEFT && btn != GLFW.GLFW_MOUSE_BUTTON_RIGHT) || mouseY < 82) return true;
+        if (btn == GLFW.GLFW_MOUSE_BUTTON_LEFT && clickLeftVariableBrowser(mouseX, mouseY)) return true;
         if (mouseY >= nodeBrowserBottom()) return true;
         int y = 86 - browserScroll;
         for (BrowserEntry entry : nodeBrowserEntries(nodeSearch.getValue().trim().toLowerCase(Locale.ROOT))) {
             int rowHeight = browserEntryRowHeight(entry);
             if (mouseY >= y - 2 && mouseY < y + rowHeight - 2) {
+                if(btn == GLFW.GLFW_MOUSE_BUTTON_RIGHT){
+                    diskContextFunction = !entry.category() && entry.id().startsWith("function:")
+                            ? entry.id().substring("function:".length()) : null;
+                    diskContextDisks = functionDisks;
+                    diskSaveDestinations.clear();
+                    if(diskContextFunction != null && !functionDisks.isEmpty()) contextMenu = new ContextMenu(
+                            Math.min((int)mouseX, width - 160), Math.min((int)mouseY, height - 28), List.of("Save to disk"), "", null);
+                    return true;
+                }
                 if (entry.category()) toggle(collapsedCategories, entry.id());
                 else if (entry.id().startsWith("function:")
                         && mouseX >= layoutLeft() + activeLeftWidth() - 24
@@ -19370,6 +19625,19 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             return false;
         }
         int row = (int) ((mouseY - bodyTop) / rowHeight);
+        if("play_sound".equals(node.type())){
+            if(row == 0){ sendLuaAction("sound_targets", new CompoundTag(), node.id(), 0L); return true; }
+            row--;
+        }
+        if("createthrusters:generate_pulse".equals(node.type())){
+            if(hasUnsavedDraft()){
+                tickDraftSimulation(); var input = new CompoundTag(); input.putString("ManualPulse", node.id());
+                PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
+                        MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId()), menu.containerId,
+                        draftSessionId, draftSessionRevision, draftSessionRevision, false, input));
+            }else sendLuaAction("generate_pulse", new CompoundTag(), node.id(), 0L);
+            return true;
+        }
         // ------------------------------------BINDING CONTROL------------------------------------
         if(("createthrusters:target".equals(node.type()) || "acc_display_compute_module_stats".equals(node.type()))){
             if(row == 0){
@@ -19426,7 +19694,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         }
         // ------------------------------------INPUT CONTROLS------------------------------------
         for (var port : nodeInputs(node).entrySet()) {
-            if ("exec".equals(port.getValue()) || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             GraphPortSection section = portSectionStartingAt(node, port.getKey(), false);
             if (section != null) {
                 if (row-- == 0) {
@@ -19511,7 +19779,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         row -= propertyControlCount(node);
         int visibleRow = 0;
         for (var entry : AdvancedGraphCatalog.inputs(node).entrySet()) {
-            if ("exec".equals(entry.getValue()) || ("curve".equals(node.type()) && "value".equals(entry.getKey()))) continue;
+            if ("exec".equals(entry.getValue())) continue;
             if (!isDataPortVisible(node, entry.getKey(), false)) continue;
             if (entry.getKey().equals(port)) break;
             visibleRow++;
@@ -19552,8 +19820,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         rowY += 17;
         rowY += propertyControlCount(node) * 17;
         for (var port : AdvancedGraphCatalog.inputs(node).entrySet()) {
-            if ("exec".equals(port.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             int rowHeight = "frequency".equals(port.getValue()) ? 22 : 17;
             if (mouseY >= rowY - 3 && mouseY < rowY + rowHeight - 4) {
                 if (isHudReservedPort(port.getKey())) return true;
@@ -19797,8 +20064,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             y += 17;
         }
         for (var port : AdvancedGraphCatalog.inputs(node).entrySet()) {
-            if ("exec".equals(port.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             int rowHeight = "frequency".equals(port.getValue()) ? 22 : 17;
             if (isInputConnected(node, port.getKey())) {
                 y += rowHeight;
@@ -19946,10 +20212,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         }
         int idx = (int) ((mouseY - contextMenu.y() - 5) / 18);
         List<String> actions = filteredContextItems();
+        var previous = contextMenu;
         if (mouseX >= contextMenu.x() && mouseX <= contextMenu.x() + 158 && idx >= 0 && idx < actions.size()) {
             runContextMenuAction(actions.get(idx));
         }
-        contextMenu = null;
+        if(contextMenu == previous) contextMenu = null;
         return true;
     }
 
@@ -19964,6 +20231,23 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Run the context menu action
     private void runContextMenuAction(String action) {
+        if(diskContextFunction != null && action.equals("Save to disk")){
+            if(diskContextDisks.size() == 1) saveFunctionToDisk(diskContextDisks.getFirst().getString("Id"));
+            else{
+                var choices = new ArrayList<String>();
+                for(int idx = 0; idx < diskContextDisks.size(); idx++){
+                    String label = "Disk " + (idx + 1) + ": " + diskContextDisks.get(idx).getString("Label");
+                    choices.add(label); diskSaveDestinations.put(label, diskContextDisks.get(idx).getString("Id"));
+                }
+                var previous = contextMenu;
+                contextMenu = new ContextMenu(previous.x(), Math.max(2, Math.min(previous.y(), height - choices.size()*18 - 8)), choices, "", null);
+            }
+            return;
+        }
+        if(diskContextFunction != null && diskSaveDestinations.containsKey(action)){
+            saveFunctionToDisk(diskSaveDestinations.get(action));
+            return;
+        }
         if (contextMenu != null && contextMenu.port() != null) {
             runPortContextMenuAction(contextMenu.port(), action);
             return;
@@ -20662,10 +20946,11 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             }
         }
         int rowsTop = miniBrowserRowsTop();
-        int rowY = y + rowsTop - miniBrowserScroll;
+        var entries = miniBrowserEntries();
+        int rowY = y + rowsTop - miniBrowserScroll.offset();
         if (mouseX >= x && mouseX < x + width
                 && mouseY >= y + rowsTop - 4 && mouseY < y + height) {
-            for (BrowserEntry entry : miniBrowserEntries()) {
+            for (BrowserEntry entry : entries) {
                 int rowHeight = entry.category() ? 20 : 16;
                 if (mouseY >= rowY - 2 && mouseY < rowY + rowHeight - 2) {
                     if (entry.category()) {
@@ -20767,7 +21052,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             }
         }
         miniBrowser = new MiniBrowser(x, y, definitions, wireNode, wirePort, wireOutput);
-        miniBrowserScroll = 0;
+        miniBrowserScroll.scrollToFraction(0);
         collapsedMiniCategories.clear();
         if(miniBrowserSearch != null){
             miniBrowserSearch.setValue("");
@@ -20803,7 +21088,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 definitions.add(new AdvancedGraphCatalog.Definition(access.id(), access.category(), definition.inputs(), definition.outputs(), definition.stateful()));
             }
         }
-        return browserEntries(definitions, query, collapsedMiniCategories);
+        var entries = browserEntries(definitions, query, collapsedMiniCategories);
+        int contentHeight = entries.stream().mapToInt(entry -> entry.category() ? 20 : 16).sum();
+        miniBrowserScroll.configure(contentHeight, 1, MINI_BROWSER_HEIGHT - miniBrowserRowsTop() - 3);
+        return entries;
     }
 
     private static void collectNamedEvents(List<AdvancedGraphDocument.Node> nodes, Set<String> events){
@@ -20974,6 +21262,14 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Add the node
     private AdvancedGraphDocument.Node addNode(String type, double graphX, double graphY,
                                                boolean registerVariable) {
+        if(type != null && type.startsWith("disk_function:")){
+            var entry = diskFunctions.get(type);
+            if(entry == null || savedDraft == null) return null;
+            var request = entry.copy(); diskImportToken = GRAPH_ACTION_REQ_IDS.incrementAndGet(); request.putLong("Token", diskImportToken);
+            diskImportX = graphX; diskImportY = graphY;
+            sendLuaAction("function_disk_import", request, "", 0L);
+            return null;
+        }
         if (!isNodeAvailableInEditor(type) || activeNodes().size() >= AdvancedGraphDocument.maxNodes()) return null;
         if (!computeRamAllows(1, 0)) return null;
         if("createthrusters:lua".equals(type)){ promptLuaFunction(true, graphX, graphY); return null; }
@@ -21777,6 +22073,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             return controller != null && controller.hasComputeClusters();
         }
         if(type != null && type.startsWith(AdvancedLuaFunctions.PREFIX)) return AdvancedLuaFunctions.find(draft, type.substring(AdvancedLuaFunctions.PREFIX.length())) != null;
+        if(type != null && type.startsWith("disk_function:")) return diskFunctions.containsKey(type);
         if(AdvancedGraphCatalog.isNodeDisabled(type) || AdvancedGraphCatalog.registry().deprecated(type)) return false;
         if(isPrivilegedNodeLocked(type)) return false;
         if (type == null || DISABLED_NODE_TYPES.contains(type)
@@ -21796,7 +22093,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         }
         if(type.startsWith("createthrusters:let_it_walk_")){
             return activeFunction() == null && !workerGraphMode && !workerGraphOverview
-                    && com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.hasCore(menu.getMenuConfigTargetBlockEntity());
+                    && com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.nodeAvailable(menu.getMenuConfigTargetBlockEntity(), type);
         }
         if (activeFunction() != null && AdvancedGraphCatalog.isShipControlType(type)
                 && !AdvancedGraphCatalog.isScmFunctionPrimitiveType(type)) {
@@ -21851,6 +22148,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Get the browser entry name
     private String browserEntryName(String id) {
+        if(diskFunctions.containsKey(id)){
+            var entry = diskFunctions.get(id);
+            return entry.getCompound("Preview").getString("Name") + " [" + entry.getString("Label") + "]";
+        }
         var access = GraphNodeBrowser.namedAccess(id);
         if(access != null) return access.label();
         if(id != null && id.startsWith(AdvancedLuaFunctions.PREFIX)){
@@ -21867,6 +22168,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Get the browser entry category
     private String browserEntryCategory(String id) {
+        if(id != null && id.startsWith("disk_function:")) return "functions";
         var access = GraphNodeBrowser.namedAccess(id);
         if(access != null) return access.category();
         if("createthrusters:lua".equals(id) || id != null && id.startsWith(AdvancedLuaFunctions.PREFIX)) return "lua_nodes";
@@ -22005,11 +22307,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             }
         } else if (!output) {
             x = node.x() + inspectorInlineMapPortIndent(node, port, false);
-            if ("curve".equals(node.type()) && "value".equals(port)) {
-                y = node.y() + nodeBodyTopUnits(node) + CURVE_BODY_HEIGHT / 2D;
-            } else {
-                y = node.y() + bodyControlCenterOffset(node, port);
-            }
+            y = node.y() + bodyControlCenterOffset(node, port);
         } else {
             x = node.x() + nodeWidth(node) - inspectorInlineMapPortIndent(node, port, true);
             y = node.y() + portStart(node) + functionExecutionInputHeight(node) + outputDataPortOffset(node, port);
@@ -22038,8 +22336,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         }
         int row = (usesBinding(node) ? 1 : 0) + propertyControlCount(node);
         for (var entry : nodeInputs(node).entrySet()) {
-            if ("exec".equals(entry.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(entry.getKey()))) continue;
+            if ("exec".equals(entry.getValue())) continue;
             if (portSectionStartingAt(node, entry.getKey(), false) != null) row++;
             if (!isDataPortVisible(node, entry.getKey(), false)) continue;
             if (entry.getKey().equals(port)) break;
@@ -22607,7 +22904,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         clearSelection();
         optionDropdown = null;
         contextMenu = null;
-        if(luaEditor == null) luaEditor = new AdvancedControllerLuaEditor(font, new AdvancedControllerLuaEditor.Host(){
+        if(luaEditor == null) luaEditor = new AdvancedControllerLuaEditor(codeFont, new AdvancedControllerLuaEditor.Host(){
             @Override public AdvancedGraphDocument graph(){ return draft; }
             @Override public String name(AdvancedGraphDocument.Node val){
                 var function = AdvancedLuaFunctions.find(draft, val.data().getString(ScriptFunction.REFERENCE));
@@ -22636,7 +22933,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             @Override public void changed(AdvancedGraphDocument.Node val, String source){ editLuaSource(val, source); }
         });
         if(!tutorialSandbox && luaEditor.workspace().files() == null){
-            var files = new com.rieno.gadgetsandgizmos.lib.client.ui.ScriptFileWorkspace(font, req -> sendLuaAction("lua_files", req, "", 0L));
+            var files = new com.rieno.gadgetsandgizmos.lib.client.ui.ScriptFileWorkspace(codeFont, req -> sendLuaAction("lua_files", req, "", 0L));
             if(Minecraft.getInstance().isSingleplayer()) files.revealFiles(dir -> {
                 if(Minecraft.getInstance().isSingleplayer()) Util.getPlatform().openFile(dir.toFile());
             });
@@ -22674,7 +22971,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     private void editLuaSource(AdvancedGraphDocument.Node val, String source){
         if(val.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE).equals(source)) return;
-        luaSourceEdits.edit(val.data().getString(ScriptFunction.REFERENCE),
+        if(!collaborationEditor.active()) luaSourceEdits.edit(val.data().getString(ScriptFunction.REFERENCE),
                 val.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE), source);
         var function = AdvancedLuaFunctions.find(draft, val.data().getString(ScriptFunction.REFERENCE));
         if(function != null) AdvancedLuaFunctions.updateSource(draft, function, source);
@@ -22713,8 +23010,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         var function = new ScriptFunction(UUID.randomUUID().toString(), name, data);
         draft.luaFunctions().add(function);
         long requestId = GRAPH_ACTION_REQ_IDS.incrementAndGet();
-        pendingLuaCreates.put(requestId, function);
-        sendLuaAction("lua_function_create", function.toTag(), function.id(), requestId);
+        if(!collaborationEditor.active()){
+            pendingLuaCreates.put(requestId, function);
+            sendLuaAction("lua_function_create", function.toTag(), function.id(), requestId);
+        }
         clearGraphRenderCache();
         if(place) addNode(AdvancedLuaFunctions.PREFIX + function.id(), x, y);
         else openLuaEditor(AdvancedLuaFunctions.prototype(function));
@@ -22732,8 +23031,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         data.getCompound("Defaults").put("name", AdvancedGraphDocument.Value.string(name).toTag());
         var function = new ScriptFunction(UUID.randomUUID().toString(), name, data);
         draft.luaFunctions().add(function);
-        long request = GRAPH_ACTION_REQ_IDS.incrementAndGet(); pendingLuaCreates.put(request, function);
-        sendLuaAction("lua_function_create", function.toTag(), function.id(), request);
+        if(!collaborationEditor.active()){
+            long request = GRAPH_ACTION_REQ_IDS.incrementAndGet(); pendingLuaCreates.put(request, function);
+            sendLuaAction("lua_function_create", function.toTag(), function.id(), request);
+        }
         clearGraphRenderCache();
         if(place){
             activeFunctionId = null;
@@ -22756,6 +23057,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if(function == null || name == null || name.isBlank() || name.strip().length() > 64 || name.chars().anyMatch(Character::isISOControl)) return;
         var action = new LuaLibraryAction(id, name.strip(), false, function.name());
         applyLuaLibraryAction(draft, action);
+        if(collaborationEditor.active()){
+            collaborationEditor.capture(); clearGraphRenderCache(); simulatedDraft = null;
+            if(luaEditor != null) luaEditor.refresh(); return;
+        }
         long request = GRAPH_ACTION_REQ_IDS.incrementAndGet(); pendingLuaActions.put(request, action);
         var data = new CompoundTag(); data.putString("Name", action.name());
         sendLuaAction("lua_function_rename", data, id, request);
@@ -22765,6 +23070,10 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     private void deleteLuaFunction(String id){
         if(AdvancedLuaFunctions.find(draft, id) == null) return;
+        if(collaborationEditor.active()){
+            checkpoint(); AdvancedLuaFunctions.remove(draft, id); collaborationEditor.capture(); clearGraphRenderCache();
+            if(luaEditor != null) luaEditor.refresh(); return;
+        }
         long request = GRAPH_ACTION_REQ_IDS.incrementAndGet(); pendingLuaActions.put(request, new LuaLibraryAction(id, "", true));
         sendLuaAction("lua_function_delete", new CompoundTag(), id, request);
     }
@@ -22847,7 +23156,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             for(String port : ports.getAllKeys()){
                 if(!isDataPortVisible(node, port, output)) continue;
                 var pos = portPosition(node, port, output);
-                int labelWidth = (int)Math.ceil(font.width(output ? outputDisplayLabel(node, port) : inputDisplayLabel(node, port)) * zoom);
+                int labelWidth = (int)Math.ceil(detailFont.width(output ? outputDisplayLabel(node, port) : inputDisplayLabel(node, port)) * zoom);
                 int left = output ? Math.max(x + 9, x + width - 9 - labelWidth) : x + 5;
                 int right = output ? x + width - 7 : Math.min(x + 9 + labelWidth, nodeInputControlLeft(node, port, x, width));
                 int halfHeight = Math.max(5, (int)Math.ceil((output ? outputDataPortRowHeight(node, port) : 15) * zoom / 2));
@@ -22871,6 +23180,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Persist changed code without serializing or saving the surrounding graph
     private void saveLuaChanges(){ saveLuaChanges(false); }
     private void saveLuaChanges(boolean retry){
+        if(collaborationEditor.active()){ collaborationEditor.capture(); luaSaveTicks = 0; return; }
         if(retry) luaSourceEdits.retry();
         luaSaveTicks = 0;
         com.rieno.gadgetsandgizmos.lib.script.ScriptSourceEdits.Save save;
@@ -22981,7 +23291,6 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             case "variable_get", "variable_set", "event_variable_change" -> "Variable";
             case "constant_number", "constant_boolean", "constant_string", "constant_color" -> "Value";
             case "delay", "debounce" -> "Ticks";
-            case "event_periodic" -> "Period";
             case "parallel_execution", "sequenced_execution", "switch" -> "OutputCount";
             case "exec_combine" -> "InputCount";
             case "convert_type" -> "OutputType";
@@ -23603,8 +23912,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
             }
             bodyY += (int) (propertyControlCount(node) * 15 * zoom);
             for (var port : nodeInputs(node).entrySet()) {
-                if ("exec".equals(port.getValue())
-                        || ("curve".equals(node.type()) && "value".equals(port.getKey()))) {
+                if ("exec".equals(port.getValue())) {
                     continue;
                 }
                 if (portSectionStartingAt(node, port.getKey(), false) != null) {
@@ -23782,11 +24090,16 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if (!(menu.getMenuConfigTargetBlockEntity() instanceof AdvancedContraptionControllerBlockEntity controller)) {
             return "...";
         }
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveInput(node.id(), port);
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, node.id(), port, false);
         AdvancedGraphLiveValue simulatedValue = simulatedLiveInput(node.id(), port);
         if (simulatedValue != null) return graphValueLabel(node, simulatedValue, type);
         if (liveValue != null) return graphValueLabel(node, liveValue, type);
         return graphValueLabel(node, controller.previewGraphInput(draft, node, port), type);
+    }
+
+    private AdvancedGraphLiveValue editorLiveValue(AdvancedContraptionControllerBlockEntity controller, String nodeId, String port, boolean output){
+        var value = draftRuntimeRevision == draftSessionRevision ? draftRuntimeValue(output ? draftRuntimeOutputs : draftRuntimeInputs, nodeId, port) : null;
+        return value != null ? AdvancedGraphLiveValue.from(value) : output ? controller.getGraphLiveOutput(nodeId, port) : controller.getGraphLiveInput(nodeId, port);
     }
 
     // Get the simulated live input
@@ -24378,8 +24691,7 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
         if (usesBinding(node)) y += (int) (15 * zoom);
         y += (int) (propertyControlCount(node) * 15 * zoom);
         for (var port : AdvancedGraphCatalog.inputs(node).entrySet()) {
-            if ("exec".equals(port.getValue())
-                    || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             if ("frequency".equals(port.getValue()) && !isInputConnected(node, port.getKey())) return y;
             y += (int) (15 * zoom);
         }
@@ -24394,32 +24706,30 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
 
     // Get the frequency stack
     private ItemStack frequencyStack(AdvancedGraphDocument.Node node, String property) {
-        if (node == null || property == null || property.isBlank()) {
-            return ItemStack.EMPTY;
+        if(node == null || minecraft == null || minecraft.level == null) return ItemStack.EMPTY;
+        if(GraphFrequencyData.hasSelection(node.data())){
+            return GraphFrequencyData.read(node.data(), property, minecraft.level.registryAccess());
         }
-        if (minecraft != null && minecraft.level != null
-                && node.data().contains(property + "Stack", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
-            ItemStack stored = ItemStack.parseOptional(minecraft.level.registryAccess(),
-                    node.data().getCompound(property + "Stack"));
-            if (!stored.isEmpty()) {
-                return copySingle(stored);
-            }
+        if(!node.type().startsWith("wireless_frequency")) return ItemStack.EMPTY;
+        String binding = node.data().getString("BindingId");
+        if(binding.isBlank()) binding = node.data().getString("RouteBindingId");
+        if(binding.isBlank()) binding = node.data().getString("Channel");
+        boolean input = "wireless_frequency_input".equals(node.type());
+        boolean first = "FrequencyFirst".equals(property);
+        var state = menu.getInitialChannelState(binding);
+        if(state != null) return input ? (first ? state.inputFirst() : state.inputSecond())
+                : (first ? state.first() : state.second());
+        for(var entry : menu.getInitialCustomEntries()) if(entry.id().equals(binding)){
+            return copySingle(input ? (first ? entry.inputFirst : entry.inputSecond) : (first ? entry.first : entry.second));
         }
-        return stackFromId(node.data().getString(property));
+        return ItemStack.EMPTY;
     }
 
     // Put the frequency stack
     private void putFrequencyStack(AdvancedGraphDocument.Node node, String property, ItemStack stack) {
-        if (node == null || property == null || property.isBlank()) {
-            return;
-        }
-        ItemStack copy = copySingle(stack);
-        node.data().putString(property, itemId(copy));
-        if (copy.isEmpty() || minecraft == null || minecraft.level == null) {
-            node.data().remove(property + "Stack");
-            return;
-        }
-        node.data().put(property + "Stack", copy.saveOptional(minecraft.level.registryAccess()));
+        if(node == null) return;
+        GraphFrequencyData.write(node.data(), property, stack,
+                minecraft == null || minecraft.level == null ? null : minecraft.level.registryAccess());
     }
 
     // Get the item id
@@ -24849,7 +25159,22 @@ com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(blockEntit
     public static void applyStoredTargets(MenuConfigTarget target, CompoundTag snapshot){
         if(!(Minecraft.getInstance().screen instanceof AdvancedContraptionControllerScreen screen)
                 || !screen.matchesController(target.pos(), target.subLevelId())) return;
+        if(snapshot.contains("SoundTargets")){ screen.openSoundTargets(snapshot); return; }
         screen.receiveStoredTargets(snapshot);
+    }
+
+    private void openSoundTargets(CompoundTag snapshot){
+        var node = findNode(snapshot.getString("SoundNode")); if(node == null || !"play_sound".equals(node.type())) return;
+        var entries = new ArrayList<PaintedSelectionModal.Entry>();
+        for(var raw : snapshot.getList("SoundTargets", Tag.TAG_COMPOUND)){
+            var row = (CompoundTag)raw; String label = row.getString("Name") + (row.getBoolean("Online") ? "" : " (offline)");
+            entries.add(new PaintedSelectionModal.Entry(row.getString("Id"), Component.literal(label), ItemStack.EMPTY, new com.rieno.gadgetsandgizmos.lib.client.ui.ItemSearchQuery.Entry(row.getString("Id"), label, "", List.of()), List.of(Component.literal(label))));
+        }
+        List<String> initial = node.data().contains("AudioTargets") ? node.data().getList("AudioTargets", Tag.TAG_STRING).stream().map(Tag::getAsString).toList() : List.of("acc");
+        itemPickerModal = new PaintedSelectionModal(ItemPickerScreen.defaultAppearance(), font, Component.literal("Sound Outputs"), entries, initial, true, selected -> {
+            checkpoint(); var targets = new ListTag(); selected.forEach(id -> targets.add(net.minecraft.nbt.StringTag.valueOf(id))); node.data().put("AudioTargets", targets);
+            clearGraphRenderCache(); syncInspector();
+        }, () -> itemPickerModal = null);
     }
 
     private void receiveStoredTargets(CompoundTag snapshot){
@@ -25244,8 +25569,54 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyDiscoveryResults(c
         Screen current = Minecraft.getInstance().screen;
         while(current instanceof com.rieno.gadgetsandgizmos.lib.client.ui.TextInputScreen input) current = input.parent();
         if(current instanceof AdvancedContraptionControllerScreen screen && screen.matchesController(payload.target().pos(), payload.target().subLevelId())
+                && payload.result().getString("Action").startsWith("function_disk_")){
+            screen.acceptDiskFunctions(payload.result()); return;
+        }
+        if(current instanceof AdvancedContraptionControllerScreen screen && screen.matchesController(payload.target().pos(), payload.target().subLevelId())
                 && screen.luaEditor != null && screen.luaEditor.workspace().files() != null){
             screen.luaEditor.workspace().files().accept(payload.result()); screen.luaEditor.refresh();
+        }
+    }
+
+    private void saveFunctionToDisk(String volume){
+        if(savedDraft == null || draft.function(diskContextFunction) == null) return;
+        var request = new CompoundTag(); request.putString("Volume", volume); request.put("Graph", draft.toTag());
+        sendLuaAction("function_disk_save", request, diskContextFunction, 0L);
+        diskContextFunction = null;
+    }
+
+    private void acceptDiskFunctions(CompoundTag result){
+        if(!result.getBoolean("Success")){
+            showGraphToast(result.getString("Message"), GraphActionToastSeverity.ERROR);
+            if(result.getString("Action").equals("function_disk_catalog")){ diskFunctions.clear(); functionDisks = List.of(); diskFunctionsKnown = false; }
+            return;
+        }
+        switch(result.getString("Action")){
+            case "function_disk_catalog" -> {
+                diskFunctions.clear();
+                for(var value : result.getList("Entries", Tag.TAG_COMPOUND)){
+                    var entry = (CompoundTag)value;
+                    diskFunctions.put("disk_function:" + entry.getString("Volume") + "/" + entry.getString("Path"), entry.copy());
+                }
+                functionDisks = result.getList("Disks", Tag.TAG_COMPOUND).stream().map(value -> ((CompoundTag)value).copy()).toList();
+                diskFunctionHash = result.getInt("Hash"); diskFunctionsKnown = true;
+            }
+            case "function_disk_save" -> {
+                showGraphToast(result.getString("Message"), GraphActionToastSeverity.SUCCESS);
+                diskFunctionsKnown = false; diskFunctionTicks = 20;
+            }
+            case "function_disk_import" -> {
+                if(result.getLong("Token") != diskImportToken) return;
+                var imported = AdvancedGraphDocument.fromTag(result.getCompound("Graph"));
+                if(imported.function(imported.templateId()) == null) return;
+                checkpoint();
+                draft.functions().addAll(imported.functions());
+                for(var function : imported.luaFunctions()) if(AdvancedLuaFunctions.find(draft, function.id()) == null) draft.luaFunctions().add(function);
+                imported.variables().forEach(draft.variables()::putIfAbsent);
+                AdvancedLuaFunctions.synchronize(draft); AdvancedGraphFunctions.synchronizeCalls(draft);
+                addNode("function:" + imported.templateId(), diskImportX, diskImportY);
+                diskImportToken = 0L;
+            }
         }
     }
 
@@ -25644,6 +26015,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
             simulatedDraft = null;
         }
         if (snapshot == null || snapshot.draft().isEmpty() || savedDraft == null) return;
+        if(collaborationEditor.active()){ savedDraft = AdvancedGraphDocument.fromTag(snapshot.draft()); return; }
         AdvancedGraphDocument incoming = AdvancedGraphDocument.fromTag(snapshot.draft());
         if(incoming.revision() >= savedDraft.revision()){
             for(var function : savedDraft.luaFunctions()) if(AdvancedLuaFunctions.find(incoming, function.id()) == null){
@@ -25953,7 +26325,8 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
             };
         }
         return switch (port) {
-            case "ticks", "period", "duration", "count", "iterations", "index" -> new double[]{1, 256};
+            case "period" -> new double[]{8, 256};
+            case "ticks", "duration", "count", "iterations", "index" -> new double[]{1, 256};
             case "pivot_angle", "servo_input_angle", "min_angle", "max_angle" -> new double[]{-180, 180};
             case "p", "i", "d" -> new double[]{0, 10};
             case "amount", "rise", "fall", "step" -> new double[]{0, 1};
@@ -25998,7 +26371,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 ? controller.previewGraphInput(draft, node, "list") : previewDraftInput(node, "list");
         int previewSize = GraphRuntime.listSize(preview);
         if (previewSize > 0 || !isInputConnected(node, "list")) return previewSize;
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveInput(node.id(), "list");
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, node.id(), "list", false);
         return liveValue == null || !"list".equals(liveValue.type()) ? 0 : liveValue.entryCount();
     }
 
@@ -26014,7 +26387,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         if (previewLength > 0 || !isInputConnected(node, "string")) {
             return previewLength;
         }
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveInput(node.id(), "string");
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, node.id(), "string", false);
         return liveValue == null || !"string".equals(liveValue.type())
                 ? previewLength : substringSliderMaximum(liveValue.textValue());
     }
@@ -26113,6 +26486,15 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         CompoundTag defaults = node.data().getCompound("Defaults");
         defaults.put(port, graphDefault(type, val));
         node.data().put("Defaults", defaults);
+        if("curve".equals(node.type())){
+            String cleared = com.rieno.gadgetsandgizmos.lib.graph.CurveGraphNode.synchronizeModes(node.data(), port);
+            if(!cleared.isEmpty()){
+                com.rieno.gadgetsandgizmos.lib.graph.GraphPortValueEdits.mark(node.data(), "input:" + cleared);
+                if(AdvancedGraphPortState.isPersistent(node, cleared, false)){
+                    AdvancedGraphPortState.updatePersistentValueTag(node, cleared, false, defaults.getCompound(cleared));
+                }
+            }
+        }
         if("constant_color".equals(node.type()) && "value".equals(port) && val instanceof Number num)
             node.data().putInt("Value", (int)num.longValue());
         if("createthrusters:convert_unit".equals(node.type())
@@ -26253,6 +26635,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
     private String inputDisplayLabel(AdvancedGraphDocument.Node node, String port) {
         if(isLuaNode(node) && node.data().getCompound("DynamicInputs").contains(port)) return port;
         if("constant_color".equals(node.type()) && "value".equals(port)) return "Color";
+        if("curve".equals(node.type()) && "value".equals(port)) return "Curve Value";
         String functionCallLabel = functionCallPortLabel(node, port, false);
         if (!functionCallLabel.isBlank()) return functionCallLabel;
         String inlineMapLabel = inlineMapPortLabel(node, port, false);
@@ -26704,7 +27087,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         if (usesBinding(node)) row--;
         row -= propertyControlCount(node);
         for (var port : AdvancedGraphCatalog.inputs(node).entrySet()) {
-            if ("exec".equals(port.getValue()) || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+            if ("exec".equals(port.getValue())) continue;
             if (!isDataPortVisible(node, port.getKey(), false)) continue;
             if (row-- == 0) return port.getKey();
         }
@@ -26994,7 +27377,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                         ? controller.previewGraphInput(draft, node, port)
                         : previewDraftInput(node, port));
         if (!outputs.isEmpty()) return outputs;
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveInput(node.id(), port);
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, node.id(), port, false);
         if (liveValue == null || liveValue.entryTypes().isEmpty()) return outputs;
         return liveValue.entryTypes();
     }
@@ -27012,7 +27395,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         if (preview != null && ("list".equals(preview.type()) || PlayerGraphValue.isMapType(preview.type()))) {
             return false;
         }
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveInput(node.id(), port);
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, node.id(), port, false);
         if (liveValue != null && ("list".equals(liveValue.type()) || PlayerGraphValue.isMapType(liveValue.type()))) {
             return false;
         }
@@ -27440,6 +27823,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
     // Lay out the HUD widgets
     private void layoutHudWidgets() {
         CompoundTag elm = hudElement();
+        if(elm != null) AdvancedHudWidgetRenderer.growTextElement(font, elm, null);
         String type = elm == null ? "" : elm.getString("Type");
         boolean textVisible = hudOpen && !hudDataBindings
                 && ("text".equals(type) || "button".equals(type) || "toggle".equals(type)
@@ -27551,6 +27935,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         CompoundTag elm = hudElement();
         if (elm == null) return;
         elm.putString(key, val == null ? "" : val);
+        AdvancedHudWidgetRenderer.growTextElement(font, elm, null);
         updateManagedAccWidgetDefault(elm, key,
                 graphDefault("string", val == null ? "" : val));
     }
@@ -27574,6 +27959,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         try {
             int parsed = Math.max(1, Integer.parseInt(val.trim()));
             elm.putInt(key, parsed);
+            AdvancedHudWidgetRenderer.growTextElement(font, elm, null);
             updateManagedAccWidgetDefault(elm, key, graphDefault("number", parsed));
         } catch (RuntimeException ignored) {
         }
@@ -27587,6 +27973,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         try {
             int parsed = Mth.clamp(Integer.parseInt(val.trim()), minimum, maximum);
             elm.putInt(key, parsed);
+            AdvancedHudWidgetRenderer.growTextElement(font, elm, null);
             updateManagedAccWidgetDefault(elm, key, graphDefault("number", parsed));
         } catch (RuntimeException ignored) {
         }
@@ -27870,6 +28257,11 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 graphics.drawString(font, "W / H / Rotation / Scale", sidebar.x() + 8, propertyTop + 154,
                         0xFFF3EEE4, false);
             }
+        }
+        if(inspector.hasTextWrap()){
+            UiRect wrap = hudStyleBtnBounds();
+            drawHudButton(graphics, font, wrap.x(), wrap.y(), wrap.width(), wrap.height(),
+                    Component.translatable("createthrusters.text.wrap_text"), wrap.contains(mouseX, mouseY), selected.getBoolean("WrapText"));
         }
         if (AdvancedHudInteractiveStyles.supports(type)) drawHudPalette(graphics, selected, mouseX, mouseY);
         if("text_input".equals(type)){
@@ -28672,6 +29064,14 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
             if (clickHudColorControl(mouseX, mouseY)) {
                 return true;
             }
+            if(selected != null && ElementInspectorLayout.forType(selected.getString("Type")).hasTextWrap()
+                    && hudStyleBtnBounds().contains(mouseX, mouseY)){
+                checkpoint();
+                selected.putBoolean("WrapText", !selected.getBoolean("WrapText"));
+                AdvancedHudWidgetRenderer.growTextElement(font, selected, null);
+                syncHudFields();
+                return true;
+            }
             if (clickHudFontStyle(mouseX, mouseY)) {
                 return true;
             }
@@ -29120,7 +29520,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         AdvancedGraphLiveValue liveValue = sampled == null ? null : AdvancedGraphLiveValue.from(sampled);
         AdvancedContraptionControllerBlockEntity controller = menu.getMenuConfigTargetBlockEntity();
         if (liveValue == null && controller != null) {
-            liveValue = controller.getGraphLiveInput(node.id(), port);
+            liveValue = editorLiveValue(controller, node.id(), port, false);
         }
         if (liveValue != null && !liveValue.type().isBlank() && !"any".equals(liveValue.type())) {
             return liveValue.type();
@@ -29162,7 +29562,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
             if (selected || hovered) {
                 HudDesignerAppearance.STYLE.renderInset(graphics, bounds.x() + 2, rowY, bounds.width() - 4, 16, true, selected);
             }
-            graphics.drawString(font, trim(hudPortOptionLabel(node, port), 29),
+            graphics.drawString(detailFont, trim(hudPortOptionLabel(node, port), 29),
                     bounds.x() + 7, rowY + 4, 0xFFF3EEE4, false);
             rowY += 18;
         }
@@ -29366,7 +29766,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 preview = com.rieno.gadgetsandgizmos.lib.client.ui.DisplayFramePreview.preview(frame);
         }
         var inspection = portInspection(hit);
-        GraphPortInspector.render(graphics, font, width, height, mouseX, mouseY, inspection,
+        GraphPortInspector.render(graphics, detailFont, width, height, mouseX, mouseY, inspection,
                 portInspectorAppearance(inspectorType(hit)).withTitle(Component.literal(nodeTitle(hit.node()) + ": " + inspection.label())),
                 AdvancedHudWidgetRenderer.inspectorPreview(font), preview);
     }
@@ -29480,7 +29880,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
         return new GraphPortInspector.Appearance(style, AdvancedControllerV2Theme.PRIMARY,
                 (ctx, x, y, w, h, titleHeight) -> AdvancedControllerV2Theme.drawNodeFrame(ctx, x, y, w, h, titleHeight, portColor(type), false),
                 (ctx, bounds, hovered) -> AdvancedControllerV2Theme.drawOption(ctx, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
-                        portColor(type), hovered, false));
+                        portColor(type), hovered, false)).withFonts(font, codeFont);
     }
 
     // Keep inspector state inside the current graph canvas and below blocking overlays
@@ -29618,7 +30018,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyPublicGraphShare(c
                 }
             }
             bubble.follow(node.x(), node.y(), draggingNode != null || draggingGroup != null);
-            bubble.renderGraph(graphics, font, canvas, graphViewport(), state,
+            bubble.renderGraph(graphics, detailFont, canvas, graphViewport(), state,
                     inspection, portInspectorAppearance(type).withTitle(Component.literal(nodeTitle(node) + ": " + inspection.label())),
                     AdvancedHudWidgetRenderer.inspectorPreview(font),
                     mouseX, mouseY, changed -> savePortInspectorState(scope, port, changed), () -> setPortInspectorPinned(hit, false),
@@ -30005,6 +30405,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
     private CompoundTag hudPreviewElement(AdvancedGraphDocument.Node node, CompoundTag source){
         CompoundTag elm = AdvancedHudElementBinding.resolvedCopy(source, port -> hudDataVal(node, port));
         AdvancedHudElementStyle.applyDefaults(elm);
+        AdvancedHudWidgetRenderer.growTextElement(font, elm, port -> hudDataVal(node, port));
         if("acc_display_widget".equals(node.type())){
             var element = WidgetElementLayout.resolve(elm, WidgetCanvasProjection.canvasWidth(node.data()),
                     WidgetCanvasProjection.canvasHeight(node.data()), true);
@@ -30019,6 +30420,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
 
     // Get the HUD element rect
     private UiRect hudElementRect(AdvancedGraphDocument.Node node, UiRect canvas, CompoundTag elm) {
+        AdvancedHudWidgetRenderer.growTextElement(font, elm, null);
         double scale = hudCanvasScale(node, canvas);
         int x = hudPreviewX(node, canvas) + (int) Math.round(elm.getInt("X") * scale);
         int y = hudPreviewY(node, canvas) + (int) Math.round(elm.getInt("Y") * scale);
@@ -30126,7 +30528,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         if(sampled != null && !"any".equals(sampled.type())) return sampled.type();
         AdvancedContraptionControllerBlockEntity controller = menu == null ? null : menu.getMenuConfigTargetBlockEntity();
         AdvancedGraphLiveValue live = controller == null ? null : output
-                ? controller.getGraphLiveOutput(node.id(), port) : controller.getGraphLiveInput(node.id(), port);
+                ? editorLiveValue(controller, node.id(), port, true) : editorLiveValue(controller, node.id(), port, false);
         if(live != null && !"any".equals(live.type()) && !live.type().isBlank()) return live.type();
         String stored = node.data().getCompound(output ? AdvancedGraphPortState.OUTPUT_DEFAULTS_TAG : "Defaults").getCompound(port).getString("Type");
         if(!stored.isBlank() && !"any".equals(stored)) return stored;
@@ -30361,7 +30763,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         bodyValueNode = node.id();
         bodyValuePort = port;
         bodyValueOffsetY = (rowY - screenY(node.y())) / zoom;
-        bodyValueEditor = new InlineTextEditor(font, Component.translatable("createthrusters.text.node_value"), initial,
+        bodyValueEditor = new InlineTextEditor(detailFont, Component.translatable("createthrusters.text.node_value"), initial,
                 Integer.MAX_VALUE, value -> {
                     updateNodeProperty(value);
                     if(!isLuaNode(node) || !"name".equals(port)) nodeValueChanged();
@@ -30487,7 +30889,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
                 graphics.fill(centerX - 4 + step, y, centerX - 3 + step, y + 1, 0xFFFFFFFF);
                 graphics.fill(centerX + 4 - step, y, centerX + 5 - step, y + 1, 0xFFFFFFFF);
             }
-            if(hover) graphics.renderTooltip(font, Component.translatable(
+            if(hover) graphics.renderTooltip(detailFont, Component.translatable(
                     "createthrusters.advanced_controller.search." + (idx == 0 ? "previous" : "next")), mouseX, mouseY);
         }
     }
@@ -30597,7 +30999,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
                 var parsed = GraphRuntime.fromLibraryValue(com.rieno.gadgetsandgizmos.lib.graph.GraphValueText.parse(type, val));
                 AdvancedGraphPortState.setOutputDefault(node, "value", type, parsed);
             }
-            else if ("Ticks".equals(property) || "Period".equals(property)) node.data().putInt(property, Math.max(1, Integer.parseInt(val)));
+            else if ("Ticks".equals(property) || "Period".equals(property)) node.data().putInt(property, Math.max("Period".equals(property) ? 8 : 1, Integer.parseInt(val)));
             else if ("OutputCount".equals(property) && isExecutionSplitterNode(node)) {
                 setExecutionOutputCount(node, Integer.parseInt(val), true);
             }
@@ -30672,6 +31074,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
 
     // Save the draft on close
     private void saveDraftOnClose() {
+        if(collaborationEditor.active()){ collaborationEditor.capture(); return; }
         if (!shouldSaveDraftOnClose(saveOnClose, closeSaveSent, hasUnsavedDraft())) {
             return;
         }
@@ -30693,6 +31096,10 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
 
     // Send the advanced contraption controller
     private void send(String action, String argument, long requestId) {
+        if(collaborationEditor.active() && java.util.Set.of("save", "save_apply", "apply_save", "apply").contains(action)){
+            collaborationEditor.capture();
+            if(collaborationEditor.pending()){ collaborationEditor.afterAcknowledged(() -> send(action, argument, requestId)); return; }
+        }
         storeViewport();
         syncHudPorts(draft);
         clearGraphRenderCache();
@@ -30743,6 +31150,11 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         renderAdvancedButton(graphics, font, bounds.x() + 16, bounds.y() + 42, 130, 22,
                 Component.translatable(open ? "createthrusters.text.access_open" : "createthrusters.text.access_closed"),
                 inside(mouseX, mouseY, bounds.x() + 16, bounds.y() + 42, 130, 22), canEdit);
+        if(shipPermissionsSnapshot.getBoolean("NumismaticsEnabled")) renderAdvancedButton(graphics, font,
+                bounds.x() + 155, bounds.y() + 42, 279, 22,
+                Component.translatable("createthrusters.text.public_numismatics_shops",
+                        shipPermissionsSnapshot.getBoolean("PublicShops") ? "On" : "Off"),
+                inside(mouseX, mouseY, bounds.x() + 155, bounds.y() + 42, 279, 22), canEdit && claimed);
         graphics.drawString(font, open ? "Open: the permissions list is ignored." : "Closed: the permissions list is enforced.",
                 bounds.x() + 16, bounds.y() + 73, 0xFFB9C8D9, false);
         graphics.drawString(font, "Players", bounds.x() + 16, bounds.y() + 92, 0xFFB9C8D9, false);
@@ -30826,6 +31238,14 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
             CompoundTag change = new CompoundTag();
             change.putBoolean("Open", !shipPermissionsSnapshot.getBoolean("Open"));
             sendScmConfiguration("scm_permissions_access", change);
+            return true;
+        }
+        if(shipPermissionsSnapshot.getBoolean("CanEdit") && shipPermissionsSnapshot.getBoolean("Claimed")
+                && shipPermissionsSnapshot.getBoolean("NumismaticsEnabled")
+                && inside(mouseX, mouseY, bounds.x() + 155, bounds.y() + 42, 279, 22)){
+            CompoundTag change = new CompoundTag();
+            change.putBoolean("Enabled", !shipPermissionsSnapshot.getBoolean("PublicShops"));
+            sendScmConfiguration("scm_permissions_public_shops", change);
             return true;
         }
         ListTag players = shipPermissionsSnapshot.getList("Players", Tag.TAG_COMPOUND);
@@ -30928,6 +31348,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         restoreAccGuiScale();
         scmLivePreviewRenderer.close();
         saveDraftOnClose();
+        if(collaborationEditor.pending()){ collaborationEditor.afterAcknowledged(this::onClose); return; }
         super.onClose();
     }
 
@@ -31126,8 +31547,9 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
             int panelY = Mth.clamp(miniBrowser.y(), graphTop(), graphBottom() - panelHeight);
             if (inside(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
                 if(mouseY < panelY + miniBrowserRowsTop() - 4) return List.of();
-                int rowY = panelY + miniBrowserRowsTop() - miniBrowserScroll;
-                for (BrowserEntry entry : miniBrowserEntries()) {
+                var entries = miniBrowserEntries();
+                int rowY = panelY + miniBrowserRowsTop() - miniBrowserScroll.offset();
+                for (BrowserEntry entry : entries) {
                     int rowHeight = entry.category() ? 20 : 16;
                     if (mouseX >= panelX + 4 && mouseX < panelX + panelWidth - 4
                             && mouseY >= rowY - 2 && mouseY < rowY + 13) {
@@ -31269,8 +31691,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
                 rowY += 17;
             }
             for (var port : AdvancedGraphCatalog.inputs(node).entrySet()) {
-                if ("exec".equals(port.getValue())
-                        || ("curve".equals(node.type()) && "value".equals(port.getKey()))) continue;
+                if ("exec".equals(port.getValue())) continue;
                 int rowHeight = "frequency".equals(port.getValue()) ? 22 : 17;
                 if (inOptions && mouseY >= rowY - 3 && mouseY < rowY + rowHeight - 4) {
                     String label = inputDisplayLabel(node, port.getKey());
@@ -31339,7 +31760,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
         }
         if (!hit.output()) return wiredInputValueLabel(hit.node(), hit.port(), type);
         if (controller == null) return "...";
-        AdvancedGraphLiveValue liveValue = controller.getGraphLiveOutput(hit.node().id(), hit.port());
+        AdvancedGraphLiveValue liveValue = editorLiveValue(controller, hit.node().id(), hit.port(), true);
         AdvancedGraphLiveValue simulatedValue = simulatedLiveOutput(hit.node().id(), hit.port());
         if (simulatedValue != null) return graphValueLabel(hit.node(), simulatedValue, type);
         if (liveValue != null) return graphValueLabel(hit.node(), liveValue, type);

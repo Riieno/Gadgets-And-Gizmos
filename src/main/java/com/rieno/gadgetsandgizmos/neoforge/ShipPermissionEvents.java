@@ -45,6 +45,15 @@ public final class ShipPermissionEvents {
         if(!ShipPermissionManager.isEnabled(player.server)) return;
         var shipId = SableLevelApi.containingId(evt.getLevel(), evt.getPos());
         if(ShipPermissionManager.get(player.server).isOpen(shipId)) return;
+        if(!player.isShiftKeyDown()
+                && com.rieno.gadgetsandgizmos.lib.compat.numismatics.NumismaticsDataAdapter.isShop(
+                        evt.getLevel().getBlockEntity(evt.getPos()))
+                && (evt.getItemStack().isEmpty() || net.minecraft.core.registries.BuiltInRegistries.ITEM
+                        .getKey(evt.getItemStack().getItem()).getNamespace().equals("numismatics"))
+                && ShipPermissionManager.get(player.server).allows(shipId, player.getUUID(), ShipPermission.NUMISMATICS_SHOP)){
+            evt.setUseItem(TriState.FALSE);
+            return;
+        }
         if(evt.getItemStack().getItem() instanceof WrenchItem){
             ShipPermission permission = player.isShiftKeyDown()
                     ? ShipPermission.DESTROY : ShipPermission.INTERACT;

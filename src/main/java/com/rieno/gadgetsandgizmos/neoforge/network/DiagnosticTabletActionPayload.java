@@ -132,8 +132,10 @@ public record DiagnosticTabletActionPayload(boolean placed, InteractionHand hand
                 return;
             }
             boolean backgroundRefresh = "background_refresh".equals(payload.actionId());
+            boolean backgroundMedia = DiagnosticTabletData.appId("media").equals(payload.appId())
+                    && java.util.Set.of("background_previous", "background_pause", "background_next").contains(payload.actionId());
             boolean openingApp = !state.app().equals(payload.appId());
-            if (!backgroundRefresh) state = state.withApp(payload.appId(), payload.tabId());
+            if (!backgroundRefresh && !backgroundMedia) state = state.withApp(payload.appId(), payload.tabId());
             boolean stateOnlyAction = true;
             switch (payload.actionId()) {
                 case "mode_cycle" -> state = state.withMode(
@@ -159,7 +161,7 @@ public record DiagnosticTabletActionPayload(boolean placed, InteractionHand hand
 
             if (!stateOnlyAction) {
                 TabletAction action = new TabletAction(payload.appId(), payload.tabId(),
-                        backgroundRefresh ? "refresh" : payload.actionId(),
+                        backgroundRefresh ? "refresh" : backgroundMedia ? payload.actionId().substring("background_".length()) : payload.actionId(),
                         Map.of("value", payload.value()));
                 var res = DiagnosticTabletApps.dispatch(player, stack, state, action,
                         blockTablet != null, state.tabletId(),

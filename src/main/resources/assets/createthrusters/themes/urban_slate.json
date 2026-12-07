@@ -1,0 +1,25 @@
+{
+  "name": "Urban Slate",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#292A2C",
+    "canvas_dot": "#7B7F8A",
+    "title_background": "#6D625E",
+    "panel_background": "#5E5653",
+    "panel_raised": "#5E5453",
+    "panel_hovered": "#7B7F8A",
+    "panel_selected": "#6B7C98",
+    "border": "#AB978C",
+    "border_strong": "#5E5653",
+    "border_soft": "#00000000",
+    "primary": "#E3E9F0",
+    "secondary": "#FFFFFF",
+    "muted": "#99A7BA",
+    "accent": "#6B7C98",
+    "accent_light": "#6B7C98",
+    "accent_dark": "#6B7C98",
+    "accent_overlay": "#8B7C98FA",
+    "primary_action_text": "#101018",
+    "danger": "#E57373"
+  }
+}

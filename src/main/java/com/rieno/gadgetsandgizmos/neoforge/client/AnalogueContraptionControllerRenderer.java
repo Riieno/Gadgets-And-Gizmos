@@ -12,13 +12,8 @@ import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlock;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.content.ControllerEmbeddedMount;
-import com.rieno.gadgetsandgizmos.lib.control.AnalogueChannel;
-import com.rieno.gadgetsandgizmos.lib.control.AnalogueControlChannel;
-import com.rieno.gadgetsandgizmos.lib.control.ControllerDirectTargetReference;
-import com.rieno.gadgetsandgizmos.lib.control.CustomKeyEntry;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -53,11 +48,10 @@ import org.joml.Quaternionf;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-// Draw the controller's levers, buttons and labels from its live channel state
+// Draw embedded controller bodies and live initialization status
 public class AnalogueContraptionControllerRenderer implements BlockEntityRenderer<AnalogueContraptionControllerBlockEntity> {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -67,60 +61,7 @@ public class AnalogueContraptionControllerRenderer implements BlockEntityRendere
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final String DIRECT_TARGET_OPTION_PREFIX = "::opt:";
-    private static final String DIRECT_TARGET_PROPERTY_PREFIX = "::prop:";
-    private static final float THROTTLE_MAX_TILT = 38.0f;
-    private static final float JOYSTICK_MAX_TILT = 24.0f;
-    private static final double BUTTON_PRESS_DEPTH = 1.0D / 16.0D;
-    private static final float YAW_STICK_WEIGHT = 0.65f;
-    private static final float THROTTLE_PIVOT_X = 6.0f;
-    private static final float THROTTLE_PIVOT_Y = 1.0f;
-    private static final float THROTTLE_PIVOT_Z = 4.5f;
-    private static final float JOYSTICK_PIVOT_X = 11.5f;
-    private static final float JOYSTICK_PIVOT_Y = 1.0f;
-    private static final float JOYSTICK_PIVOT_Z = 4.5f;
-    private static final float CLOCK_PIVOT_X = 4.0f;
-    private static final float CLOCK_PIVOT_Y = 4.0f;
-    private static final float CLOCK_PIVOT_Z = 9.0f;
-    private static final float OMETER_PANEL_PIVOT_X = 8.0f;
-    private static final float OMETER_PANEL_PIVOT_Y = 3.0f;
-    private static final float OMETER_PANEL_PIVOT_Z = 8.0f;
-    private static final float OMETER_LEFT_DIGIT_X = 1.99f;
-    private static final float OMETER_RIGHT_DIGIT_X = 6.99f;
-    private static final float OMETER_DIGIT_Y = 8.25f;
-    private static final float OMETER_DIGIT_Z = 6.12f;
-    private static final float OMETER_DIGIT_SCALE = 0.025f;
-    private static final float OMETER_DIGIT_HEIGHT = 3.0f;
-    private static final float OMETER_DIGIT_FRONT_OFFSET = 0.002f;
-    private static final int OMETER_DIGIT_BRIGHT_COLOR = 0xFFFFA12B;
-    private static final String[] DIGIT_TEXT = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
-    private static final String[] CLOCK_TEXT = createClockTextCache();
-    private static final Quaternionf OMETER_PANEL_ROTATION = Axis.XP.rotationDegrees(45.0f);
-    private static final Quaternionf CLOCK_FACE_ROTATION_X = Axis.XP.rotationDegrees(-45.0f);
-    private static final Quaternionf FACE_BACK_ROTATION = Axis.YP.rotationDegrees(180.0f);
     private static final Quaternionf[][] FACING_ROTATIONS = createFacingRotations();
-    private static final List<ResourceLocation> BUTTON_MODELS = List.of(
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_1,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_2,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_3,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_4,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_5,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_6,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_7,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_8,
-            ControllerModelParts.ANALOGUE_CONTROLLER_BUTTON_9
-    );
-    private static final List<ResourceLocation> ADVANCED_BUTTON_MODELS = List.of(
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_1,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_2,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_3,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_4,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_5,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_6,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_7,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_8,
-            ControllerModelParts.ADVANCED_CONTROLLER_BUTTON_9
-    );
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -168,51 +109,17 @@ public class AnalogueContraptionControllerRenderer implements BlockEntityRendere
         }
         renderEmbeddedBlock(be, ms, bufferSource, light, overlay);
 
-        int animatedPartLight = light;
-        boolean portable =
-// Consumer integration: addon_AnalogueContraptionControllerRenderer_1
-be instanceof com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionControllerBlockEntity
-                || be instanceof com.rieno.gadgetsandgizmos.content.PortableAdvancedContraptionControllerBlockEntity
-// End consumer integration: addon_AnalogueContraptionControllerRenderer_1
-;
+        if(!state.getValue(AnalogueContraptionControllerBlock.EMBEDDED_SLAB)) return;
         ms.pushPose();
         applyFacing(ms, state);
-        try {
-            if (!portable) {
-                boolean advanced = be instanceof AdvancedContraptionControllerBlockEntity;
-                if (state.getValue(AnalogueContraptionControllerBlock.EMBEDDED_SLAB)) {
-                    VertexConsumer cutout = bufferSource.getBuffer(RenderType.cutoutMipped());
-                    ResourceLocation body = advanced
-                            ? ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_BODY
-                            : ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_BODY;
-                    renderPartial(body, state, ms, cutout, animatedPartLight, overlay);
-                }
-                if (!advanced) {
-                    VertexConsumer translucent = bufferSource.getBuffer(RenderType.translucent());
-                    renderPlacedOmeterShells(ms, translucent, state, animatedPartLight, overlay);
-                    renderPlacedOutputOmeters(be, ms, bufferSource);
-                }
-                return;
-            }
-
-            VertexConsumer cutout = bufferSource.getBuffer(RenderType.cutoutMipped());
-            AnimationState animationState = resolveAnimationState(be);
-            boolean advanced = be instanceof AdvancedContraptionControllerBlockEntity;
-            ResourceLocation throttle = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_THROTTLE : ControllerModelParts.ANALOGUE_CONTROLLER_THROTTLE;
-            ResourceLocation joystick = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_JOYSTICK : ControllerModelParts.ANALOGUE_CONTROLLER_JOYSTICK;
-            ResourceLocation clock = advanced ? ControllerModelParts.ADVANCED_CONTROLLER_CLOCK : ControllerModelParts.ANALOGUE_CONTROLLER_CLOCK;
-            List<ResourceLocation> buttons = advanced ? ADVANCED_BUTTON_MODELS : BUTTON_MODELS;
-
-            renderRotatedPart(ms, cutout, state, animatedPartLight, overlay, throttle,
-                THROTTLE_PIVOT_X, THROTTLE_PIVOT_Y, THROTTLE_PIVOT_Z,
-                Axis.XP.rotationDegrees(animationState.throttleValue() * THROTTLE_MAX_TILT));
-
-            renderJoystick(ms, cutout, state, animatedPartLight, overlay, joystick,
-                    animationState.stickX(), animationState.stickZ());
-            renderPartial(clock, state, ms, cutout, animatedPartLight, overlay);
-            renderButtons(buttons, animationState.buttonPressed(), ms, cutout, state, animatedPartLight, overlay);
-            renderClockText(be, ms, bufferSource, animatedPartLight);
-        } finally {
+        try{
+            ResourceLocation body = state.getBlock() instanceof com.rieno.gadgetsandgizmos.content.CreativeAdvancedContraptionControllerBlock
+                    ? ControllerModelParts.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER_BODY
+                    : be instanceof AdvancedContraptionControllerBlockEntity
+                    ? ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_BODY
+                    : ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_BODY;
+            ModelParts.render(body, state, ms, bufferSource.getBuffer(RenderType.cutoutMipped()), light, overlay);
+        }finally{
             ms.popPose();
         }
     }
@@ -505,393 +412,6 @@ be instanceof com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionCont
         }
     }
 
-    // Draw the placed output ometers
-    private void renderPlacedOutputOmeters(AnalogueContraptionControllerBlockEntity be, PoseStack ms,
-                                           MultiBufferSource bufferSource) {
-        int signal = getPlacedOutputSignal(be);
-        ms.pushPose();
-        rotateAroundPivot(ms, OMETER_PANEL_PIVOT_X, OMETER_PANEL_PIVOT_Y, OMETER_PANEL_PIVOT_Z);
-        ms.mulPose(OMETER_PANEL_ROTATION);
-        unrotateAroundPivot(ms, OMETER_PANEL_PIVOT_X, OMETER_PANEL_PIVOT_Y, OMETER_PANEL_PIVOT_Z);
-        renderOmeterDigit(DIGIT_TEXT[signal / 10], OMETER_RIGHT_DIGIT_X, ms, bufferSource);
-        renderOmeterDigit(DIGIT_TEXT[signal % 10], OMETER_LEFT_DIGIT_X, ms, bufferSource);
-        ms.popPose();
-    }
-
-    // Get the placed output signal
-    private int getPlacedOutputSignal(AnalogueContraptionControllerBlockEntity be) {
-        return Mth.clamp(be.getOmeterOutputSignal(), 0, 15);
-    }
-
-    // Draw the placed ometer shells
-    private void renderPlacedOmeterShells(PoseStack ms, VertexConsumer consumer, BlockState state,
-                                          int light, int overlay) {
-        renderPartial(ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_1,
-                state, ms, consumer, light, overlay);
-        renderPartial(ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_OMETER_0,
-                state, ms, consumer, light, overlay);
-    }
-
-    // Draw the ometer digit
-    private void renderOmeterDigit(String digit, float localX, PoseStack ms, MultiBufferSource bufferSource) {
-        ms.pushPose();
-        ms.translate(localX / 16.0D, OMETER_DIGIT_Y / 16.0D, OMETER_DIGIT_Z / 16.0D);
-        ms.mulPose(FACE_BACK_ROTATION);
-        ms.translate(0.0D, 0.0D, OMETER_DIGIT_FRONT_OFFSET);
-        ms.scale(OMETER_DIGIT_SCALE, -OMETER_DIGIT_SCALE, OMETER_DIGIT_SCALE);
-        renderOmeterDigitFace(digit, ms, bufferSource);
-        ms.popPose();
-    }
-
-    // Draw the ometer digit face
-    private void renderOmeterDigitFace(String digit, PoseStack ms, MultiBufferSource bufferSource) {
-        Font font = Minecraft.getInstance().font;
-        int width = font.width(digit);
-        float x = width / -2.0f;
-        float y = -OMETER_DIGIT_HEIGHT;
-        Matrix4f pose = ms.last().pose();
-        font.drawInBatch(digit, x, y, OMETER_DIGIT_BRIGHT_COLOR, false, pose, bufferSource,
-                Font.DisplayMode.POLYGON_OFFSET, 0, LightTexture.FULL_BRIGHT);
-    }
-
-    // Draw the buttons
-    private void renderButtons(List<ResourceLocation> models, boolean[] buttonPressed, PoseStack ms, VertexConsumer consumer,
-                               BlockState state, int light, int overlay) {
-        for (int idx = 0; idx < models.size(); idx++) {
-            boolean pressed = idx < buttonPressed.length && buttonPressed[idx];
-            ms.pushPose();
-            if (pressed) {
-                ms.translate(0.0D, -BUTTON_PRESS_DEPTH, 0.0D);
-            }
-            renderPartial(models.get(idx), state, ms, consumer, light, overlay);
-            ms.popPose();
-        }
-    }
-
-    // Render a controller joystick
-    private void renderJoystick(PoseStack ms, VertexConsumer consumer, BlockState state, int light, int overlay,
-                                ResourceLocation model, float stickX, float stickZ) {
-        ms.pushPose();
-        rotateAroundPivot(ms, JOYSTICK_PIVOT_X, JOYSTICK_PIVOT_Y, JOYSTICK_PIVOT_Z);
-        ms.mulPose(Axis.ZP.rotationDegrees(stickX * JOYSTICK_MAX_TILT));
-        ms.mulPose(Axis.XP.rotationDegrees(stickZ * JOYSTICK_MAX_TILT));
-        unrotateAroundPivot(ms, JOYSTICK_PIVOT_X, JOYSTICK_PIVOT_Y, JOYSTICK_PIVOT_Z);
-        renderPartial(model, state, ms, consumer, light, overlay);
-        ms.popPose();
-    }
-
-    // Draw the rotated part
-    private void renderRotatedPart(PoseStack ms, VertexConsumer consumer, BlockState state, int light, int overlay,
-                                   ResourceLocation model, float pivotX, float pivotY, float pivotZ,
-                                   org.joml.Quaternionf rotation) {
-        ms.pushPose();
-        rotateAroundPivot(ms, pivotX, pivotY, pivotZ);
-        ms.mulPose(rotation);
-        unrotateAroundPivot(ms, pivotX, pivotY, pivotZ);
-        renderPartial(model, state, ms, consumer, light, overlay);
-        ms.popPose();
-    }
-
-    // Draw the partial
-    private void renderPartial(ResourceLocation model, BlockState state, PoseStack ms, VertexConsumer consumer,
-                               int light, int overlay) {
-        ModelParts.render(model, state, ms, consumer, light, overlay);
-    }
-
-    // Draw the clock text
-    private void renderClockText(AnalogueContraptionControllerBlockEntity be, PoseStack ms, MultiBufferSource bufferSource,
-                                 int light) {
-        Level level = be.getLevel();
-        if (level == null) {
-            return;
-        }
-
-        Font font = Minecraft.getInstance().font;
-        String text = formatClockText(level, be.getBlockPos().asLong());
-        int textWidth = font.width(text);
-
-        ms.pushPose();
-        ms.translate(4.98D / 16.0D, 4.78D / 16.0D, 9.18D / 16.0D);
-        ms.mulPose(CLOCK_FACE_ROTATION_X);
-        ms.mulPose(FACE_BACK_ROTATION);
-        ms.translate(0.0D, 0.0D, 0.002D);
-
-        float baseScale = 0.00625f;
-        float maxFaceWidthPx = 34.0f;
-        float widthScale = textWidth <= 0 ? 1.0f : Math.min(1.0f, maxFaceWidthPx / textWidth);
-        float scale = baseScale * widthScale;
-        ms.scale(scale, -scale, scale);
-
-        Matrix4f pose = ms.last().pose();
-        font.drawInBatch(text, -textWidth / 2.0f, -4.0f, 0xFFBCE7FF, false, pose, bufferSource,
-                Font.DisplayMode.POLYGON_OFFSET, 0, light);
-        ms.popPose();
-    }
-
-    // Format the clock text
-    private String formatClockText(Level level, long positionSeed) {
-        long dayTime = Math.floorMod(level.getDayTime(), 24000L);
-        int hours24 = (int) ((dayTime / 1000L + 6L) % 24L);
-        int minutes = (int) ((dayTime % 1000L) * 60L / 1000L);
-        String base = CLOCK_TEXT[hours24 * 60 + minutes];
-        if (level.dimensionType().natural()) {
-            return base;
-        }
-        return glitchClockText(base, level.getGameTime(), positionSeed);
-    }
-
-    // Create the clock text cache
-    private static String[] createClockTextCache() {
-        String[] values = new String[24 * 60];
-        for (int hours24 = 0; hours24 < 24; hours24++) {
-            int hours12 = hours24 % 12;
-            if (hours12 == 0) {
-                hours12 = 12;
-            }
-            String suffix = hours24 >= 12 ? " PM" : " AM";
-            for (int minutes = 0; minutes < 60; minutes++) {
-                values[hours24 * 60 + minutes] = twoDigits(hours12) + ":" + twoDigits(minutes) + suffix;
-            }
-        }
-        return values;
-    }
-
-    // Get the two digits
-    private static String twoDigits(int val) {
-        return val < 10 ? "0" + val : Integer.toString(val);
-    }
-
-    // Get the glitch clock text
-    private String glitchClockText(String base, long gameTime, long positionSeed) {
-        String palette = "0123456789#?:*";
-        long seed = (gameTime * 341873128712L) ^ (positionSeed * 132897987541L);
-        StringBuilder builder = new StringBuilder(base);
-
-        for (int idx = 0; idx < builder.length(); idx++) {
-            char current = builder.charAt(idx);
-            if (current == ' ') {
-                continue;
-            }
-            long noise = seed + (idx * 0x9E3779B97F4A7C15L);
-            if ((noise & 3L) == 0L) {
-                int glyphIndex = (int) Math.floorMod(noise >> 3, palette.length());
-                builder.setCharAt(idx, palette.charAt(glyphIndex));
-            }
-        }
-
-        return builder.toString();
-    }
-
-    // Resolve the animation state
-    private AnimationState resolveAnimationState(AnalogueContraptionControllerBlockEntity be) {
-        float throttleValue = 0.0f;
-        float pitchValue = 0.0f;
-        float rollValue = 0.0f;
-        float yawValue = 0.0f;
-        boolean[] buttonPressed = new boolean[BUTTON_MODELS.size()];
-
-        for (AnalogueControlChannel channelDef : AnalogueControlChannel.values()) {
-            String channelId = channelDef.id();
-            AnalogueChannel channel = be.getChannel(channelId);
-            if (channel == null) {
-                continue;
-            }
-
-            float magnitude = (float) Mth.clamp(channel.getUnsignedValue(), 0.0D, 1.0D);
-            if (magnitude <= 0.001f) {
-                continue;
-            }
-
-            String preset = be.getBindingPreset(channelId);
-            ControllerDirectTargetReference inputTarget = be.getInputTarget(channelId);
-            boolean keyDriven = be.getKeyBinding(channelId) >= 0 && inputTarget == null && channel.isPressed();
-            if (keyDriven) {
-                buttonPressed[pickButtonIndex(channelId)] = true;
-            }
-
-            AnimationRouting routing = determineRouting(inputTarget, preset);
-            if (routing == AnimationRouting.NONE) {
-                continue;
-            }
-
-            String mappedForPreset = mapChannelIdByPreset(channelId, preset);
-            AxisAccumulation axis = axisContribution(mappedForPreset, magnitude);
-            if (routing == AnimationRouting.THROTTLE) {
-                throttleValue = clampAbsMax(throttleValue, axis.throttle());
-            } else {
-                pitchValue = clampAbsMax(pitchValue, axis.pitch());
-                rollValue = clampAbsMax(rollValue, axis.roll());
-                yawValue = clampAbsMax(yawValue, axis.yaw());
-            }
-        }
-
-        for (CustomKeyEntry entry : be.getCustomKeyEntries()) {
-            if (entry == null || !be.isCustomEntryActive(entry.id())) {
-                continue;
-            }
-            if (entry.keyCode >= 0 && entry.inputTarget == null && be.isCustomEntryPressed(entry.id())) {
-                buttonPressed[pickButtonIndex(entry.id())] = true;
-            }
-
-            String channelId = resolveMappedChannelId(entry.id(), entry.inputTarget);
-            AnimationRouting routing = determineRouting(entry.inputTarget, entry.bindingPreset);
-            if (routing == AnimationRouting.NONE) {
-                continue;
-            }
-
-            String mappedForPreset = mapChannelIdByPreset(channelId, entry.bindingPreset);
-            AxisAccumulation axis = axisContribution(mappedForPreset, 1.0f);
-            if (routing == AnimationRouting.THROTTLE) {
-                throttleValue = clampAbsMax(throttleValue, axis.throttle());
-            } else {
-                pitchValue = clampAbsMax(pitchValue, axis.pitch());
-                rollValue = clampAbsMax(rollValue, axis.roll());
-                yawValue = clampAbsMax(yawValue, axis.yaw());
-            }
-        }
-
-        float stickX = Mth.clamp(rollValue + yawValue * YAW_STICK_WEIGHT, -1.0f, 1.0f);
-        float stickZ = Mth.clamp(-pitchValue, -1.0f, 1.0f);
-        if (be instanceof AdvancedContraptionControllerBlockEntity advanced) {
-            stickX = Mth.clamp(stickX + (float) advanced.getMouseInputValue("mouse_x"), -1.0f, 1.0f);
-            stickZ = Mth.clamp(stickZ + (float) advanced.getMouseInputValue("mouse_y"), -1.0f, 1.0f);
-            if (advanced.isMouseInputActive("left_click")) buttonPressed[0] = true;
-            if (advanced.isMouseInputActive("right_click")) buttonPressed[1] = true;
-            if (advanced.isMouseInputActive("middle_click")) buttonPressed[2] = true;
-        }
-        return new AnimationState(Mth.clamp(throttleValue, -1.0f, 1.0f), stickX, stickZ, buttonPressed);
-    }
-
-    // Get the determine routing
-    private static AnimationRouting determineRouting(ControllerDirectTargetReference inputTarget, String preset) {
-        String presetId = preset == null ? "none" : preset.toLowerCase(Locale.ROOT);
-        return switch (presetId) {
-            case "pitch", "roll", "yaw" -> AnimationRouting.JOYSTICK;
-            case "throttle" -> AnimationRouting.THROTTLE;
-            default -> routingFromInputTarget(inputTarget);
-        };
-    }
-
-    // Get the routing from input target
-    private static AnimationRouting routingFromInputTarget(ControllerDirectTargetReference inputTarget) {
-        if (inputTarget == null) {
-            return AnimationRouting.NONE;
-        }
-        String typeId = inputTarget.targetTypeId() == null ? "" : inputTarget.targetTypeId().toLowerCase(Locale.ROOT);
-        if (typeId.contains("joystick")) {
-            return AnimationRouting.JOYSTICK;
-        }
-        if (typeId.contains("throttle") || typeId.contains("analog_lever") || typeId.contains("analog_transmission")) {
-            return AnimationRouting.THROTTLE;
-        }
-        return AnimationRouting.NONE;
-    }
-
-    // Get the axis contribution
-    private static AxisAccumulation axisContribution(String channelId, float magnitude) {
-        AnalogueControlChannel channel = AnalogueControlChannel.byId(channelId);
-        if (channel == null) {
-            return AxisAccumulation.ZERO;
-        }
-        return switch (channel) {
-            case PITCH_UP -> new AxisAccumulation(0.0f, magnitude, 0.0f, 0.0f);
-            case PITCH_DOWN -> new AxisAccumulation(0.0f, -magnitude, 0.0f, 0.0f);
-            case ROLL_LEFT -> new AxisAccumulation(0.0f, 0.0f, -magnitude, 0.0f);
-            case ROLL_RIGHT -> new AxisAccumulation(0.0f, 0.0f, magnitude, 0.0f);
-            case YAW_LEFT -> new AxisAccumulation(0.0f, 0.0f, 0.0f, -magnitude);
-            case YAW_RIGHT -> new AxisAccumulation(0.0f, 0.0f, 0.0f, magnitude);
-            case THROTTLE_UP -> new AxisAccumulation(magnitude, 0.0f, 0.0f, 0.0f);
-            case THROTTLE_DOWN -> new AxisAccumulation(-magnitude, 0.0f, 0.0f, 0.0f);
-            default -> AxisAccumulation.ZERO;
-        };
-    }
-
-    // Resolve the mapped channel id
-    private static String resolveMappedChannelId(String fallbackChannelId, ControllerDirectTargetReference target) {
-        if (target == null || target.targetId() == null) {
-            return fallbackChannelId;
-        }
-        String targetId = target.targetId();
-        int optionIndex = targetId.indexOf(DIRECT_TARGET_OPTION_PREFIX);
-        if (optionIndex < 0) {
-            return fallbackChannelId;
-        }
-        String optionChannel = targetId.substring(optionIndex + DIRECT_TARGET_OPTION_PREFIX.length()).trim();
-        int propertyIndex = optionChannel.indexOf(DIRECT_TARGET_PROPERTY_PREFIX);
-        if (propertyIndex >= 0) {
-            optionChannel = optionChannel.substring(0, propertyIndex).trim();
-        }
-        return optionChannel.isEmpty() ? fallbackChannelId : optionChannel;
-    }
-
-    // Map the channel id by preset
-    private static String mapChannelIdByPreset(String channelId, String preset) {
-        if (channelId == null || preset == null || preset.isBlank()) {
-            return channelId;
-        }
-        String presetId = preset.toLowerCase(Locale.ROOT);
-        if (!isDirectionalPolarityChannel(channelId)) {
-            return channelId;
-        }
-
-        boolean positive = isPositivePolarityChannel(channelId);
-        return switch (presetId) {
-            case "pitch" -> positive ? AnalogueControlChannel.PITCH_UP.id() : AnalogueControlChannel.PITCH_DOWN.id();
-            case "roll" -> positive ? AnalogueControlChannel.ROLL_RIGHT.id() : AnalogueControlChannel.ROLL_LEFT.id();
-            case "yaw" -> positive ? AnalogueControlChannel.YAW_RIGHT.id() : AnalogueControlChannel.YAW_LEFT.id();
-            case "throttle" -> positive ? AnalogueControlChannel.THROTTLE_UP.id() : AnalogueControlChannel.THROTTLE_DOWN.id();
-            default -> channelId;
-        };
-    }
-
-    // Check if this is a directional polarity channel
-    private static boolean isDirectionalPolarityChannel(String channelId) {
-        return isPositivePolarityChannel(channelId) || isNegativePolarityChannel(channelId);
-    }
-
-    // Check if this is a positive polarity channel
-    private static boolean isPositivePolarityChannel(String channelId) {
-        AnalogueControlChannel channel = AnalogueControlChannel.byId(channelId);
-        return channel == AnalogueControlChannel.PITCH_UP
-                || channel == AnalogueControlChannel.ROLL_RIGHT
-                || channel == AnalogueControlChannel.YAW_RIGHT
-                || channel == AnalogueControlChannel.THROTTLE_UP
-                || channel == AnalogueControlChannel.STRAFE_RIGHT
-                || channel == AnalogueControlChannel.LIFT_UP;
-    }
-
-    // Check if this is a negative polarity channel
-    private static boolean isNegativePolarityChannel(String channelId) {
-        AnalogueControlChannel channel = AnalogueControlChannel.byId(channelId);
-        return channel == AnalogueControlChannel.PITCH_DOWN
-                || channel == AnalogueControlChannel.ROLL_LEFT
-                || channel == AnalogueControlChannel.YAW_LEFT
-                || channel == AnalogueControlChannel.THROTTLE_DOWN
-                || channel == AnalogueControlChannel.STRAFE_LEFT
-                || channel == AnalogueControlChannel.LIFT_DOWN;
-    }
-
-    // Clamp the abs max
-    private static float clampAbsMax(float current, float candidate) {
-        return Math.abs(candidate) > Math.abs(current) ? Mth.clamp(candidate, -1.0f, 1.0f) : current;
-    }
-
-    // Get the pick button index
-    private static int pickButtonIndex(String sourceId) {
-        int bound = Math.max(1, BUTTON_MODELS.size());
-        return Math.floorMod(sourceId == null ? 0 : sourceId.hashCode(), bound);
-    }
-
-    // Rotate around the joystick pivot
-    private static void rotateAroundPivot(PoseStack ms, float x, float y, float z) {
-        ms.translate(x / 16.0D, y / 16.0D, z / 16.0D);
-    }
-
-    // Unrotate around the pivot
-    private static void unrotateAroundPivot(PoseStack ms, float x, float y, float z) {
-        ms.translate(-x / 16.0D, -y / 16.0D, -z / 16.0D);
-    }
-
     // Apply the facing
     private static void applyFacing(PoseStack ms, BlockState state) {
         Direction facing = state.getValue(AnalogueContraptionControllerBlock.FACING);
@@ -944,22 +464,6 @@ be instanceof com.rieno.gadgetsandgizmos.content.PortableAnalogueContraptionCont
             }
         }
         return Direction.EAST;
-    }
-
-    // Define the animation routing values
-    private enum AnimationRouting {
-        NONE,
-        JOYSTICK,
-        THROTTLE
-    }
-
-    // Store the axis accumulation
-    private record AxisAccumulation(float throttle, float pitch, float roll, float yaw) {
-        private static final AxisAccumulation ZERO = new AxisAccumulation(0.0f, 0.0f, 0.0f, 0.0f);
-    }
-
-    // Store animation state
-    private record AnimationState(float throttleValue, float stickX, float stickZ, boolean[] buttonPressed) {
     }
 
 }

@@ -9,6 +9,13 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.text.LocalizedText;
+import com.rieno.gadgetsandgizmos.lib.inventory.SharedCapacityFluidTank;
+import com.rieno.gadgetsandgizmos.lib.inventory.RoutedItemHandler;
+import com.rieno.gadgetsandgizmos.lib.inventory.CombinedFluidTank;
+import com.rieno.gadgetsandgizmos.lib.power.CombinedEnergyStorage;
+import com.rieno.gadgetsandgizmos.lib.power.IntegerEnergyStorageView;
+import com.rieno.gadgetsandgizmos.lib.power.LongEnergyStorage;
+import com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockScale;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.createmod.catnip.math.AngleHelper;
@@ -126,7 +133,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         BlockEntityPropeller, IHaveGoggleInformation, IAirCurrentSource, MenuProvider,
         WorkerAirProcessingSource,
         com.rieno.gadgetsandgizmos.lib.discovery.INamedBlockEntity,
-        com.rieno.gadgetsandgizmos.lib.control.IDirectControlReceiver, AdvancedGraphDataProvider {
+        com.rieno.gadgetsandgizmos.lib.control.IDirectControlReceiver,
+        com.rieno.gadgetsandgizmos.lib.control.GroupedThrustSource,
+        com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockOutlineTargets.Source, AdvancedGraphDataProvider {
 
     // Define the control mode values
     public enum ControlMode {
@@ -267,13 +276,11 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     private static final Vector3d[] FACING_FORCE_DIRECTIONS = createFacingForceDirections();
 
     // Fuel tank
-    private final FluidTank fuelTank = new FluidTank(FUEL_CAPACITY, this::isValidFuel) {
+    private final SharedCapacityFluidTank fuelTank = new SharedCapacityFluidTank(FUEL_CAPACITY, stack -> fuelStorageChanged()) {
         // Fill the thruster
         @Override
         public int fill(FluidStack resource, net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction action) {
-            if (!canAcceptFuel()) {
-                return 0;
-            }
+            if (!canAcceptFuel() || resource.isEmpty() || !isValidFuel(resource)) return 0;
             return OxidizedFuelStorageAccess.allow(() -> super.fill(resource, action));
         }
     };
@@ -292,6 +299,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             if (level != null && !level.isClientSide) {
                 if (wasFocusedMode != focusedMode) {
                     refreshCapabilities();
+                    ThrusterMultiblocks.changed(ThrusterBlockEntity.this);
                     return;
                 }
                 level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -322,11 +330,139 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
                 return isThrusterLens(stack);
             }
             if (slot == SLOT_SOLID_FUEL) {
-                return canUseAsSolidFuel(stack);
+                return canUseAsSolidFuel(stack) && (!focusedMode || isInfiniteSolidFuelItem(stack));
             }
             return false;
         }
     };
+
+    private volatile ThrusterBlockEntity clusterController = this;
+    private volatile List<ThrusterBlockEntity> clusterMembers = List.of(this);
+    private BlockPos clientClusterController;
+    private int clusterSizeX = 1, clusterSizeY = 1, clusterSizeZ = 1;
+    private int syncedClusterSize = 1;
+    private List<SharedCapacityFluidTank> clusterTanks = List.of(fuelTank);
+    private List<LongEnergyStorage> clusterEnergyStores = List.of(CombinedEnergyStorage.adapt(energyStorage));
+    private final FluidTank clusterFuel = new CombinedFluidTank(() -> getClusterController().clusterTanks);
+    private final IEnergyStorage clusterEnergy = new IntegerEnergyStorageView(CombinedEnergyStorage.indexed(() -> clusterEnergyStores));
+    private long clusterResourceTick = Long.MIN_VALUE;
+    private volatile boolean creativeFocusedEnergy;
+    private volatile ThrusterBlockEntity activeSolidSource = this;
+    private final IItemHandler clusterInventory = new RoutedItemHandler(4,slot -> {
+        var root = getClusterController();
+        return slot == SLOT_SOLID_FUEL ? root.solidInventoryOwner().thrusterInventory : root.thrusterInventory;
+    });
+
+    private ThrusterBlockEntity solidInventoryOwner(){
+        if(!thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL).isEmpty()) return this;
+        for(var member : clusterMembers) if(!member.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL).isEmpty()) return member;
+        return this;
+    }
+
+    public ThrusterBlockEntity getClusterController(){
+        if(level != null && level.isClientSide && clientClusterController != null && !clientClusterController.equals(worldPosition)
+                && level.isLoaded(clientClusterController) && level.getBlockEntity(clientClusterController) instanceof ThrusterBlockEntity root
+                && !root.isRemoved() && (root.clientClusterController == null || root.clientClusterController.equals(root.worldPosition))) return root;
+        return clusterController == null || clusterController.isRemoved() ? this : clusterController;
+    }
+
+    public int getClusterSize(){ return level != null && level.isClientSide ? syncedClusterSize : getClusterController().clusterMembers.size(); }
+    public double getClusterPlumeScale(){ return MultiblockScale.linearSize(Math.max(1,getClusterSize())); }
+    public BlockPos getClusterOrigin(){
+        return level != null && level.isClientSide && clientClusterController != null ? clientClusterController : getClusterController().worldPosition;
+    }
+
+    @Override public boolean isThrustController(){ return getClusterController() == this; }
+    @Override public int controlledThrustMembers(){ return getClusterSize(); }
+    @Override public Vec3 controlledThrustPosition(){
+        var root = getClusterController();
+        return getClusterOrigin().getCenter().add((root.clusterSizeX-1)*.5D,(root.clusterSizeY-1)*.5D,(root.clusterSizeZ-1)*.5D);
+    }
+
+    @Override public java.util.Collection<BlockPos> outlineBlocks(){
+        var root = getClusterController();
+        BlockPos origin = getClusterOrigin();
+        var blocks = new ArrayList<BlockPos>();
+        for(int x=0;x<root.clusterSizeX;x++) for(int y=0;y<root.clusterSizeY;y++) for(int z=0;z<root.clusterSizeZ;z++){
+            blocks.add(origin.offset(x,y,z));
+        }
+        return List.copyOf(blocks);
+    }
+
+    void copyClusterConfiguration(ThrusterBlockEntity source){
+        enabled = source.enabled; minThrottle = source.minThrottle; maxThrottle = source.maxThrottle;
+        controlMode = source.controlMode; computerThrottle = source.computerThrottle;
+        beamColor = source.beamColor; beamMaxOpacity = source.beamMaxOpacity; plumeColorRatio = source.plumeColorRatio;
+        filterSound = source.filterSound; filterParticles = source.filterParticles; filterDamage = source.filterDamage;
+        focusedRejectAirPressure = source.focusedRejectAirPressure; colorEffect = source.colorEffect;
+        plumeRainbowMode = source.plumeRainbowMode; plumeRainbowPalette = source.plumeRainbowPalette;
+        if(source != this){
+            directSignals.clear(); directSignals.putAll(source.directSignals);
+            shipControlThrottle = source.shipControlThrottle;
+        }
+        refreshThrottle();
+    }
+
+    void setCluster(ThrusterBlockEntity root, List<ThrusterBlockEntity> members, int sx, int sy, int sz){
+        boolean changed = clusterController != root || !clusterMembers.equals(members);
+        if(!changed) return;
+        long processed = Long.MIN_VALUE;
+        for(var member : members) processed = Math.max(processed,member.getClusterController().clusterResourceTick);
+        clusterController = root; clusterMembers = members;
+        clusterSizeX = sx; clusterSizeY = sy; clusterSizeZ = sz; syncedClusterSize = members.size();
+        clusterResourceTick = processed;
+        if(this == root){
+            clusterTanks = members.stream().map(member -> member.fuelTank).toList();
+            clusterEnergyStores = members.stream().map(member -> CombinedEnergyStorage.adapt(member.energyStorage)).toList();
+            refreshClusterFuelState();
+        }
+        copyClusterConfiguration(root);
+        if(changed){ markTickStateChanged(true); syncControlState(); }
+    }
+
+    private void publishClusterConfiguration(){
+        if(level == null || level.isClientSide) return;
+        for(var member : clusterMembers){
+            if(member != this) member.copyClusterConfiguration(this);
+            member.markTickStateChanged(true);
+            member.syncControlState();
+        }
+    }
+
+    private ThrusterBlockEntity solidState(){
+        var root = getClusterController();
+        return root.activeSolidSource == null ? root : root.activeSolidSource;
+    }
+
+    private void tickClusterResources(){
+        var root = getClusterController();
+        if(root != this){ root.tickClusterResources(); return; }
+        if(clusterResourceTick == level.getGameTime()) return;
+        clusterResourceTick = level.getGameTime();
+        boolean previousCreative = creativeFocusedEnergy;
+        refreshClusterFuelState();
+        for(var member : clusterMembers) member.pullFocusedEnergy();
+        consumeFuel();
+        if(previousCreative != creativeFocusedEnergy) markTickStateChanged(true);
+        boolean creative = creativeFocusedEnergy;
+        for(var member : clusterMembers) if(member.creativeFocusedEnergy != creative){ member.creativeFocusedEnergy = creative; member.markTickStateChanged(true); }
+    }
+
+    private void refreshClusterFuelState(){
+        boolean nextCreative = false;
+        ThrusterBlockEntity nextSource = this;
+        for(var member : clusterMembers){
+            if(isInfiniteSolidFuelItem(member.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL))){
+                nextSource = member; nextCreative = focusedMode; break;
+            }
+            if(nextSource == this && member.solidFuelTicks > 0) nextSource = member;
+        }
+        if(nextSource.solidFuelTicks <= 0 && !isInfiniteSolidFuelItem(nextSource.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL))){
+            for(var member : clusterMembers) if(canUseAsSolidFuel(member.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL))){ nextSource = member; break; }
+        }
+        activeSolidSource = nextSource;
+        if(level == null || !level.isClientSide) creativeFocusedEnergy = nextCreative;
+    }
 
     // Focus input
     private final IEnergyStorage focusInput = new FocusedModeEnergyInputView();
@@ -396,15 +532,20 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Current V2 plume color cycle
     private ColorEffectPreset colorEffect = ColorEffectPreset.DEFAULT;
 
-    @Override public ColorEffectPreset colorEffect(){ return colorEffect; }
+    @Override public ColorEffectPreset colorEffect(){
+        var root = getClusterController();
+        if(root != this) return root.colorEffect(); return colorEffect; }
 
     @Override public void applyColorEffect(ColorEffectPreset preset){
+        var root = getClusterController();
+        if(root != this){ root.applyColorEffect(preset); return; }
         colorEffect = preset;
         beamColor = preset.active() ? preset.color() : DEFAULT_BEAM_COLOR;
         plumeRainbowMode = PlumeRainbow.Mode.OFF;
         plumeRainbowPalette = PlumeRainbow.Palette.NORMAL;
         setChanged();
         if(level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        publishClusterConfiguration();
     }
 
     private PlumeRainbow.Mode plumeRainbowMode = PlumeRainbow.Mode.OFF;
@@ -449,8 +590,6 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     private final AirCurrent airCurrent = new ThrusterAirCurrent(this);
     // Current exhaust occlusion cache time
     private long exhaustOcclusionCacheTime = Long.MIN_VALUE;
-    // Last client plume sample time
-    private long lastPlumeSampleTick = Long.MIN_VALUE;
     private long plumeVisibilityTick = Long.MIN_VALUE;
     private boolean plumeOutputClear;
     // Current exhaust occlusion requested distance
@@ -527,6 +666,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             tickClient();
             return;
         }
+        if(Math.floorMod(level.getGameTime(),20) == clientSyncPhase){
+            ThrusterMultiblocks.refresh(this);
+            var root = getClusterController();
+            if(root == this && clusterMembers.stream().anyMatch(member -> member.isRemoved() || !level.isLoaded(member.worldPosition)
+                    || level.getBlockEntity(member.worldPosition) != member || member.getBlockDirection() != getBlockDirection()
+                    || member.focusedMode != focusedMode)) ThrusterMultiblocks.changed(this);
+        }
         int pendingComputerThrottle = pendingComputerThrottleBits.getAndSet(-1);
         if (pendingComputerThrottle >= 0) setThrottle(Float.intBitsToFloat(pendingComputerThrottle));
         if (signalPollCooldown-- <= 0) {
@@ -534,25 +680,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             updateSignal();
         }
         enforceBeamSafeBuffer();
-        int previousFuelAmount = fuelTank.getFluidAmount();
-        int previousSolidFuelTicks = solidFuelTicks;
-        int previousEnergy = energyStorage.getEnergyStored();
-        double previousFuelDrain = fractionalFuelDrain;
-        double previousSolidFuelDrain = fractionalSolidFuelDrain;
-        boolean previousInfiniteSolidFuel = infiniteSolidFuel;
-        pullFocusedEnergy();
-        beamFueledThisTick = false;
-        consumeFuel();
-        boolean clientStateChanged = previousFuelAmount != fuelTank.getFluidAmount()
-                || previousSolidFuelTicks != solidFuelTicks
-                || previousEnergy != energyStorage.getEnergyStored()
-                || previousInfiniteSolidFuel != infiniteSolidFuel;
-        if (clientStateChanged
-                || Double.compare(previousFuelDrain, fractionalFuelDrain) != 0
-                || Double.compare(previousSolidFuelDrain, fractionalSolidFuelDrain) != 0) {
-            markTickStateChanged(clientStateChanged);
-        }
-        tickVectorCore((ServerLevel) level);
+        tickClusterResources();
+        if(getClusterController() == this) tickVectorCore((ServerLevel)level);
+        else vectorCoreActive = getClusterController().vectorCoreActive;
         tickServer();
         if (clientSyncPending
                 && Math.floorMod(level.getGameTime(), CLIENT_SYNC_INTERVAL_TICKS) == clientSyncPhase) {
@@ -566,6 +696,12 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     public void onLoad(){
         super.onLoad();
         PropulsionLight.clear(level, worldPosition);
+        ThrusterMultiblocks.changed(this);
+    }
+
+    @Override public void invalidate(){
+        super.invalidate();
+        if(isRemoved()) ThrusterMultiblocks.removed(this);
     }
 
     // Mark the tick state changed
@@ -581,6 +717,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // staggered background sync, but applying that delay to controls makes a
     // group commanded together appear to switch in an arbitrary order.
     private void syncControlState() {
+        if(getClusterController() == this && level != null && !level.isClientSide){
+            for(var member : clusterMembers) if(member != this){ member.copyClusterConfiguration(this); member.markTickStateChanged(false); }
+        }
         markTickStateChanged(false);
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -590,6 +729,19 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Update the client
     private void tickClient() {
+        if(clientClusterController == null || clientClusterController.equals(worldPosition)){
+            List<ThrusterBlockEntity> members = new ArrayList<>();
+            for(int x=0;x<clusterSizeX;x++) for(int y=0;y<clusterSizeY;y++) for(int z=0;z<clusterSizeZ;z++){
+                BlockPos pos=worldPosition.offset(x,y,z);
+                if(level.isLoaded(pos) && level.getBlockEntity(pos) instanceof ThrusterBlockEntity member) members.add(member);
+            }
+            if(!members.isEmpty() && !clusterMembers.equals(members)){
+                clusterMembers = List.copyOf(members);
+                clusterTanks = members.stream().map(member -> member.fuelTank).toList();
+                clusterEnergyStores = members.stream().map(member -> CombinedEnergyStorage.adapt(member.energyStorage)).toList();
+            }
+            refreshClusterFuelState();
+        }
         tickAirCurrent(true);
     }
 
@@ -736,7 +888,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         }
 
         boolean spawnManualProcessingParticles = forcedType != null;
-        double naturalExhaustRange = Mth.lerp(throttle, 2.0D, 5.5D);
+        double naturalExhaustRange = Mth.lerp(throttle, 2.0D, 5.5D) * getClusterPlumeScale();
         double exhaustCloudRange = Math.min(maxDistance, naturalExhaustRange);
         double visibleRangeRatio = Mth.clamp(maxDistance / Math.max(0.5D, naturalExhaustRange), 0.2D, 1.0D);
         if (forcedType != null && spawnManualProcessingParticles) {
@@ -766,38 +918,19 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             }
         }
 
-        boolean plumeV2 = CTConfigs.CLIENT.useThrusterPlumeV2Renderer.get();
-        double plumeOriginOffset = plumeV2 ? Math.min(0.125D, exhaustCloudRange * 0.25D) : 0.0D;
-        double plumeRange = Math.max(0.1D, exhaustCloudRange - plumeOriginOffset);
-        Vec3 plumeStart = localStart.add(localDirection.scale(plumeOriginOffset));
-        int plumeSamples = plumeV2
-                ? Math.min(3, Math.max(2, Mth.ceil((1.5f + throttle * 1.5f)
-                        * (float) intensity * (float) visibleRangeRatio)))
-                : Math.max(2, Mth.ceil((8.0f + throttle * 20.0f)
-                        * (float) intensity * (float) visibleRangeRatio));
-        if (plumeV2) {
-            double trailLength = plumeRange + 8.4D + (1.35D + throttle * 3.15D) * 4.0D;
-            double coverage = WorldSpaceParticleEmitter.projectedWidth(this, plumeStart,
-                    plumeStart.add(localDirection.scale(trailLength)), 1.7D);
-            int interval = coverage >= 1.0D ? 6 : coverage >= 0.7D ? 4 : coverage >= 0.5D ? 2 : 1;
-            if (coverage >= 0.4D) plumeSamples = 1;
-            long gameTime = level.getGameTime();
-            if (lastPlumeSampleTick != Long.MIN_VALUE && gameTime >= lastPlumeSampleTick
-                    && gameTime - lastPlumeSampleTick < interval) return;
-            lastPlumeSampleTick = gameTime;
-        }
+        // V2 fuel exhaust is submitted once per frame by the block entity renderer.
+        if(CTConfigs.CLIENT.useThrusterPlumeV2Renderer.get()) return;
+        double plumeRange = Math.max(0.1D, exhaustCloudRange);
+        int plumeSamples = Math.max(2, Mth.ceil((8.0f + throttle * 20.0f)
+                * (float) intensity * (float) visibleRangeRatio));
         for (int i = 0; i < plumeSamples; i++) {
-            double sampleOffset = level.random.nextDouble();
-            if (plumeV2) {
-                sampleOffset = i == 0 ? sampleOffset * 0.12D : 0.35D + sampleOffset * 0.3D;
-            }
-            double normalizedDistance = (i + sampleOffset) / plumeSamples;
+            double normalizedDistance = (i + level.random.nextDouble()) / plumeSamples;
             double progress = plumeRange * normalizedDistance;
-            Vec3 localSample = plumeStart.add(localDirection.scale(progress));
+            Vec3 localSample = localStart.add(localDirection.scale(progress));
             double normalizedExhaustDistance = progress / naturalExhaustRange;
             double density = Math.pow(Math.max(0.0D, 1.0D - normalizedExhaustDistance), 2.85D);
             spawnFuelTrailParticles(level, localSample, localDirection, density, throttle, progress, plumeRange,
-                    particleRangeBlocked, plumeV2);
+                    particleRangeBlocked);
         }
     }
 
@@ -880,7 +1013,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Spawn the fuel trail particles
     private void spawnFuelTrailParticles(Level level, Vec3 sample, Vec3 dir, double density,
-            float throttle, double progress, double exhaustCloudRange, boolean particleRangeBlocked, boolean plumeV2) {
+            float throttle, double progress, double exhaustCloudRange, boolean particleRangeBlocked) {
         if (progress > exhaustCloudRange || density <= 0.0005D) {
             return;
         }
@@ -889,9 +1022,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         double progressRatio = Mth.clamp(progress / range, 0.0D, 1.0D);
         ExhaustParticleStyle particleStyle = getExhaustStyle();
 
-        float baseRed = plumeV2 ? 0.12f : 1.0f;
-        float baseGreen = plumeV2 ? 0.55f : 0.95f;
-        float baseBlue = plumeV2 ? 1.0f : 0.82f;
+        float baseRed = 1.0f;
+        float baseGreen = 0.95f;
+        float baseBlue = 0.82f;
         if (particleStyle == ExhaustParticleStyle.EXPERIENCE) {
             baseRed = 0.65f;
             baseGreen = 1.0f;
@@ -900,7 +1033,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             baseRed = 0.48f;
             baseGreen = 0.82f;
             baseBlue = 1.0f;
-        } else if (soulThruster) {
+        } else if (isSoulThruster()) {
             baseRed = 0.38f;
             baseGreen = 0.22f;
             baseBlue = 0.95f;
@@ -922,12 +1055,12 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             forwardDriftScale = Mth.clamp((exhaustCloudRange - progress) / 0.75D, 0.05D, 1.0D);
         }
         Vec3 drift = dir.scale((1.35D + throttle * 3.15D) * forwardDriftScale);
-        int plumeBursts = plumeV2 ? 1 : Math.max(1, Mth.ceil((float) (density * (1.0D + throttle * 5.0D))));
+        int plumeBursts = Math.max(1, Mth.ceil((float) (density * (1.0D + throttle * 5.0D))));
         SeasonalPlumeEffects.Selection colors = SeasonalPlumeEffects.current(
                 plumeRainbowMode, plumeRainbowPalette);
         for (int burst = 0; burst < plumeBursts; burst++) {
             double spread = (0.012D + progressRatio * 0.065D) * Math.max(0.25D, density);
-            Vec3 jitter = randomExhaustSpread(level, dir, plumeV2 ? spread * 2.0D : spread);
+            Vec3 jitter = randomExhaustSpread(level, dir, spread);
             Vec3 vel = drift.scale(0.82D + density * 0.28D + level.random.nextDouble() * 0.1D)
                     .add(jitter.scale(1.2D + throttle * 0.6D));
             float brightness = 0.9f + level.random.nextFloat() * 0.16f;
@@ -968,7 +1101,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     private float getFanEquivalentSpeed() {
 
         float base = getAppliedThrottle() * 256.0f * (float) getPropulsionPowerMultiplier();
-        if (soulThruster) {
+        if (isSoulThruster()) {
             base *= 1.45f;
         }
         return base;
@@ -993,81 +1126,74 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Consume the fuel
     private void consumeFuel() {
         float appliedThrottle = getAppliedThrottle();
-        if (!enabled || appliedThrottle <= 0.0f) {
+        if(!enabled || appliedThrottle <= 0){ beamFueledThisTick = false; return; }
+        markTickStateChanged(true);
+        if(focusedMode){
+            int amount = getRequiredBeamFePerTick();
+            boolean supplied = creativeFocusedEnergy;
+            if(!supplied && clusterEnergy.extractEnergy(amount,true) >= amount){ clusterEnergy.extractEnergy(amount,false); supplied = true; }
+            beamFueledThisTick = supplied;
             return;
         }
-
-        if (focusedMode) {
-            int feToConsume = getRequiredBeamFePerTick();
-            if (energyStorage.extractEnergy(feToConsume, true) >= feToConsume) {
-                energyStorage.extractEnergy(feToConsume, false);
-                beamFueledThisTick = true;
+        var solid = solidState();
+        if(solid.infiniteSolidFuel && !isInfiniteSolidFuelItem(solid.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL))) solid.clearSolidFuelProfile();
+        if(solid.solidFuelTicks <= 0 && !solid.infiniteSolidFuel) solid.primeSolidFuelFromSlot();
+        if(solid.infiniteSolidFuel) return;
+        if(solid.solidFuelTicks > 0){
+            double remaining = MultiblockScale.total(getProcessingFuelDrainMultiplier(),getClusterSize());
+            while(remaining > 0){
+                if(solid.solidFuelTicks <= 0){
+                    solid = nextSolidFuelSource();
+                    if(solid == null) break;
+                    activeSolidSource = solid;
+                    if(solid.solidFuelTicks <= 0) solid.primeSolidFuelFromSlot();
+                    if(solid.infiniteSolidFuel) break;
+                }
+                solid.fractionalSolidFuelDrain += remaining;
+                int requested = (int)solid.fractionalSolidFuelDrain;
+                int used = Math.min(requested, solid.solidFuelTicks);
+                solid.solidFuelTicks -= used;
+                solid.markTickStateChanged(true);
+                solid.fractionalSolidFuelDrain -= used;
+                remaining = solid.solidFuelTicks == 0 ? solid.fractionalSolidFuelDrain : 0;
+                if(solid.solidFuelTicks == 0){ solid.fractionalSolidFuelDrain = 0; solid.clearSolidFuelProfile(); }
             }
             return;
         }
-
-        if (infiniteSolidFuel) {
-            ItemStack queuedFuel = thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL);
-            if (queuedFuel.isEmpty() || !isInfiniteSolidFuelItem(queuedFuel)) {
-                clearSolidFuelProfile();
-            }
-            return;
+        FluidStack fuel = getFuelTank().getFluid();
+        if(fuel.isEmpty()) return;
+        var profile = ThrusterFuelData.getProfile(fuel.getFluid());
+        if(profile == null) return;
+        double exponent = Math.max(.1D, CTConfigs.COMMON.thrusterFuelThrottleExponent.get());
+        fractionalFuelDrain += MultiblockScale.total(getFluidFuelUsePerTick(profile,appliedThrottle,exponent),getClusterSize());
+        int amount = Math.min(fuel.getAmount(), (int)Math.min(Integer.MAX_VALUE, fractionalFuelDrain));
+        if(amount > 0){
+            int drained = getFuelTank().drain(fuel.copyWithAmount(amount), net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).getAmount();
+            fractionalFuelDrain -= drained;
         }
-
-        if (solidFuelTicks <= 0) {
-            primeSolidFuelFromSlot();
-        }
-
-        if (infiniteSolidFuel) {
-            return;
-        }
-
-        if (solidFuelTicks > 0) {
-            fractionalSolidFuelDrain += getProcessingFuelDrainMultiplier();
-            int solidTicksToDrain = Math.max(1, (int) fractionalSolidFuelDrain);
-            solidFuelTicks -= solidTicksToDrain;
-            fractionalSolidFuelDrain -= solidTicksToDrain;
-            if (solidFuelTicks <= 0) {
-                solidFuelTicks = 0;
-                clearSolidFuelProfile();
-                fractionalSolidFuelDrain = 0.0D;
-            }
-            return;
-        }
-
-        FluidStack fuel = fuelTank.getFluid();
-        if (fuel.isEmpty()) {
-            return;
-        }
-
-        double throttleExponent = Math.max(0.1D, CTConfigs.COMMON.thrusterFuelThrottleExponent.get());
-        ThrusterFuelData.FuelProfile fuelProfile = ThrusterFuelData.getProfile(fuel.getFluid());
-        if (fuelProfile == null) {
-            return;
-        }
-        double scaledUsePerTick = getFluidFuelUsePerTick(fuelProfile, appliedThrottle, throttleExponent);
-
-        fractionalFuelDrain += scaledUsePerTick;
-        int toDrain = (int) fractionalFuelDrain;
-        if (toDrain <= 0) {
-            return;
-        }
-
-        int available = fuelTank.getFluidAmount();
-        int drainNow = Math.min(available, toDrain);
-        if (drainNow > 0) {
-            fuelTank.drain(drainNow, net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
-            fractionalFuelDrain -= drainNow;
-        }
-
     }
+
+    private ThrusterBlockEntity nextSolidFuelSource(){
+        for(var member : clusterMembers) if(member.solidFuelTicks > 0 || canUseAsSolidFuel(member.thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL))) return member;
+        return null;
+    }
+
+    public int getClusterSignalStrength(){ return getClusterController().signalStrength; }
 
     // Update the signal
     public void updateSignal() {
+        var root = getClusterController();
+        if(root != this){ root.updateSignal(); return; }
         if (level == null) {
             return;
         }
-        int updatedSignalStrength = level.getBestNeighborSignal(worldPosition);
+        int updatedSignalStrength = 0;
+        for(var member : clusterMembers) updatedSignalStrength = Math.max(updatedSignalStrength,level.getBestNeighborSignal(member.worldPosition));
+        boolean powered = updatedSignalStrength > 0;
+        for(var member : clusterMembers){
+            var state = member.getBlockState();
+            if(state.getValue(ThrusterBlock.POWERED) != powered) level.setBlock(member.worldPosition,state.setValue(ThrusterBlock.POWERED,powered),2);
+        }
         if (updatedSignalStrength == signalStrength) {
             return;
         }
@@ -1080,23 +1206,28 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Persist redistributed fuel and use the normal throttled client update.
     public void fuelStorageChanged(){
         markTickStateChanged(true);
+        var root = getClusterController();
+        if(root != this) root.markTickStateChanged(true);
     }
 
     // Get the fuel tank
     public FluidTank getFuelTank() {
-        return fuelTank;
+        return clusterFuel;
     }
 
     // Get the item inventory
     public IItemHandler getItemInventory() {
-        return thrusterInventory;
+        return clusterInventory;
     }
 
     // Extract the inventory slot
     public ItemStack extractInventorySlot(int slot, net.minecraft.world.entity.player.Player giveToPlayer) {
-        ItemStack current = thrusterInventory.getStackInSlot(slot);
+        var root = getClusterController();
+        if(root != this){ return root.extractInventorySlot(slot,giveToPlayer); }
+        var inventory = slot == SLOT_SOLID_FUEL ? solidInventoryOwner().thrusterInventory : thrusterInventory;
+        ItemStack current = inventory.getStackInSlot(slot);
         if (current.isEmpty()) return ItemStack.EMPTY;
-        thrusterInventory.setStackInSlot(slot, ItemStack.EMPTY);
+        inventory.setStackInSlot(slot, ItemStack.EMPTY);
         if (giveToPlayer != null) {
             if (!giveToPlayer.getInventory().add(current.copy())) {
                 giveToPlayer.drop(current.copy(), false);
@@ -1122,10 +1253,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Insert the inventory slot
     public boolean insertInventorySlot(int slot, net.minecraft.world.item.ItemStack stack) {
-        if (stack.isEmpty() || !thrusterInventory.isItemValid(slot, stack) || !thrusterInventory.getStackInSlot(slot).isEmpty()) {
+        var root = getClusterController();
+        if(root != this){ return root.insertInventorySlot(slot,stack); }
+        var inventory = slot == SLOT_SOLID_FUEL ? solidInventoryOwner().thrusterInventory : thrusterInventory;
+        if (stack.isEmpty() || !inventory.isItemValid(slot, stack) || !inventory.getStackInSlot(slot).isEmpty()) {
             return false;
         }
-        thrusterInventory.setStackInSlot(slot, stack.copyWithCount(1));
+        inventory.setStackInSlot(slot, stack.copyWithCount(1));
         return true;
     }
 
@@ -1136,7 +1270,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the energy storage
     public IEnergyStorage getEnergyStorage() {
-        return energyStorage;
+        var root = getClusterController();
+        return root.creativeFocusedEnergy ? root.focusInput : root.clusterEnergy;
     }
 
     // Try to insert upgrade item
@@ -1151,6 +1286,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Try to insert inventory item
     private boolean tryInsertInventoryItem(Player player, ItemStack heldStack, int slot) {
+        var root = getClusterController();
+        if(root != this) return root.tryInsertInventoryItem(player,heldStack,slot);
         if (heldStack.isEmpty() || !thrusterInventory.isItemValid(slot, heldStack) || !thrusterInventory.getStackInSlot(slot).isEmpty()) {
             return false;
         }
@@ -1164,6 +1301,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Set the throttle
     public void setThrottle(float throttle) {
+        var root = getClusterController();
+        if(root != this){ root.setThrottle(throttle); return; }
         float clamped = Mth.clamp(throttle, 0.0f, 1.0f);
         if (Math.abs(computerThrottle - clamped) <= 1.0E-5F && controlMode == ControlMode.COMPUTER) {
             return;
@@ -1176,6 +1315,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Make a ComputerCraft throttle command visible to physics before the next game tick
     public void setComputerThrottleFast(float throttle) {
+        var root = getClusterController();
+        if(root != this){ root.setComputerThrottleFast(throttle); return; }
         pendingComputerThrottleBits.set(Float.floatToRawIntBits(Mth.clamp(throttle, 0.0F, 1.0F)));
     }
 
@@ -1322,6 +1463,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Apply the direct controller signal
     @Override
     public void applyDirectControllerSignal(String channelId, float value) {
+        var root = getClusterController();
+        if(root != this){ root.applyDirectControllerSignal(channelId,value); return; }
         String normalizedChannel = channelId == null || channelId.isBlank() ? "controller" : channelId;
         float clamped = Mth.clamp(value, 0.0f, 1.0f);
         boolean changed;
@@ -1343,6 +1486,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Apply one live ship throttle command with its maximum throttle modifier
     public void applyShipControlThrottle(String channelId, float throttle, float maximum) {
+        var root = getClusterController();
+        if(root != this){ root.applyShipControlThrottle(channelId,throttle,maximum); return; }
         String normalizedChannel = channelId == null || channelId.isBlank() ? "ship_control" : channelId;
         float clampedMaximum = Mth.clamp(maximum, 0.0f, 1.0f);
         float clampedThrottle = Mth.clamp(throttle, 0.0f, 1.0f);
@@ -1361,6 +1506,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Clear the live ship throttle command
     public void clearShipControlThrottle(String channelId) {
+        var root = getClusterController();
+        if(root != this){ root.clearShipControlThrottle(channelId); return; }
         String normalizedChannel = channelId == null || channelId.isBlank() ? "ship_control" : channelId;
         if (shipControlThrottle != null && shipControlThrottle.channelId().equals(normalizedChannel)) {
             shipControlThrottle = null;
@@ -1373,6 +1520,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             String channelId,
             Set<UUID> subLevelIds
     ) {
+        var root = getClusterController();
+        if(root != this){ root.setShipControlDamageProtectedSubLevels(channelId,subLevelIds); return; }
         String normalizedChannel = channelId == null || channelId.isBlank()
                 ? "ship_control" : channelId;
         Set<UUID> protectedIds = new HashSet<>();
@@ -1393,6 +1542,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Clear the ship control damage protection
     public void clearShipControlDamageProtection(String channelId) {
+        var root = getClusterController();
+        if(root != this){ root.clearShipControlDamageProtection(channelId); return; }
         String normalizedChannel = channelId == null || channelId.isBlank()
                 ? "ship_control" : channelId;
         shipControlDamageProtectedSubLevels.remove(normalizedChannel);
@@ -1400,6 +1551,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Release the orphaned ship control
     public boolean releaseOrphanedShipControl(String channelId) {
+        var root = getClusterController();
+        if(root != this){ return root.releaseOrphanedShipControl(channelId); }
         String normalizedChannel = channelId == null || channelId.isBlank() ? "ship_control" : channelId;
         boolean changed = false;
         if (shipControlThrottle != null && shipControlThrottle.channelId().equals(normalizedChannel)) {
@@ -1451,6 +1604,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the throttle
     public float getThrottle() {
+        var root = getClusterController();
+        if(root != this) return root.getThrottle();
         int pending = pendingComputerThrottleBits == null
                 ? -1 : pendingComputerThrottleBits.get();
         if (pending >= 0 && (level == null || !level.isClientSide)) return Float.intBitsToFloat(pending);
@@ -1461,6 +1616,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Clear the CC throttle override
     public void clearCcThrottleOverride() {
+        var root = getClusterController();
+        if(root != this){ root.clearCcThrottleOverride(); return; }
         controlMode = ControlMode.REDSTONE;
         computerThrottle = 0.0f;
         refreshThrottle();
@@ -1469,28 +1626,40 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the control mode
     public ControlMode getControlMode() {
+        var root = getClusterController();
+        if(root != this) return root.getControlMode();
         return controlMode;
     }
 
     // Set the control mode
     public void setControlMode(ControlMode mode) {
+        var root = getClusterController();
+        if(root != this){ root.setControlMode(mode); return; }
         this.controlMode = mode;
         refreshThrottle();
         setChanged();
+        publishClusterConfiguration();
     }
 
     // Get the computer throttle
     public float getComputerThrottle() {
+        var root = getClusterController();
+        if(root != this) return root.getComputerThrottle();
         return computerThrottle;
     }
 
     // Set the enabled
     public void setEnabled(boolean enabled) {
+        var root = getClusterController();
+        if(root != this){ root.setEnabled(enabled); root.publishClusterConfiguration(); return; }
         this.enabled = enabled;
+        publishClusterConfiguration();
     }
 
     // Check if this is soul thruster
     public boolean isSoulThruster() {
+        var root = getClusterController();
+        if(root != this) return root.isSoulThruster();
         return soulThruster;
     }
 
@@ -1506,36 +1675,50 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Check if this is a peaceful mode
     public boolean isPeacefulMode() {
+        var root = getClusterController();
+        if(root != this) return root.isPeacefulMode();
         return peacefulMode;
     }
 
     // Check if this is sound filtered
     public boolean isSoundFiltered() {
+        var root = getClusterController();
+        if(root != this) return root.isSoundFiltered();
         return peacefulMode && filterSound;
     }
 
     // Check if this is particle filtered
     public boolean isParticleFiltered() {
+        var root = getClusterController();
+        if(root != this) return root.isParticleFiltered();
         return peacefulMode && filterParticles;
     }
 
     // Check if this is damage filtered
     public boolean isDamageFiltered() {
+        var root = getClusterController();
+        if(root != this) return root.isDamageFiltered();
         return peacefulMode && filterDamage;
     }
 
     // Check if the filter sound is enabled
     public boolean isFilterSoundEnabled() {
+        var root = getClusterController();
+        if(root != this) return root.isFilterSoundEnabled();
         return filterSound;
     }
 
     // Check if filtered particles are enabled
     public boolean isFilterParticlesEnabled() {
+        var root = getClusterController();
+        if(root != this) return root.isFilterParticlesEnabled();
         return filterParticles;
     }
 
     // Check if the filter damage is enabled
     public boolean isFilterDamageEnabled() {
+        var root = getClusterController();
+        if(root != this) return root.isFilterDamageEnabled();
         return filterDamage;
     }
 
@@ -1578,16 +1761,22 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the beam color
     public int getBeamColor() {
+        var root = getClusterController();
+        if(root != this) return root.getBeamColor();
         return beamColor;
     }
 
     // Get the beam max opacity
     public float getBeamMaxOpacity() {
+        var root = getClusterController();
+        if(root != this) return root.getBeamMaxOpacity();
         return Mth.clamp(beamMaxOpacity, 0.0f, 1.0f);
     }
 
     // Set the beam max opacity
     public void setBeamMaxOpacity(float beamMaxOpacity) {
+        var root = getClusterController();
+        if(root != this){ root.setBeamMaxOpacity(beamMaxOpacity); return; }
         float clamped = Mth.clamp(beamMaxOpacity, 0.0f, 1.0f);
         if (Math.abs(this.beamMaxOpacity - clamped) < 0.0001f) {
             return;
@@ -1597,15 +1786,20 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+        publishClusterConfiguration();
     }
 
     // Get the plume color ratio
     public float getPlumeColorRatio() {
+        var root = getClusterController();
+        if(root != this) return root.getPlumeColorRatio();
         return Mth.clamp(plumeColorRatio, 0.0f, 1.0f);
     }
 
     // Set the plume color ratio
     public void setPlumeColorRatio(float plumeColorRatio) {
+        var root = getClusterController();
+        if(root != this){ root.setPlumeColorRatio(plumeColorRatio); return; }
         float clamped = Mth.clamp(plumeColorRatio, 0.0f, 1.0f);
         if (Math.abs(this.plumeColorRatio - clamped) < 0.0001f) {
             return;
@@ -1615,10 +1809,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+        publishClusterConfiguration();
     }
 
     // Set the persistent V2 plume color cycle
     public void setPlumeRainbow(PlumeRainbow.Mode mode, PlumeRainbow.Palette palette) {
+        var root = getClusterController();
+        if(root != this){ root.setPlumeRainbow(mode,palette); return; }
         if (mode == null || palette == null) return;
         if (plumeRainbowMode == mode && plumeRainbowPalette == palette) return;
         plumeRainbowMode = mode;
@@ -1627,20 +1824,27 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+        publishClusterConfiguration();
     }
 
     // Get the current V2 plume cycle mode
     public PlumeRainbow.Mode getPlumeRainbowMode() {
+        var root = getClusterController();
+        if(root != this) return root.getPlumeRainbowMode();
         return plumeRainbowMode;
     }
 
     // Get the current V2 plume cycle palette
     public PlumeRainbow.Palette getPlumeRainbowPalette() {
+        var root = getClusterController();
+        if(root != this) return root.getPlumeRainbowPalette();
         return plumeRainbowPalette;
     }
 
     // Set the beam color
     public boolean setBeamColor(int beamColor) {
+        var root = getClusterController();
+        if(root != this) return root.setBeamColor(beamColor);
         int normalized = beamColor & 0xFFFFFF;
         if (this.beamColor == normalized) {
             return false;
@@ -1650,11 +1854,14 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
         }
+        publishClusterConfiguration();
         return true;
     }
 
     // Set the peaceful mode
     public boolean setPeacefulMode(boolean peacefulMode) {
+        var root = getClusterController();
+        if(root != this) return root.setPeacefulMode(peacefulMode);
         if (this.peacefulMode == peacefulMode) {
             return false;
         }
@@ -1675,26 +1882,27 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Try to insert solid fuel
     public boolean tryInsertSolidFuel(Player player, ItemStack stack) {
-        if (!canAcceptFuel()) {
-            return false;
-        }
+        var root = getClusterController();
+        if(root != this) return root.tryInsertSolidFuel(player,stack);
+        if (focusedMode && !isInfiniteSolidFuelItem(stack)) return false;
         if (!canUseAsSolidFuel(stack)) {
             return false;
         }
 
-        ItemStack current = thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL);
+        var inventory = solidInventoryOwner().thrusterInventory;
+        ItemStack current = inventory.getStackInSlot(SLOT_SOLID_FUEL);
         if (!current.isEmpty() && !ItemStack.isSameItemSameComponents(current, stack)) {
             return false;
         }
 
-        int limit = thrusterInventory.getSlotLimit(SLOT_SOLID_FUEL);
+        int limit = inventory.getSlotLimit(SLOT_SOLID_FUEL);
         int currentCount = current.getCount();
         if (currentCount >= limit) {
             return false;
         }
 
         ItemStack updated = current.isEmpty() ? stack.copyWithCount(1) : current.copyWithCount(currentCount + 1);
-        thrusterInventory.setStackInSlot(SLOT_SOLID_FUEL, updated);
+        inventory.setStackInSlot(SLOT_SOLID_FUEL, updated);
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
         }
@@ -1736,16 +1944,22 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Check if this is enabled
     public boolean isEnabled() {
+        var root = getClusterController();
+        if(root != this) return root.isEnabled();
         return enabled;
     }
 
     // Get the min throttle
     public float getMinThrottle() {
+        var root = getClusterController();
+        if(root != this) return root.getMinThrottle();
         return minThrottle;
     }
 
     // Get the max throttle
     public float getMaxThrottle() {
+        var root = getClusterController();
+        if(root != this) return root.getMaxThrottle();
         if (level != null && level.isClientSide && shipControlThrottle != null) {
             return shipControlThrottle.maximum();
         }
@@ -1757,6 +1971,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             ControlMode controlMode, float beamMaxOpacity, float plumeColorRatio,
             boolean filterSound, boolean filterParticles, boolean filterDamage,
             boolean focusedRejectAirPressure) {
+        var root = getClusterController();
+        if(root != this){ root.applyConfiguration(enabled,minThrottle,maxThrottle,controlMode,beamMaxOpacity,plumeColorRatio,
+                filterSound,filterParticles,filterDamage,focusedRejectAirPressure); return; }
+
         this.enabled = enabled;
         this.minThrottle = Mth.clamp(minThrottle, 0.0f, 1.0f);
         this.maxThrottle = Mth.clamp(Math.max(this.minThrottle, maxThrottle), 0.0f, 1.0f);
@@ -1767,6 +1985,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         this.filterParticles = filterParticles;
         this.filterDamage = filterDamage;
         this.focusedRejectAirPressure = focusedRejectAirPressure;
+        publishClusterConfiguration();
         refreshThrottle();
         setChanged();
         if (level != null && !level.isClientSide) {
@@ -1779,10 +1998,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (focusedMode) {
             return 0;
         }
-        if (infiniteSolidFuel) {
+        if (solidState().infiniteSolidFuel) {
             return Integer.MAX_VALUE;
         }
-        return fuelTank.getFluidAmount() + solidFuelTicks;
+        return (int)Math.min(Integer.MAX_VALUE,(long)getFuelTank().getFluidAmount() + getSolidFuelTicks());
     }
 
     // Get the fuel capacity
@@ -1790,7 +2009,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (focusedMode) {
             return 0;
         }
-        return fuelTank.getCapacity();
+        return getFuelTank().getCapacity();
     }
 
     // Get the estimated burn seconds
@@ -1798,13 +2017,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (focusedMode) {
             return 0.0D;
         }
-        if (infiniteSolidFuel) {
+        if (solidState().infiniteSolidFuel) {
             return Double.POSITIVE_INFINITY;
         }
-        if (solidFuelTicks > 0) {
-            return solidFuelTicks / 20.0D;
+        if (solidState().solidFuelTicks > 0) {
+            return getSolidFuelTicks() / (20D * getClusterSize() * getProcessingFuelDrainMultiplier());
         }
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (fuel.isEmpty()) {
             return 0.0D;
         }
@@ -1821,7 +2040,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (usePerTick <= 0.0D) {
             return Double.POSITIVE_INFINITY;
         }
-        return (fuelTank.getFluidAmount() / usePerTick) / 20.0D;
+        return (getFuelTank().getFluidAmount() / usePerTick) / (20D * getClusterSize());
     }
 
     // Get the fuel consumption mb per tick
@@ -1834,28 +2053,30 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Calculate the current server-authoritative fuel consumption
     private double calculateFuelConsumptionMbPerTick() {
-        if (focusedMode || !isActive() || infiniteSolidFuel || solidFuelTicks > 0) {
+        if (focusedMode || !isActive() || solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
             return 0.0D;
         }
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (fuel.isEmpty()) return 0.0D;
         ThrusterFuelData.FuelProfile fuelProfile = ThrusterFuelData.getProfile(fuel.getFluid());
         if (fuelProfile == null) return 0.0D;
         double throttleExponent = Math.max(0.1D, CTConfigs.COMMON.thrusterFuelThrottleExponent.get());
         return getFluidFuelUsePerTick(
-                fuelProfile, Mth.clamp(getAppliedThrottle(), 0.0F, 1.0F), throttleExponent);
+                fuelProfile, Mth.clamp(getAppliedThrottle(), 0.0F, 1.0F), throttleExponent) * getClusterSize();
     }
 
     // Get the estimated fuel consumption mb per tick
     public double getEstimatedFuelConsumptionMbPerTick(float throttle) {
-        if (focusedMode || infiniteSolidFuel) {
+        var root = getClusterController();
+        if(root != this) return root.getEstimatedFuelConsumptionMbPerTick(throttle);
+        if (focusedMode || solidState().infiniteSolidFuel) {
             return 0.0D;
         }
         float requestedThrottle = Mth.clamp(throttle, 0.0F, 1.0F);
-        if (solidFuelTicks > 0) {
-            return requestedThrottle > 0.0F ? 1.0D : 0.0D;
+        if (solidState().solidFuelTicks > 0) {
+            return requestedThrottle > 0F ? getClusterSize() : 0D;
         }
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (fuel.isEmpty()) {
             return 0.0D;
         }
@@ -1866,7 +2087,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         double throttleExponent = Math.max(
                 0.1D, CTConfigs.COMMON.thrusterFuelThrottleExponent.get());
         return getFluidFuelUsePerTick(
-                fuelProfile, requestedThrottle, throttleExponent);
+                fuelProfile, requestedThrottle, throttleExponent) * getClusterSize();
     }
 
     // Format the duration
@@ -1887,11 +2108,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the propulsion power multiplier
     private double getPropulsionPowerMultiplier() {
+        var root = getClusterController();
+        if(root != this) return root.getPropulsionPowerMultiplier();
         double propulsionUpgradeMultiplier = getActivePropulsionUpgradeMultiplier();
-        if (infiniteSolidFuel || solidFuelTicks > 0) {
-            return solidFuelPowerMultiplier * propulsionUpgradeMultiplier;
+        if (solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
+            return solidState().solidFuelPowerMultiplier * propulsionUpgradeMultiplier;
         }
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (!fuel.isEmpty()) {
             ThrusterFuelData.FuelProfile profile = ThrusterFuelData.getProfile(fuel.getFluid());
             if (profile != null) {
@@ -1916,6 +2139,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the active propulsion upgrade multiplier
     private double getActivePropulsionUpgradeMultiplier() {
+        var root = getClusterController();
+        if(root != this) return root.getActivePropulsionUpgradeMultiplier();
         if (propulsionUpgradeTier <= 0) {
             return 1.0D;
         }
@@ -1925,14 +2150,36 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the exhaust style
     private ExhaustParticleStyle getExhaustStyle() {
-        if (infiniteSolidFuel || solidFuelTicks > 0) {
-            return solidFuelParticleStyle;
+        var root = getClusterController();
+        if(root != this) return root.getExhaustStyle();
+        if (solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
+            return solidState().solidFuelParticleStyle;
         }
-        ThrusterFuelData.FuelProfile profile = ThrusterFuelData.getProfile(fuelTank.getFluid().getFluid());
+        ThrusterFuelData.FuelProfile profile = ThrusterFuelData.getProfile(getFuelTank().getFluid().getFluid());
         if (profile == null) {
             return ExhaustParticleStyle.DEFAULT;
         }
         return mapParticleStyle(profile.particleStyle());
+    }
+
+    // Keep fuel-specific and dyed colors available to client exhaust renderers.
+    public ColorGradient getFuelPlumeColors(){
+        var root = getClusterController();
+        if(root != this) return root.getFuelPlumeColors();
+        int base = switch(getExhaustStyle()){
+            case EXPERIENCE -> 0xA6FF6B;
+            case WATER_BUBBLE -> 0x7AD1FF;
+            default -> soulThruster ? 0x6138F2 : 0x1F8CFF;
+        };
+        int middle = ColorGradient.blend(base, 0x70F2FF, 0.35F);
+        int tail = ColorGradient.blend(base, 0x243C9C, 0.35F);
+        if(beamColor != DEFAULT_BEAM_COLOR){
+            float blend = getPlumeColorRatio();
+            base = ColorGradient.blend(base, beamColor, blend);
+            middle = ColorGradient.blend(middle, beamColor, blend);
+            tail = ColorGradient.blend(tail, beamColor, blend);
+        }
+        return new ColorGradient(base, middle, tail);
     }
 
     // Map the particle style
@@ -1971,13 +2218,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             return Mth.clamp(getRequiredBeamFePerTick() / baselineFePerTick, 0.25D, 32.0D);
         }
 
-        if (infiniteSolidFuel || solidFuelTicks > 0) {
+        if (solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
             double throttleFactor = Mth.clamp(appliedThrottle, 0.25f, 1.0f);
-            double fuelPower = Math.max(0.25D, solidFuelPowerMultiplier);
+            double fuelPower = Math.max(0.25D, solidState().solidFuelPowerMultiplier);
             return Mth.clamp(getProcessingFuelDrainMultiplier() * fuelPower * throttleFactor, 0.25D, 32.0D);
         }
 
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (fuel.isEmpty()) {
             return 1.0D;
         }
@@ -2219,6 +2466,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     }
 
     // Share the output-face obstruction result between particle spawning and beam rendering
+    public double getPlumeNozzleOffset(){
+        return focusedMode || getBlockState().getValue(ThrusterBlock.SMALL) ? .502D : 1.022D;
+    }
+
     public boolean isClientPlumeVisible(){
         if(!com.rieno.gadgetsandgizmos.lib.physics.ClientEffectGate.withinRange(this)) return false;
         long tick = level.getGameTime();
@@ -2226,7 +2477,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             plumeVisibilityTick = tick;
             Vec3 dir = getVisualEffectDirection().normalize();
             plumeOutputClear = com.rieno.gadgetsandgizmos.lib.physics.ClientEffectGate.clearOutput(this,
-                    getBlockPos().getCenter().add(dir.scale(.501D)), dir, 3D);
+                    getBlockPos().getCenter().add(dir.scale(getPlumeNozzleOffset())), dir, .04D);
         }
         return plumeOutputClear;
     }
@@ -2252,12 +2503,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Create the menu
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        return new ThrusterMenu(containerId, playerInventory, this);
+        return new ThrusterMenu(containerId, playerInventory, getClusterController());
     }
 
     // Get the display name
     @Override
     public Component getDisplayName() {
+        if(getClusterSize() > 1) return Component.translatable("createthrusters.thruster.config_screen.multiblock_title",getClusterSize());
         if(isCelebrationThruster()) return getBlockState().getBlock().getName();
         return Component.translatable("createthrusters.thruster.config_screen.title");
     }
@@ -2265,14 +2517,15 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Check if the player can use this
     @Override
     public boolean canPlayerUse(Player player) {
-        return level != null
-                && level.getBlockEntity(worldPosition) == this
-                && player.distanceToSqr(Vec3.atCenterOf(worldPosition)) <= 64.0D;
+        var root = getClusterController();
+        if(level == null || root.isRemoved() || !level.isLoaded(root.worldPosition) || level.getBlockEntity(root.worldPosition) != root) return false;
+        for(var member : root.clusterMembers) if(player.distanceToSqr(Vec3.atCenterOf(member.worldPosition)) <= 64D) return true;
+        return false;
     }
 
     // Send the menu data
     public void sendToMenu(RegistryFriendlyByteBuf buffer) {
-        buffer.writeBlockPos(worldPosition);
+        buffer.writeBlockPos(getClusterController().worldPosition);
     }
 
     // Find the attached mount
@@ -2313,19 +2566,23 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         return Double.isFinite(res) ? res : 0.0D;
     }
 
+    public double getClusterThrust(){ return MultiblockScale.total(getThrust(),getClusterSize()); }
+
     // Get the available maximum scaled thrust
     public double getAvailableMaximumScaledThrust() {
+        var root = getClusterController();
+        if(root != this) return root.getAvailableMaximumScaledThrust();
         SolidFuelProfile queuedSolidFuel = focusedMode ? null : getSolidFuelProfile(
-                thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL));
+                solidInventoryOwner().thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL));
         boolean hasPower = focusedMode
                 ? beamFueledThisTick || hasRequiredBeamEnergy()
-                : infiniteSolidFuel || solidFuelTicks > 0
-                || queuedSolidFuel != null || !fuelTank.getFluid().isEmpty();
+                : solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0
+                || queuedSolidFuel != null || !getFuelTank().getFluid().isEmpty();
         if (!enabled || !hasPower) {
             return 0.0D;
         }
-        boolean usingQueuedSolidFuel = !focusedMode && !infiniteSolidFuel
-                && solidFuelTicks <= 0 && fuelTank.getFluid().isEmpty()
+        boolean usingQueuedSolidFuel = !focusedMode && !solidState().infiniteSolidFuel
+                && solidState().solidFuelTicks <= 0 && getFuelTank().getFluid().isEmpty()
                 && queuedSolidFuel != null;
         double powerMultiplier = getPropulsionPowerMultiplier();
         if (usingQueuedSolidFuel) {
@@ -2372,10 +2629,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         if (focusedMode) {
             return false;
         }
-        if (infiniteSolidFuel || solidFuelTicks > 0) {
-            return OxidizedFuel.isOxidizedSolidFuel(solidFuelTypeId);
+        if (solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
+            return OxidizedFuel.isOxidizedSolidFuel(solidState().solidFuelTypeId);
         }
-        return OxidizedFuel.isOxidized(fuelTank.getFluid());
+        return OxidizedFuel.isOxidized(getFuelTank().getFluid());
     }
 
     // Check if this is a superheated mode
@@ -2390,17 +2647,21 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Check if the focused air pressure rejection is enabled
     public boolean isFocusedAirPressureRejectionEnabled() {
+        var root = getClusterController();
+        if(root != this) return root.isFocusedAirPressureRejectionEnabled();
         return focusedRejectAirPressure;
     }
 
     // Check if this is active
     @Override
     public boolean isActive() {
+        var root = getClusterController();
+        if(root != this) return root.isActive();
         if (focusedMode) {
 
             return enabled && getAppliedThrottle() > 0.0f && (beamFueledThisTick || hasRequiredBeamEnergy());
         }
-        return enabled && getAppliedThrottle() > 0.0f && (fuelTank.getFluidAmount() > 0 || solidFuelTicks > 0 || infiniteSolidFuel);
+        return enabled && getAppliedThrottle() > 0.0f && (getFuelTank().getFluidAmount() > 0 || solidState().solidFuelTicks > 0 || solidState().infiniteSolidFuel);
     }
 
     // Update the physics
@@ -2443,7 +2704,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             return;
         }
         int damage = core.getDamageValue();
-        vectorCoreWear = PropulsionVectorCores.wear(core, level, vectorCoreWear, getScaledThrust());
+        vectorCoreWear = PropulsionVectorCores.wear(core, level, vectorCoreWear, getScaledThrust() * getClusterSize());
         markTickStateChanged(damage != core.getDamageValue());
     }
 
@@ -2731,14 +2992,16 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the fuel type id
     public String getFuelTypeId() {
-        if (infiniteSolidFuel || solidFuelTicks > 0) {
-            return solidFuelTypeId;
+        var root = getClusterController();
+        if(root != this) return root.getFuelTypeId();
+        if (solidState().infiniteSolidFuel || solidState().solidFuelTicks > 0) {
+            return solidState().solidFuelTypeId;
         }
-        FluidStack fuel = fuelTank.getFluid();
+        FluidStack fuel = getFuelTank().getFluid();
         if (!fuel.isEmpty()) {
             return getFuelDisplayName(fuel);
         }
-        ItemStack queuedSolidFuel = thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL);
+        ItemStack queuedSolidFuel = solidInventoryOwner().thrusterInventory.getStackInSlot(SLOT_SOLID_FUEL);
         if (!queuedSolidFuel.isEmpty()) {
             ResourceLocation id = queuedSolidFuel.getItem().builtInRegistryHolder().key().location();
             return id.getNamespace() + ":" + id.getPath();
@@ -2748,12 +3011,18 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the solid fuel ticks
     public int getSolidFuelTicks() {
-        return solidFuelTicks;
+        var root = getClusterController();
+        if(root != this) return root.getSolidFuelTicks();
+        long ticks = 0;
+        for(var member : clusterMembers) ticks += member.solidFuelTicks;
+        return (int)Math.min(Integer.MAX_VALUE,ticks);
     }
 
     // Check if this has infinite solid fuel
     public boolean hasInfiniteSolidFuel() {
-        return infiniteSolidFuel;
+        var root = getClusterController();
+        if(root != this) return root.hasInfiniteSolidFuel();
+        return solidState().infiniteSolidFuel || (focusedMode && getClusterController().creativeFocusedEnergy);
     }
 
     // Get the real thrust
@@ -2768,7 +3037,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the signal strength
     public int getSignalStrength() {
-        return signalStrength;
+        return getClusterController().signalStrength;
     }
 
     // Get the CC id
@@ -2839,7 +3108,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
                 || plan.inputs().size() != 1 || plan.inputs().getFirst().resource().type() != WorkerResourceType.ITEM
                 || plan.result().type() != WorkerResourceType.ITEM) return false;
         String type = plan.processorType().toString();
-        boolean supported = switch(processingUpgradeType){
+        boolean supported = switch(getProcessingUpgradeType()){
             case SMELTING -> type.equals("minecraft:smelting") || type.equals("minecraft:blasting");
             case SMOKING -> type.equals("minecraft:smoking");
             case HAUNTING -> type.equals("create:haunting");
@@ -2892,6 +3161,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the forced processing type
     private FanProcessingType getForcedProcessingType() {
+        var root = getClusterController();
+        if(root != this) return root.getForcedProcessingType();
         if (!CTConfigs.SERVER.enableThrusterBulkProcessing.get()) {
             return null;
         }
@@ -2908,6 +3179,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the bulk processing speed multiplier
     private double getBulkProcessingSpeedMultiplier() {
+        var root = getClusterController();
+        if(root != this) return root.getBulkProcessingSpeedMultiplier();
         if (!isActive() || !CTConfigs.SERVER.enableThrusterBulkProcessing.get()) {
             return 0.0D;
         }
@@ -2919,6 +3192,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Check if this has processing upgrade
     private boolean hasProcessingUpgrade() {
+        var root = getClusterController();
+        if(root != this) return root.hasProcessingUpgrade();
         if (processingUpgradeTier <= 0 || processingUpgradeType == ProcessingUpgradeType.NONE) {
             return false;
         }
@@ -2947,6 +3222,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the processing fuel drain multiplier
     private double getProcessingFuelDrainMultiplier() {
+        var root = getClusterController();
+        if(root != this) return root.getProcessingFuelDrainMultiplier();
         double base = hasProcessingUpgrade() ? getUpgradeFuelDrainMultiplier(processingUpgradeTier) : 1.0D;
         return base * getActivePropulsionUpgradeFuelCostMultiplier();
     }
@@ -2971,11 +3248,15 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the processing upgrade tier
     public int getProcessingUpgradeTier() {
+        var root = getClusterController();
+        if(root != this) return root.getProcessingUpgradeTier();
         return processingUpgradeTier;
     }
 
     // Get the processing upgrade type
     public ProcessingUpgradeType getProcessingUpgradeType() {
+        var root = getClusterController();
+        if(root != this) return root.getProcessingUpgradeType();
         return processingUpgradeType;
     }
 
@@ -2995,6 +3276,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Apply the processing upgrade
     public boolean applyProcessingUpgrade(ProcessingUpgradeType type, int tier) {
+        var root = getClusterController();
+        if(root != this) return root.applyProcessingUpgrade(type,tier);
         if (type == null || type == ProcessingUpgradeType.NONE || !canApplyProcessingUpgrade(type, tier)) {
             return false;
         }
@@ -3128,6 +3411,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Check if this is protected from mapped ship thruster
     private boolean isProtectedFromMappedShipThruster(Entity entity) {
+        var root = getClusterController();
+        if(root != this) return root.isProtectedFromMappedShipThruster(entity);
         if (entity == null || shipControlDamageProtectedSubLevels.isEmpty()) {
             return false;
         }
@@ -3157,7 +3442,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the entity upgrade type
     private ProcessingUpgradeType getEntityUpgradeType() {
-        return hasProcessingUpgrade() ? processingUpgradeType : ProcessingUpgradeType.NONE;
+        var root = getClusterController();
+        if(root != this) return root.getEntityUpgradeType();
+        return hasProcessingUpgrade() ? getProcessingUpgradeType() : ProcessingUpgradeType.NONE;
     }
 
     // Apply the fire damage
@@ -3408,6 +3695,10 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     @Override
     protected void write(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket) {
         super.write(tag, provider, clientPacket);
+        tag.putLong("ThrusterClusterController",getClusterController().worldPosition.asLong());
+        tag.putInt("ThrusterClusterSize",getClusterSize());
+        tag.putBoolean("ThrusterCreativeFE",getClusterController().creativeFocusedEnergy);
+        tag.putInt("ThrusterClusterX",clusterSizeX); tag.putInt("ThrusterClusterY",clusterSizeY); tag.putInt("ThrusterClusterZ",clusterSizeZ);
         if (!clientPacket && vectorCoreWear > 0.0D) {
             tag.putDouble("VectorCoreWear", vectorCoreWear);
         }
@@ -3485,6 +3776,12 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     @Override
     protected void read(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket) {
         super.read(tag, provider, clientPacket);
+        if(clientPacket){
+            clientClusterController = tag.contains("ThrusterClusterController") ? BlockPos.of(tag.getLong("ThrusterClusterController")) : worldPosition;
+            syncedClusterSize = Math.clamp(tag.getInt("ThrusterClusterSize"),1,27);
+            creativeFocusedEnergy = tag.getBoolean("ThrusterCreativeFE");
+            clusterSizeX = Math.clamp(tag.getInt("ThrusterClusterX"),1,3); clusterSizeY = Math.clamp(tag.getInt("ThrusterClusterY"),1,3); clusterSizeZ = Math.clamp(tag.getInt("ThrusterClusterZ"),1,3);
+        }
         if (!clientPacket) {
             vectorCoreWear = tag.getDouble("VectorCoreWear");
         }
@@ -3695,6 +3992,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Add the goggle tooltip
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        var root = getClusterController();
+        if(root != this) return root.addToGoggleTooltip(tooltip,isPlayerSneaking);
         boolean showDetails = CTTooltipHelper.showGoggleDetails(isPlayerSneaking);
         tooltip.add(CTTooltipHelper.title(Component.translatable("block.createthrusters.thruster")));
         tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.thruster.enabled"),
@@ -3715,24 +4014,24 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         } else {
             int requiredFePerTick = getRequiredBeamFePerTick();
             tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.thruster.fe_stored"),
-                    CTTooltipHelper.value(energyStorage.getEnergyStored() + " / " + energyStorage.getMaxEnergyStored(),
+                    CTTooltipHelper.value(getEnergyStorage().getEnergyStored() + " / " + getEnergyStorage().getMaxEnergyStored(),
                             ChatFormatting.BLUE)));
             tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.thruster.beam_requirement"),
                     CTTooltipHelper.value(requiredFePerTick + " FE/t", ChatFormatting.GOLD)));
         }
         if (isActive()) {
-            MutableComponent thrustComponent = CTPropulsionTelemetry.thrustComponent(getRealThrust()).withStyle(ChatFormatting.AQUA);
+            MutableComponent thrustComponent = CTPropulsionTelemetry.thrustComponent(getRealThrust() * getClusterSize()).withStyle(ChatFormatting.AQUA);
             tooltip.add(dev.eriksonn.aeronautics.data.AeroLang.translate("propeller.thrust", thrustComponent)
                     .style(ChatFormatting.GRAY)
                     .component());
-            MutableComponent liftComponent = CTPropulsionTelemetry.liftComponent(getLiftCapacity()).withStyle(ChatFormatting.AQUA);
+            MutableComponent liftComponent = CTPropulsionTelemetry.liftComponent(getLiftCapacity() * getClusterSize()).withStyle(ChatFormatting.AQUA);
             tooltip.add(dev.eriksonn.aeronautics.data.AeroLang.translate("propeller.can_lift", liftComponent)
                     .style(ChatFormatting.GRAY)
                     .component());
         }
         if (showDetails) {
             if (!focusedMode) {
-                FluidStack fuel = fuelTank.getFluid();
+                FluidStack fuel = getFuelTank().getFluid();
                 if (!fuel.isEmpty()) {
                     tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.thruster.fuel_type"),
                             CTTooltipHelper.value(getFuelDisplayName(fuel), ChatFormatting.GRAY)));
@@ -3788,13 +4087,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the required beam FE per tick
     private int getRequiredBeamFePerTick() {
-        return (int) Math.max(1.0D, getBaseBeamFePerTick() * getProcessingFuelDrainMultiplier());
+        return MultiblockScale.boundedTotal((int)Math.min(Integer.MAX_VALUE,Math.max(1D,getBaseBeamFePerTick() * getProcessingFuelDrainMultiplier())),getClusterSize());
     }
 
     // Check if this has required beam energy
     private boolean hasRequiredBeamEnergy() {
         int required = getRequiredBeamFePerTick();
-        return required <= 0 || energyStorage.extractEnergy(required, true) >= required;
+        return getClusterController().creativeFocusedEnergy || required <= 0 || getClusterController().clusterEnergy.extractEnergy(required,true) >= required;
     }
 
     // Clear the fuel reserves
@@ -3821,7 +4120,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Pull the focused energy
     private void pullFocusedEnergy() {
-        if (!focusedMode || level == null) {
+        if (!focusedMode || level == null || getClusterController().creativeFocusedEnergy) {
             return;
         }
         int remaining = Math.min(FOCUSED_AUTO_PULL_PER_TICK,
@@ -3830,6 +4129,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
             if (remaining <= 0) {
                 break;
             }
+            if(!level.isLoaded(worldPosition.relative(side))) continue;
             IEnergyStorage src = level.getCapability(Capabilities.EnergyStorage.BLOCK,
                     worldPosition.relative(side), side.getOpposite());
             if (src == null || !src.canExtract()) {
@@ -3922,6 +4222,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Get the applied throttle
     public float getAppliedThrottle() {
+        var root = getClusterController();
+        if(root != this) return root.getAppliedThrottle();
         if (shipControlThrottle != null) {
             float requested = Mth.clamp(
                     shipControlThrottle.throttle() + stabilizerThrottleOffset, 0.0f, 1.0f);
@@ -3945,6 +4247,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Set the stabilizer throttle offset
     public void setStabilizerThrottleOffset(float offset) {
+        var root = getClusterController();
+        if(root != this){ root.setStabilizerThrottleOffset(offset); return; }
 
         stabilizerThrottleOffset = Mth.clamp(offset, -1.0f, 1.0f);
     }
@@ -4291,7 +4595,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     }
 
     // Handle the beam energy storage
-    private static final class BeamEnergyStorage extends EnergyStorage {
+    private final class BeamEnergyStorage extends EnergyStorage {
         private static final int DEFAULT_CAPACITY = 100000;
 
         // Initialize the beam energy storage
@@ -4317,7 +4621,13 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         @Override
         public int receiveEnergy(int maxReceive, boolean simulate) {
             int accepted = super.receiveEnergy(maxReceive, simulate);
+            if(accepted > 0 && !simulate) fuelStorageChanged();
             return Math.max(0, accepted);
+        }
+        @Override public int extractEnergy(int amount, boolean simulate){
+            int removed = super.extractEnergy(amount,simulate);
+            if(removed > 0 && !simulate) fuelStorageChanged();
+            return removed;
         }
     }
 
@@ -4326,7 +4636,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         // Receive the energy
         @Override
         public int receiveEnergy(int maxReceive, boolean simulate) {
-            return energyStorage.receiveEnergy(maxReceive, simulate);
+            return getClusterController().creativeFocusedEnergy ? 0 : getClusterController().clusterEnergy.receiveEnergy(maxReceive,simulate);
         }
 
         // Extract the energy
@@ -4338,13 +4648,14 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         // Get the energy stored
         @Override
         public int getEnergyStored() {
-            return energyStorage.getEnergyStored();
+            var root = getClusterController();
+            return root.creativeFocusedEnergy ? root.clusterEnergy.getMaxEnergyStored() : root.clusterEnergy.getEnergyStored();
         }
 
         // Get the max energy stored
         @Override
         public int getMaxEnergyStored() {
-            return energyStorage.getMaxEnergyStored();
+            return getClusterController().clusterEnergy.getMaxEnergyStored();
         }
 
         // Check if this can extract

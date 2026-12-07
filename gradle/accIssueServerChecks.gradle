@@ -1,0 +1,49 @@
+// Exercise optional shop compatibility in an isolated world
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+def numismaticsChecks = providers.gradleProperty('numismatics_checks').map { it.toBoolean() }.getOrElse(true)
+def issueChecksDirectory = layout.buildDirectory.dir(numismaticsChecks ? 'acc-issue-server' : 'acc-issue-core-server')
+if(numismaticsChecks){ dependencies { runtimeOnly 'maven.modrinth:Jdbbtt0i:kVi3TESX' } }
+
+sourceSets {
+    accIssueServerChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccIssueServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.accIssueServerChecks } }
+    runs {
+        accIssueServerChecks {
+            server()
+            gameDirectory = issueChecksDirectory.get().asFile
+            systemProperty 'gadgetsngizmos.accIssueChecks', 'true'
+            systemProperty 'gadgetsngizmos.numismaticsExpected', numismaticsChecks.toString()
+            systemProperty 'log4j.configurationFile', layout.buildDirectory.file('moddev/accIssueServerChecksLog4j2.xml').get().asFile.toURI().toString()
+            def socket = new java.net.ServerSocket(0)
+            systemProperty 'createthrusters.graphEditorPort', socket.localPort.toString()
+            socket.close()
+            programArgument '--nogui'
+        }
+    }
+}
+
+tasks.named('prepareAccIssueServerChecksRun') {
+    doLast {
+        def runDir = issueChecksDirectory.get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+
+tasks.named('runAccIssueServerChecks') {
+    doLast {
+        def log = new File(issueChecksDirectory.get().asFile, 'logs/latest.log').text
+        if(!log.contains('ACC ISSUE SERVER CHECKS PASSED')) throw new GradleException('ACC issue server checks failed; inspect the isolated server log.')
+    }
+}

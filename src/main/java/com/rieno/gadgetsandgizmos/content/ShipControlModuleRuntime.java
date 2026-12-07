@@ -742,6 +742,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     private final Map<String, TimedRouteTrafficDecision> routeTrafficDecisions =
             new LinkedHashMap<>();
     private @Nullable PendingHullScan trafficEscapeScan;
+    private @Nullable DockTrafficRequest dockTrafficRequest;
+    private record DockTrafficRequest(List<Vec3> route, long tick){}
     private final Set<String> trafficBlockedCommands = new HashSet<>();
     private final Set<String> trafficCollisionBlockedCommands = new HashSet<>();
     // Raw control decisions retained for debug-only snapshot formatting.
@@ -2174,8 +2176,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         Set<UUID> assemblies = new HashSet<>();
         List<TrafficCoordinator.Vehicle> fleet = new ArrayList<>();
         for(ShipControlModuleRuntime runtime : runtimes.stream().sorted(Comparator.comparingInt(val ->
-                val.activeCommands.values().stream().anyMatch(command -> "ship_navigate".equals(command.type())
-                        || "ship_follow".equals(command.type())) ? 0 : 1)).toList()){
+                val.activeCommands.values().stream().anyMatch(ShipControlModuleRuntime::isTrafficTransit) ? 0 : 1)).toList()){
             if(runtime.controller.isRemoved() || SableLevelApi.serverLevel(runtime.controller.getLevel()) != level) continue;
             UUID rootId = runtime.configurationRootSubLevelId();
             if(rootId == null || assemblies.contains(rootId)) continue;
@@ -2183,8 +2184,10 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             if(assembly != null) assembly.shipSubLevels().forEach(body -> assemblies.add(body.getUniqueId()));
             runtime.pruneRouteTrafficIntents(tick);
             var entry = runtime.activeCommands.entrySet().stream().filter(val ->
-                    ("ship_navigate".equals(val.getValue().type()) || "ship_follow".equals(val.getValue().type()))
-                            && !runtime.completedCommands.contains(val.getKey()) && runtime.collisionAvoidanceEnabled(val.getValue())).findFirst().orElse(null);
+                    isTrafficTransit(val.getValue()) && !runtime.completedCommands.contains(val.getKey())
+                            && runtime.collisionAvoidanceEnabled(val.getValue())).findFirst().orElse(null);
+            if(entry == null && runtime.canYieldHoverForTraffic()) entry = runtime.activeCommands.entrySet().stream()
+                    .filter(val -> "ship_hover".equals(val.getValue().type()) && !val.getValue().disabled()).findFirst().orElse(null);
             if(entry == null){
                 Telemetry current = runtime.telemetry();
                 CollisionScanContext ctx = runtime.collisionScanContext();
@@ -2192,13 +2195,17 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                 if(!current.available() || ctx == null || id == null || hosts.containsKey(id)) continue;
                 List<AABB> hull = runtime.cachedShipHullBounds(current.position(), ctx).worldBoundsAt(current.position(), 0.125D)
                         .stream().map(box -> box.move(current.position().scale(-1))).toList();
+                DockTrafficRequest request = runtime.dockTrafficRequest;
+                boolean waiting = request != null && tick >= request.tick() && tick - request.tick() <= 20L;
                 var participant = new RouteTrafficPriority.Participant(id, current.position(), current.velocity(),
-                        List.of(current.position()), SablePathfinder.RouteMode.FLIGHT, 1, 1, 0, hull);
-                fleet.add(new TrafficCoordinator.Vehicle(participant, false, false, false));
+                        waiting ? request.route() : List.of(current.position()), SablePathfinder.RouteMode.FLIGHT, 1, 1, 0, hull);
+                fleet.add(new TrafficCoordinator.Vehicle(participant, false, waiting, false));
                 hosts.put(id, new TrafficVehicle(runtime, "", null));
                 continue;
             }
             ActiveShipCommand command = entry.getValue();
+            boolean hovering = "ship_hover".equals(command.type());
+            if(hovering) command = ActiveShipCommand.target(command.id(), "ship_navigate", runtime.telemetry().position(), 2, 0.125D, true);
             Telemetry current = runtime.commandTargetTelemetry(runtime.telemetry(), command);
             if(!current.available()) continue;
             runtime.publishRouteTrafficIntent(entry.getKey(), current, command);
@@ -2216,11 +2223,44 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             boolean locked = runtime.controller.getShipDockingConnectors().stream().anyMatch(connector ->
                     SimulatedDockingApi.hasPhysicalConnection(DockingConnectorAutomation.resolve(runtime.controller.getLevel(),
                             connector.subLevelId(), connector.blockPosition())));
-            boolean blocked = runtime.trafficBlockedCommands.contains(entry.getKey()) && current.velocity().length() < 0.25D
-                    && current.position().distanceTo(command.targetPosition()) > Math.max(1.0D, command.tolerance());
-            boolean movable = !locked && !runtime.usesGroundNavigation() && !runtime.isDockingAxisApproach(command);
-            fleet.add(new TrafficCoordinator.Vehicle(participant, movable, blocked,
-                    runtime.trafficCollisionBlockedCommands.contains(entry.getKey()) && !runtime.authoredDockRoutes.containsKey(entry.getKey())));
+            DockTrafficRequest request = runtime.dockTrafficRequest;
+            boolean waiting = request != null && tick >= request.tick() && tick - request.tick() <= 20L;
+            if(waiting){
+                Vec3 offset = current.position().subtract(runtime.telemetry().position());
+                List<Vec3> waitingRoute = new ArrayList<>(request.route().stream().map(point -> point.add(offset)).toList());
+                if(!waitingRoute.isEmpty()) waitingRoute.set(0, current.position());
+                participant = new RouteTrafficPriority.Participant(participant.vehicleId(), current.position(), current.velocity(),
+                        waitingRoute, participant.mode(), participant.clearanceRadius(), participant.verticalClearance(),
+                        participant.expectedSpeed(), participant.hull());
+            }
+            boolean blocked = waiting || !hovering && (runtime.trafficBlockedCommands.contains(entry.getKey())
+                    || runtime.blockedApproachSince.containsKey(entry.getKey())
+                    || runtime.blockedApproachSince.containsKey(entry.getKey() + ":docking_approach"))
+                    && current.velocity().length() < 0.25D
+                    && current.position().distanceTo(command.targetPosition()) > Math.max(0.25D, command.tolerance());
+            boolean movable = !locked && !runtime.usesGroundNavigation() && !isScheduledTraffic(command)
+                    && (!runtime.isDockingAxisApproach(command) || runtime.authoredDockRoutes.containsKey(entry.getKey()));
+            var authored = runtime.authoredDockRoutes.get(entry.getKey());
+            TrafficCoordinator.Lane lane = null;
+            if(authored != null && authored.captured()){
+                Vec3 cursor = authored.spline().segments().get(authored.segment()).pointAtFraction(authored.fraction());
+                double progress = authored.spline().projectSegment(cursor, authored.segment(), authored.fraction()).distanceAlongRoute();
+                String laneId = runtime.authoredCorridors.get(entry.getKey()) + "|" + authored.spline().waypoints()
+                        + "|" + runtime.authoredRouteDepartures.getOrDefault(entry.getKey(), false);
+                var dock = runtime.authoredDockTargets.get(entry.getKey());
+                if(dock != null){
+                    var network = dock.approachPath().worldNetwork(dock.connectorWorldPosition(), dock.connectorFacing(), dock.connectorUp());
+                    var cursorOnLane = DockTrafficGeometry.laneCursor(network, authored);
+                    if(cursorOnLane.isPresent()){
+                        var selected = cursorOnLane.get();
+                        laneId = runtime.authoredCorridors.get(entry.getKey()) + "|" + selected.pathId() + "|" + selected.reversed();
+                        progress = selected.progress();
+                    }
+                }
+                lane = new TrafficCoordinator.Lane(laneId, progress);
+            }
+            fleet.add(new TrafficCoordinator.Vehicle(participant, movable, blocked, !hovering && !waiting
+                    && !runtime.isDockingAxisApproach(command), lane));
             hosts.put(participant.vehicleId(), new TrafficVehicle(runtime, entry.getKey(), command));
         }
         coordinator.update(tick, fleet, ROUTE_TRAFFIC_SETTINGS, (id, start, target) -> {
@@ -2229,6 +2269,42 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                     : host.runtime().trafficEscapeProbe(host.command(), start, target);
         });
         return coordinator;
+    }
+
+    private static boolean isTrafficTransit(ActiveShipCommand command){
+        return command != null && Set.of("ship_navigate", "ship_follow", "ship_climb", "ship_dock").contains(command.type());
+    }
+
+    // Schedule holds, docking legs and route joins retain the scheduler's targets
+    private static boolean isScheduledTraffic(ActiveShipCommand command){
+        return command != null && (command.id().startsWith("shipping_schedule")
+                || command.id().startsWith("graph_dock:shipping_schedule"));
+    }
+
+    // Arrival hover can clear traffic without overriding a manual stop or a physically docked ship
+    private boolean canYieldHoverForTraffic(){
+        return !usesGroundNavigation() && additionalTranslationActions.isEmpty()
+                && activeCommands.values().stream().anyMatch(command -> "ship_hover".equals(command.type()) && !command.disabled())
+                && activeCommands.values().stream().allMatch(command -> "ship_hover".equals(command.type())
+                || "scm_arrival_hold".equals(command.id()) || "ship_stabilize".equals(command.type()) || command.disabled());
+    }
+
+    private boolean canBypassDockLane(){
+        var coordinator = trafficCoordinator(controller.getLevel().getGameTime());
+        return coordinator == null || coordinator.mayBypass(configurationRootSubLevelId());
+    }
+
+    private boolean isDockLaneFollower(){
+        var coordinator = TRAFFIC_COORDINATORS.get(SableLevelApi.serverLevel(controller.getLevel()));
+        return coordinator != null && !coordinator.mayBypass(configurationRootSubLevelId());
+    }
+
+    // Publish a denied departure so idle autonomous blockers can clear it before the connectors release
+    private void requestDockTraffic(List<Vec3> controls, Vec3 anchor){
+        Telemetry current = telemetry();
+        Vec3 offset = current.position().subtract(anchor);
+        dockTrafficRequest = new DockTrafficRequest(controls.stream().map(point -> point.add(offset)).toList(),
+                controller.getLevel().getGameTime());
     }
 
     // Validate one retained escape incrementally instead of probing every possible direction each tick
@@ -2271,7 +2347,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
 
     // Keep temporary traffic targets separate from the authored route and its ordered cursor
     private @Nullable NavigationGuidance coordinatedTrafficGuidance(String key, Telemetry current, ActiveShipCommand command){
-        if(!collisionAvoidanceEnabled(command) || !("ship_navigate".equals(command.type()) || "ship_follow".equals(command.type()))) return null;
+        if(!collisionAvoidanceEnabled(command) || !isTrafficTransit(command)) return null;
         publishRouteTrafficIntent(key, current, command);
         var intent = routeTrafficIntents.get(key);
         if(intent == null) return null;
@@ -2460,7 +2536,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         }
     }
 
-    // Prepare a vehicle-only detour and retain the authored suffix until the merge is complete
+    // Prepare a full-hull bypass and retain the authored suffix until the merge is complete
     private @Nullable NavigationGuidance advanceObstacleDetour(String commandKey, Telemetry telemetry,
             ActiveShipCommand command, NavigationPathState state, CollisionScanContext ctx, HullBounds hull,
             Vec3 forward, boolean ground, Vec3 blocker, long gameTime){
@@ -2493,7 +2569,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                         * (1.0D + state.obstacleDetourAttempts);
                 WaypointSpline.TrackingTarget merge = SplineRouteGeometry.detourMergeTarget(
                         state.scheduleSpline, current, blocked, passage, mergeDistance,
-                        Math.max(command.tolerance() * 2.0D, passage));
+                        authoredDockRoutes.containsKey(commandKey) ? 0.0D : Math.max(command.tolerance() * 2.0D, passage),
+                        authoredDockRoutes.containsKey(commandKey));
                 if(!merge.found()) return null;
                 detourTarget = merge.position();
                 mergeSegment = merge.segmentIndex();
@@ -2509,7 +2586,10 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         }
         if(gameTime < state.nextDetourTick && !state.obstacleDetourQueued) return null;
         double step = navigationPathStep(hull.maximumSpan());
-        boolean invalid = state.obstaclePlanInvalid(target, rejoin, rejoin < 0 ? null : detourTarget, step)
+        Vec3 retainedTarget = "ship_follow".equals(command.type()) && state.queuedRouteOrigin != null
+                && ObstacleDetourPlanner.compatibleTarget(state.queuedRouteOrigin, state.plannedTarget, target)
+                ? state.plannedTarget : target;
+        boolean invalid = state.obstaclePlanInvalid(retainedTarget, rejoin, rejoin < 0 ? null : detourTarget, step)
                 || state.queuedRouteOrigin != null && state.queuedRouteOrigin.distanceToSqr(position) > step * step * 4.0D;
         if(invalid){
             state.clearQueuedSableRoute();
@@ -2520,15 +2600,19 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             state.obstacleDetourBlocker = blocker;
             state.obstacleSplineMergeSegment = mergeSegment;
             state.obstacleSplineMergeFraction = mergeFraction;
-            if(!ground && isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)){
+            if(!ground && !isControlMode(ScmBuiltinControlModes.PLANE_ID)){
                 Vec3 travel = normalize(detourTarget.subtract(position), forward);
-                state.queuedObstacleDetour = ObstacleDetourPlanner.queue(new ObstacleDetourPlanner.Request(
+                var request = new ObstacleDetourPlanner.Request(
                         position, detourTarget, travel,
                         Math.max(1.0D, hull.horizontalRadius() * 2.0D + NAVIGATION_MIN_CLEARANCE),
                         Math.max(1.0D, hull.maxY - hull.minY + NAVIGATION_MIN_CLEARANCE * 2.0D),
-                        Math.max(32.0D, hull.maximumSpan() * 8.0D), true,
+                        Math.max(Math.max(32.0D, cruiseAltitudeMaxClimb()), hull.maximumSpan() * 8.0D), true,
                         RouteTrafficPriority.prefersUpperPass(configurationRootSubLevelId(),
-                                traffic.conflict() ? traffic.otherVehicleId() : null)));
+                                traffic.conflict() ? traffic.otherVehicleId() : null));
+                state.queuedObstacleDetour = rejoin < 0 && "ship_climb".equals(command.type())
+                        ? ObstacleDetourPlanner.queueProgressive(request, point -> Math.abs(point.y - command.targetY()) <= 0.125D)
+                        : rejoin < 0 && detourTarget.distanceToSqr(target) > 1.0D
+                        ? ObstacleDetourPlanner.queueProgressive(request) : ObstacleDetourPlanner.queue(request);
             }
         }
         state.obstacleDetourQueued = true;
@@ -4495,7 +4579,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     public SplineRouteTraversal refreshApproachMovement(String key, ShipDockRegistry.Dock dock, Vec3 position,
             List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles){
         var retained = authoredDockRoutes.get(key);
-        if(completedCommands.contains(key)) return retained;
+        if(completedCommands.contains(key) || retained.captured() && !canBypassDockLane()) return retained;
         var updated = DockTrafficGeometry.refreshApproach(dock.approachPath(), dock.connectorWorldPosition(),
                 dock.connectorFacing(), dock.connectorUp(), retained, position, hull, obstacles, approachTraffic(dock));
         if(updated != retained){
@@ -4768,7 +4852,10 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         double dockingSpeed = Double.isFinite(speed) && speed > 0 ? Math.min(1.0D, speed) : 0.05D;
         if(!occupied && !sameBerth && dock.approachPath().configured()
                 && DockTrafficGeometry.dockingBlocker(leg, hull, approachObstacles(dock), approachTraffic(dock),
-                anchor.distanceTo(dockingTarget) / dockingSpeed + 2.0D) != null) return false;
+                anchor.distanceTo(dockingTarget) / dockingSpeed + 2.0D) != null){
+            requestDockTraffic(leg, anchor);
+            return false;
+        }
         List<AABB> bounds = liveBounds;
         if(dock.approachPath().configured()){
             if(!occupied || sameBerth && departurePrepared) bounds = plan.clearanceBounds(hull);
@@ -4780,7 +4867,11 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         }
         boolean admitted = occupied && !dock.approachPath().configured()
                 || scheduler.tryRetainClearance(owner, slot, bounds, server.getTickCount());
-        if(!admitted && !occupied) return false;
+        if(!admitted && !occupied){
+            requestDockTraffic(leg, anchor);
+            return false;
+        }
+        dockTrafficRequest = null;
         dockDeparturePlan = plan;
         maneuverSlot = slot;
         maneuverOwner = owner;
@@ -4831,7 +4922,13 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         var traffic = approachTraffic(dock, true);
         var plan = DockingDeparturePlan.selectReady(dock.approachPath(), dock.connectorWorldPosition(), dock.connectorFacing(), dock.connectorUp(),
                 dock.approach(), hull, obstacles, traffic, NAVIGATION_BRAKING_ACCELERATION);
-        if(plan.isEmpty()) return false;
+        if(plan.isEmpty()){
+            var waiting = DockingDeparturePlan.create(dock.approachPath(), dock.connectorWorldPosition(),
+                    dock.connectorFacing(), dock.connectorUp(), dock.approach());
+            requestDockTraffic(waiting.reservationControls(hull), approachAnchor(dock));
+            return false;
+        }
+        dockTrafficRequest = null;
         var server = controller.getLevel().getServer();
         if(server == null) return false;
         var bounds = plan.get().reservationBounds(hull);
@@ -5217,9 +5314,9 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             case "angular_velocity_x" -> AdvancedGraphDocument.Value.number(telemetry.angularVelocity().x);
             case "angular_velocity_y" -> AdvancedGraphDocument.Value.number(telemetry.angularVelocity().y);
             case "angular_velocity_z" -> AdvancedGraphDocument.Value.number(telemetry.angularVelocity().z);
-            case "yaw" -> AdvancedGraphDocument.Value.number(telemetry.attitudeDegrees().y);
-            case "pitch" -> AdvancedGraphDocument.Value.number(telemetry.attitudeDegrees().x);
-            case "roll" -> AdvancedGraphDocument.Value.number(telemetry.attitudeDegrees().z);
+            case "yaw" -> AdvancedGraphDocument.Value.number(graphAttitudeDegrees(telemetry).y);
+            case "pitch" -> AdvancedGraphDocument.Value.number(graphAttitudeDegrees(telemetry).x);
+            case "roll" -> AdvancedGraphDocument.Value.number(graphAttitudeDegrees(telemetry).z);
             case "nearest_collision_distance" ->
                     AdvancedGraphDocument.Value.number(collisions.nearest());
             case "collision_distance_forward" ->
@@ -12169,6 +12266,11 @@ if (display != null
             }
             actions.addAll(ScmCommandRouting.activeActions(type,
                     completedCommands.contains(commandKey(command.id(), type)), routingActionsFor(type)));
+            if("ship_hover".equals(type) && canYieldHoverForTraffic()){
+                var coordinator = TRAFFIC_COORDINATORS.get(SableLevelApi.serverLevel(controller.getLevel()));
+                if(coordinator != null && coordinator.directive(configurationRootSubLevelId()).action() == TrafficCoordinator.Action.MOVE_ASIDE)
+                    actions.addAll(routingActionsFor("ship_navigate"));
+            }
             if("ship_climb".equals(type) && collisionAvoidanceEnabled(command)){
                 actions.addAll(routingActionsFor("ship_navigate"));
             }
@@ -12663,8 +12765,15 @@ if (display != null
                 localVelocity, controlledHeight ? worldDirectionToRoot(new Vec3(0.0D, 1.0D, 0.0D)) : Vec3.ZERO);
         // -----------------------------------------------------ACTIVE COMMANDS---------------------------------------------------
 
+        var sharedTraffic = trafficCoordinator(controller.getLevel().getGameTime());
+        var trafficDirective = sharedTraffic == null ? TrafficCoordinator.Directive.CLEAR
+                : sharedTraffic.directive(configurationRootSubLevelId());
+        boolean yieldingHover = canYieldHoverForTraffic() && trafficDirective.action() == TrafficCoordinator.Action.MOVE_ASIDE;
         for (Map.Entry<String, ActiveShipCommand> entry : activeCommands.entrySet()) {
             ActiveShipCommand command = navigationSpeedCommand(entry.getValue(), telemetry);
+            if(yieldingHover && "scm_arrival_hold".equals(command.id()) && !"ship_hover".equals(command.type())) continue;
+            if(yieldingHover && "ship_hover".equals(command.type())) command = ActiveShipCommand.target(command.id(),
+                    "ship_navigate", trafficDirective.motion().target(), 2.0D, 0.125D, true);
             if(command.disabled()) continue;
             if(entry.getKey().equals(steeringDelegatedCommand)) continue;
             if("ship_hold_attitude".equals(command.type())) continue;
@@ -13688,15 +13797,25 @@ if (display != null
         Vec3 position = telemetry.position();
         HullBounds hull = cachedShipHullBounds(position, collisionContext);
         SplineRouteTraversal authored = authoredDockRoutes.get(commandKey);
-        // Captured lanes can stop for traffic but cannot escape across unrelated lanes
-        if(authored != null && (authored.captured() || authored.aligningAtEntry(position))){
+        NavigationPathState authoredState = navigationPathStates.get(commandKey);
+        boolean bypassingLane = authoredState != null && authoredState.hasTemporaryRoutePrefix();
+        // Followers retain the authored lane while its leader alone plans a complete validated bypass
+        if(authored != null && !bypassingLane && (authored.captured() || authored.aligningAtEntry(position))){
             if(requested.lengthSqr() <= 1.0E-12D) return guidance;
-            double stopping = Math.min(8.0D, Math.max(0.25D,
-                    telemetry.velocity().length() * CONTROL_TICK_SECONDS * 2.0D));
+            double stopping = ScmSpeedControl.collisionLookahead(telemetry.velocity().length(), NAVIGATION_MIN_CLEARANCE,
+                    NAVIGATION_RESPONSE_SECONDS, navigationBrakingAcceleration(requested), 2.0D);
             double clearance = reactiveSafetyCollisionDistance(position, requested, stopping, groundVehicle, true, stopping);
             if(clearance + 1.0E-4D < stopping){
                 long tick = controller.getLevel().getGameTime();
                 blockedApproachSince.computeIfAbsent(commandKey, ignored -> tick);
+                trafficBlockedCommands.add(commandKey);
+                if(!groundVehicle && authored.captured() && isPathfindingTransit(command) && canBypassDockLane()){
+                    NavigationPathState state = navigationPathStates.computeIfAbsent(commandKey, ignored -> new NavigationPathState());
+                    NavigationGuidance detour = advanceObstacleDetour(commandKey, telemetry, command, state, collisionContext,
+                            hull, rootDirectionToWorld(controllerForwardRoot()), false,
+                            position.add(requested.scale(Math.max(0.0D, clearance))), tick);
+                    if(detour != null) return reactiveOverride(detour);
+                }
                 return NavigationGuidance.stopped(position);
             }
             blockedApproachSince.remove(commandKey);
@@ -13801,7 +13920,7 @@ if (display != null
         boolean liveHazard = collisionClearance < requiredClearance - 1.0E-4D
                 || reaction.lengthSqr() <= 1.0E-12D
                 || reaction.dot(collisionDirection) < 0.999D;
-        if(liveHazard && isPathfindingTransit(command)){
+        if(liveHazard && isPathfindingTransit(command) && (authored == null || canBypassDockLane())){
             NavigationPathState state = navigationPathStates.computeIfAbsent(commandKey, ignored -> new NavigationPathState());
             Vec3 blocker = position.add(collisionDirection.scale(
                     Math.max(0.0D, collisionClearance)));
@@ -14189,7 +14308,7 @@ if (display != null
         Vec3 up = rootDirectionToWorld(controllerUpRoot());
         List<AABB> liveBounds = hull.worldBoundsAt(position, COLLISION_HULL_MARGIN, groundVehicle);
         long sweepInterval = assemblyMotionSpeed(ctx, 0.0D) >= 8.0D ? 1L : 2L;
-        safetyHullScans.removeIf(scan -> gameTime - scan.startedTick > 10L
+        safetyHullScans.removeIf(scan -> gameTime < scan.startedTick || gameTime - scan.startedTick > 200L
                 || !scan.work.isCurrent()
                 || scan.work.isComplete() && gameTime - scan.workTick >= sweepInterval);
         PendingHullScan pending = safetyHullScans.stream().filter(scan ->
@@ -14212,6 +14331,15 @@ if (display != null
         if(safetyHullWorkTick != gameTime){
             safetyHullWorkTick = gameTime;
             safetyHullWorkNanos = NAVIGATION_EXACT_HULL_SCAN_MAX_NANOS;
+            // Finish retained sweeps fairly instead of restarting a different direction at every proximity check
+            for(PendingHullScan retained : safetyHullScans.stream().filter(scan -> !scan.work.isComplete())
+                    .sorted(Comparator.comparingLong(scan -> scan.workTick)).toList()){
+                if(safetyHullWorkNanos <= 0) break;
+                long started = System.nanoTime();
+                retained.work.advance(NAVIGATION_EXACT_HULL_SCAN_MAX_BLOCKS / 4, Math.min(250_000L, safetyHullWorkNanos));
+                safetyHullWorkNanos -= System.nanoTime() - started;
+                retained.workTick = gameTime;
+            }
         }
         if(pending.workTick != gameTime && !pending.work.isComplete() && safetyHullWorkNanos > 0L){
             long started = System.nanoTime();
@@ -14470,15 +14598,16 @@ if (display != null
         }
         RouteTrafficPriority.Decision trafficDecision =
                 routeTrafficDecision(commandKey);
+        boolean laneFollower = authored != null && isDockLaneFollower();
         boolean passingSameDirectionTraffic = trafficDecision.encounter()
                 == RouteTrafficPriority.Encounter.SAME_DIRECTION
                 && pathState != null && pathState.forwardRecoveryAtWaypoint();
         boolean retreatingFromTraffic = trafficDecision.yield()
                 && guidance.reverseRecovery();
-        if (trafficDecision.yield() && !guidance.reactiveCollisionOverride()
+        if (trafficDecision.yield() && (laneFollower || !guidance.reactiveCollisionOverride()
                 && !passingSameDirectionTraffic && !headOnPassingActive(commandKey)
                 && (pathState == null || !pathState.hasCommittedObstacleDetour())
-                && !retreatingFromTraffic) {
+                && !retreatingFromTraffic)) {
             trafficSpeedLimit = ScmSpeedControl.stoppingSpeed(trafficDecision.yieldDistance(), 0.0D,
                     NAVIGATION_RESPONSE_SECONDS, braking);
             if (trafficSpeedLimit + 1.0E-6D < permittedSpeed) {
@@ -14532,9 +14661,14 @@ if (display != null
             permittedSpeed = collisionSpeedLimit;
             limitingFactor = "live collision clearance";
         }
+        if(coordinated.action() == TrafficCoordinator.Action.MOVE_ASIDE && collisionSpeedLimit <= 0.05D
+                && coordinated.motion() != null && controller.getLevel().getGameTime() - coordinated.motion().startedTick() > 20L
+                && telemetry.velocity().length() < 0.25D) coordinator.invalidate(intent.participant().vehicleId(), controller.getLevel().getGameTime());
         if(collisionSpeedLimit <= 0.05D) trafficCollisionBlockedCommands.add(commandKey);
         else trafficCollisionBlockedCommands.remove(commandKey);
-        if(collisionSpeedLimit <= 0.05D || trafficSpeedLimit <= 0.05D) trafficBlockedCommands.add(commandKey);
+        boolean planningBlocked = guidance.direction().lengthSqr() <= 1.0E-12D && pathState != null
+                && (pathState.obstacleDetourQueued || pathState.queuedSableRoute != null && !pathState.queuedSableRoute.finished());
+        if(collisionSpeedLimit <= 0.05D || trafficSpeedLimit <= 0.05D || planningBlocked) trafficBlockedCommands.add(commandKey);
         else trafficBlockedCommands.remove(commandKey);
         permittedSpeed = Math.max(0.0D, finite(permittedSpeed));
 
@@ -17852,6 +17986,15 @@ if (display != null
                 OrientationMath.pitchYawRollDegrees(root.logicalPose().orientation()));
     }
 
+    // Report the SCM graph's craft frame while physical control feedback retains the body frame
+    private Vec3 graphAttitudeDegrees(Telemetry telemetry){
+        if(!telemetry.available()) return Vec3.ZERO;
+        ServerSubLevel root = rootSubLevel != null ? rootSubLevel : containingServerSubLevel();
+        if(root == null) return Vec3.ZERO;
+        var frame = new ScmAttitudeControl.Target(controllerForwardRoot(), controllerUpRoot());
+        return OrientationMath.pitchYawRollDegrees(new Quaterniond(root.logicalPose().orientation()).mul(frame.rotation()));
+    }
+
     // Get the assembly center vel
     private Vec3 assemblyCenterVel(ServerSubLevel root, Vec3 fallback) {
         Vec3 weightedVelocity = Vec3.ZERO;
@@ -19099,7 +19242,7 @@ if (display != null
         CruiseHold hold = cruiseHolds.get(commandKey);
         if(hold == null) return targetPosition;
         Vec3 position = telemetry.position();
-        boolean retarget = hold.target().distanceToSqr(targetPosition) > 1.0D;
+        boolean retarget = !"ship_follow".equals(command.type()) && hold.target().distanceToSqr(targetPosition) > 1.0D;
         boolean near = horizontalDistance(position, targetPosition) <= hold.releaseDistance();
         boolean direct = false;
         if(near){
@@ -19182,6 +19325,8 @@ if (display != null
             if(ctx == null || !route.acquireEntry(cachedShipHullBounds(current.position(), ctx).worldBoundsAt(current.position(), 0)))
                 return liveNavigationGuidanceUnprotected(key, telemetry, command, route.entry());
         }
+        NavigationGuidance bypass = authoredObstacleGuidance(key, telemetry, command, route);
+        if(bypass != null) return bypass;
         publishRouteTrafficIntent(key, telemetry, command);
         double lookahead = Math.max(0.5D, Math.min(2.0D, telemetry.velocity().length() * 0.5D));
         WaypointSpline.TrackingTarget tracking = isControlMode(ScmBuiltinControlModes.AIRSHIP_ID)
@@ -19204,6 +19349,47 @@ if (display != null
         Vec3 direction = normalize(route.forward(0.5D), tracking.tangent());
         return new NavigationGuidance(direction, tracking.position(), 0.25D, false,
                 route.finalLeg(), false, normalize(delta, direction), false, 0.0D, 0.0D, true);
+    }
+
+    // Follow a validated bypass in order, then recapture the original dock lane at its retained merge
+    private @Nullable NavigationGuidance authoredObstacleGuidance(String key, Telemetry telemetry,
+            ActiveShipCommand command, SplineRouteTraversal route){
+        NavigationPathState state = navigationPathStates.get(key);
+        if(state == null || usesGroundNavigation() || !canBypassDockLane()) return null;
+        CollisionScanContext ctx = collisionScanContext();
+        if(ctx == null) return NavigationGuidance.stopped(telemetry.position());
+        HullBounds hull = cachedShipHullBounds(telemetry.position(), ctx);
+        if(state.obstacleDetourQueued && state.obstacleDetourBlocker != null){
+            NavigationGuidance pending = advanceObstacleDetour(key, telemetry, command, state, ctx, hull,
+                    rootDirectionToWorld(controllerForwardRoot()), false, state.obstacleDetourBlocker, ctx.level().getGameTime());
+            if(pending != null) return reactiveOverride(pending);
+        }
+        if(!state.hasTemporaryRoutePrefix()) return null;
+        Vec3 previousPosition = state.previousRoutePosition;
+        state.updateOrderedRouteProgress(telemetry.position(), false, Math.max(0.5D, hull.horizontalRadius()));
+        state.advanceOverlappedRoute(telemetry.position(), hull, false, 0.1D, true);
+        if(!state.hasTemporaryRoutePrefix()){
+            if(route.resumeAfterBypass(previousPosition, telemetry.position(), state.scheduleSplineSegment,
+                    state.minimumScheduleSplineFraction, 0.25D)){
+                navigationPathStates.remove(key);
+                blockedApproachSince.remove(key);
+                controller.setChanged();
+                return null;
+            }
+            state.waypointIndex = Math.max(0, state.scheduleSplineResumeWaypoint - 1);
+            state.invalidateRouteSegmentValidation();
+        }
+        Vec3 target = state.waypoints.get(state.waypointIndex);
+        if(state.sableRouteSegment(telemetry.position(), target, ctx, hull, false, sableRouteSafety(hull, false),
+                ctx.level().getGameTime()).result() != SablePathfinder.TraversalResult.CLEAR){
+            state.nextDetourTick = Long.MIN_VALUE;
+            NavigationGuidance repair = advanceObstacleDetour(key, telemetry, command, state, ctx, hull,
+                    rootDirectionToWorld(controllerForwardRoot()), false, target, ctx.level().getGameTime());
+            return repair == null ? NavigationGuidance.stopped(telemetry.position()) : reactiveOverride(repair);
+        }
+        Vec3 direction = normalize(target.subtract(telemetry.position()), Vec3.ZERO);
+        releaseScheduleSplineConstraint();
+        return new NavigationGuidance(direction, target, 0.6D, false, true, true, direction, true);
     }
 
     // Resolve route ownership and recovery before applying opted-in avoidance
@@ -19344,7 +19530,9 @@ if (display != null
         // again above and may never silently fall through to an unrelated destination route.
         if (state != null && state.hasSableRoute() && !state.precomputedScheduleRoute
                 && (state.plannedTarget == null
-                || state.plannedTarget.distanceToSqr(target) > localStep * localStep)) {
+                || state.plannedTarget.distanceToSqr(target) > localStep * localStep
+                && !("ship_follow".equals(command.type()) && state.hasCommittedObstacleDetour()
+                && ObstacleDetourPlanner.compatibleTarget(state.routeStartPosition, state.plannedTarget, target)))) {
             state.clearSableRoute();
         }
         if (state != null && state.hasSableRoute()) {
@@ -19788,7 +19976,7 @@ if (display != null
             }
             // Airships hold their position instead of chasing a search frontier that changes between ticks
             if(isControlMode(ScmBuiltinControlModes.AIRSHIP_ID) && !state.queuedSableRoute.finished())
-                return NavigationGuidance.stopped(position);
+                return NavigationGuidance.blocked(position, direct);
             Vec3 queuedTarget = state.queuedRouteTrackingTarget(
                     position, groundVehicle, Math.max(localStep, scanRange * 0.25D));
             if (queuedTarget != null) {
@@ -20266,7 +20454,8 @@ if (display != null
                 ctx.includeWorldBlocks(), true, ctx.excludedSubLevelIds(), COLLISION_NAVIGATION_PROBES_PER_BOUNDS);
         SablePathfinder.Validator validator = SablePathfinder.budgetedCompoundCollisionValidator(options,
                 query -> hull.worldBoundsAt(query.start(), COLLISION_HULL_MARGIN, groundVehicle),
-                COLLISION_HULL_MARGIN, SABLE_ROUTE_COLLISION_BUDGET);
+                COLLISION_HULL_MARGIN, SABLE_ROUTE_COLLISION_BUDGET,
+                query -> !groundVehicle && query.start().distanceToSqr(position) <= 1.0E-8D);
         // Retain the same capability snapshot as the queued hull geometry.
         ScmAdaptiveStateModel routeModel = adaptiveStateModel;
         Set<String> routeTranslationActions = additionalTranslationActions;
@@ -22361,6 +22550,15 @@ if (display != null
                 && (activeCommands.containsKey(key) || completedCommands.contains(key))) {
             return;
         }
+        if(!command.disabled() && !"scm_arrival_hold".equals(command.id())
+                && ScmCommandRouting.releasesArrivalHover(command.type())){
+            for(String type : List.of("ship_hover", "ship_brake", "ship_hold_yaw")){
+                String held = commandKey("scm_arrival_hold", type);
+                activeCommands.remove(held);
+                lastIssuedCommands.remove(held);
+                completedCommands.remove(held);
+            }
+        }
         if(!command.disabled()){
             for(var active : new ArrayList<>(activeCommands.entrySet())){
                 if(active.getKey().equals(key)
@@ -22501,8 +22699,8 @@ if (display != null
             boolean reached = command.angleHold()
                     ? angleHoldFeedback(command, telemetry).reached(ANGLE_TOLERANCE_DEGREES, ANGULAR_VELOCITY_TOLERANCE)
                     : switch (command.type()) {
-                case "ship_climb" -> Math.abs(command.targetY() - telemetry.position().y) <= POSITION_TOLERANCE
-                    && Math.abs(telemetry.velocity().y) <= LINEAR_VELOCITY_TOLERANCE;
+                case "ship_climb" -> Math.abs(command.targetY() - telemetry.position().y)
+                        <= Math.max(POSITION_TOLERANCE, command.tolerance());
                 case "ship_face" -> faceTargetReached(telemetry, command);
                 case "ship_dock" -> {
                     Telemetry targetTelemetry = commandTargetTelemetry(telemetry, command);
@@ -22513,9 +22711,7 @@ if (display != null
                 }
                 case "ship_navigate" -> {
                     Telemetry targetTelemetry = commandTargetTelemetry(telemetry, command);
-                    yield commandTargetReached(targetTelemetry, command)
-                            && (authored != null || command.targetDirection().lengthSqr() <= 1.0E-12D
-                            || dockingDirectionReached(command));
+                    yield commandTargetReached(targetTelemetry, command);
                 }
                 case "ship_hover" -> true;
                 case "ship_stabilize" ->
@@ -22537,6 +22733,23 @@ if (display != null
             };
             if (reached) {
                 completeCommand(command);
+                if(ScmCommandRouting.completesIntoHover(command.type())){
+                    activeCommands.remove(key);
+                    navigationPathStates.remove(key);
+                    positionIntegralErrors.remove(key);
+                    groundSteeringControls.remove(key);
+                    aircraftNavigationStates.remove(key);
+                    airshipAttitudeHoldTargets.remove(key);
+                    routeTrafficIntents.remove(key);
+                    routeTrafficDecisions.remove(key);
+                    releaseScheduleSplineConstraint(key);
+                    if(authoredDockRoutes.remove(key) != null){ authoredCorridors.remove(key); releaseApproachCorridor(); }
+                    if(activeCommands.values().stream().noneMatch(active -> isTranslationTarget(active.type())
+                            || "ship_climb".equals(active.type()))){
+                        for(String type : List.of("ship_hover", "ship_brake", "ship_hold_yaw"))
+                            registerCommand(ActiveShipCommand.strength("scm_arrival_hold", type, 1.0D));
+                    }
+                }
                 if("ship_decelerate".equals(command.type())) activeCommands.remove(key);
                 // Completion fires once; residual damping remains until a movement command releases it
                 if("ship_brake".equals(command.type()) || "ship_hold_yaw".equals(command.type())){
@@ -23181,10 +23394,9 @@ if (display != null
                 && !isDockWaitProvisioning(command.id());
     }
 
-    // Keep dock queue and landing-zone provisioning on their existing reactive control path.
+    // Keep landing-zone parking reactive while queued transit may find a safe route to its holding point.
     private static boolean isDockWaitProvisioning(String commandId) {
-        return "shipping_schedule_queue_hover".equals(commandId)
-                || "shipping_schedule_park".equals(commandId)
+        return "shipping_schedule_park".equals(commandId)
                 || "shipping_schedule_park_hold".equals(commandId);
     }
 
@@ -23371,7 +23583,8 @@ if (blockEntity instanceof ThrusterBlockEntity
 
     // Bind multiblock engines once through the block that produces their thrust
     private static boolean delegatedThrustPart(@Nullable BlockEntity blockEntity){
-        return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver vector
+        return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.GroupedThrustSource group && !group.isThrustController()
+                || blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.VectorThrustReceiver vector
                 && vector.controllerThrustDelegated();
     }
 
@@ -25617,7 +25830,7 @@ if (level != null && !transmission.isRemoved()
         // Check if this is available
         @Override
         public final boolean isAvailable(){
-            return SablePhysicsBodyApi.isBlockEntityLoaded(blockEntity);
+            return SablePhysicsBodyApi.isBlockEntityLoaded(blockEntity) && !delegatedThrustPart(blockEntity);
         }
 
         // Mark the applied
@@ -25774,7 +25987,9 @@ if (level != null && !transmission.isRemoved()
                 core = thruster.getVectorCoreForcePosition();
             }
 // End consumer integration: addon_ShipControlModuleRuntime_29
-            return core == null ? super.localForcePosition() : core;
+            if(core != null) return core;
+            return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.GroupedThrustSource group
+                    ? group.controlledThrustPosition() : super.localForcePosition();
         }
 
         // Reserved native throttle authority
@@ -25793,6 +26008,11 @@ if (level != null && !transmission.isRemoved()
         private float liveShipMaximumThrottle;
         // Has live ship maximum throttle
         private boolean hasLiveShipMaximumThrottle;
+
+        private int controlledMembers(){
+            return blockEntity instanceof com.rieno.gadgetsandgizmos.lib.control.GroupedThrustSource group
+                    ? Math.max(1,group.controlledThrustMembers()) : 1;
+        }
 
         // Initialize the direct actuator
         private DirectActuator(BlockEntity blockEntity, BlockEntityPropeller propeller,
@@ -25889,7 +26109,7 @@ else{
         // Read the direct actuator
         @Override
         public Reading read() {
-            return new Reading(speed(), propeller.getScaledThrust(), propeller.isActive());
+            return new Reading(speed(), propeller.getScaledThrust() * controlledMembers(), propeller.isActive());
         }
 
         // Get the local force direction
@@ -25920,7 +26140,7 @@ else{
         public double theoreticalMaxThrust() {
 // Consumer integration: addon_ShipControlModuleRuntime_26
 if (blockEntity instanceof ThrusterBlockEntity thruster) {
-                return thruster.getAvailableMaximumScaledThrust();
+                return thruster.getAvailableMaximumScaledThrust() * controlledMembers();
             }
 // End consumer integration: addon_ShipControlModuleRuntime_26
 
@@ -25933,7 +26153,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster) {
         public double liveMaximumThrust(ShipControlMap.PropulsionUnit unit) {
 // Consumer integration: addon_ShipControlModuleRuntime_27
 if (blockEntity instanceof ThrusterBlockEntity thruster) {
-                return thruster.getAvailableMaximumScaledThrust();
+                return thruster.getAvailableMaximumScaledThrust() * controlledMembers();
             }
 // End consumer integration: addon_ShipControlModuleRuntime_27
 

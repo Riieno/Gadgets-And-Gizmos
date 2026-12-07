@@ -277,6 +277,10 @@ public class ThrusterBlock extends CTDirectionalBlock implements EntityBlock, Sp
             return ItemInteractionResult.SUCCESS;
         }
 
+        if(thruster.isFocusedMode() && ThrusterBlockEntity.canUseAsSolidFuel(stack)){
+            if(level.isClientSide) return ItemInteractionResult.SUCCESS;
+            return thruster.tryInsertSolidFuel(player,stack) ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
         if (thruster.isFocusedMode()) {
             if (FluidUtil.getFluidContained(stack).filter(fluid -> !fluid.isEmpty()).isPresent()
                     || ThrusterBlockEntity.canUseAsSolidFuel(stack)) {
@@ -425,8 +429,9 @@ public class ThrusterBlock extends CTDirectionalBlock implements EntityBlock, Sp
         }
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof ThrusterBlockEntity thrusterBE) {
+            ThrusterMultiblocks.changed(thrusterBE);
             thrusterBE.updateSignal();
-            boolean powered = level.hasNeighborSignal(pos);
+            boolean powered = thrusterBE.getClusterSignalStrength() > 0;
             if (state.getValue(POWERED) != powered) {
                 level.setBlock(pos, state.setValue(POWERED, powered), 2);
             }

@@ -349,4 +349,56 @@ tasks.named('check') { setDependsOn([]) }
 
 apply from: file('gradle/accDisplayStackChecks.gradle')
 
+if(providers.gradleProperty('creative_controller_bearing_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/creativeControllerBearingChecks.gradle')
+}
+
+if(providers.gradleProperty('acc_mount_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/accMountServerChecks.gradle')
+}
+
+if(providers.gradleProperty('graph_incremental_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: 'gradle/graphIncrementalServerChecks.gradle'
+}
+
+if(providers.gradleProperty('smart_battery_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/smartBatteryChecks.gradle')
+}
+
 apply from: file('gradle/navigationWaypointChecks.gradle')
+
+if(providers.gradleProperty('config_placement_server_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/configPlacementServerChecks.gradle')
+}
+
+if(providers.gradleProperty('autopilot_server_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/autopilotServerChecks.gradle')
+}
+
+apply from: file('gradle/themePresetChecks.gradle')
+
+if(providers.gradleProperty('thruster_multiblock_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/thrusterMultiblockChecks.gradle')
+}
+
+if(providers.gradleProperty('thruster_plume_client_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/thrusterPlumeClientChecks.gradle')
+}
+
+apply from: file('gradle/accFeatureChecks.gradle')
+
+if(providers.gradleProperty('wireless_feature_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/wirelessFeatureServerChecks.gradle')
+}
+
+if(providers.gradleProperty('tablet_media_client_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/tabletMediaClientChecks.gradle')
+}
+
+if(providers.gradleProperty('graph_observation_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: new File(file(library_project_dir), 'gradle/graph-observation-game-checks.gradle')
+}
+
+if(providers.gradleProperty('acc_issue_server_checks').map { it.toBoolean() }.getOrElse(false)){
+    apply from: file('gradle/accIssueServerChecks.gradle')
+}

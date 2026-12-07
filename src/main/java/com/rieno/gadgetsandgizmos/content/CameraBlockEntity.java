@@ -138,6 +138,7 @@ public final class CameraBlockEntity extends SyncedBlockEntity implements com.ri
         double nextCount = Double.isFinite(count) ? Math.clamp(count, 0, ViewRayBudget.MAX_PER_SECOND) : 0;
         double nextPan = ViewRig.wrapPan(pan);
         double nextTilt = Double.isFinite(tilt) ? Math.clamp(tilt, -135, 135) : 0;
+        boolean aimChanged = this.mode != mode || nextPan != graphPan || nextTilt != graphTilt;
         boolean changed = maxRayLength != nextLength || raysPerSecond != nextCount || !this.filter.equals(filter)
                 || this.mode != mode || this.orientation != orientation || this.autoTracking != autoTracking
                 || this.lockTarget != lockTarget;
@@ -148,7 +149,7 @@ public final class CameraBlockEntity extends SyncedBlockEntity implements com.ri
         maxRayLength = nextLength;
         raysPerSecond = nextCount;
         this.filter = filter;
-        if(this.mode != mode || nextPan != graphPan || nextTilt != graphTilt){
+        if(aimChanged){
             changed |= overrideMode != null;
             overrideMode = null;
         }
@@ -156,7 +157,8 @@ public final class CameraBlockEntity extends SyncedBlockEntity implements com.ri
         graphTilt = nextTilt;
         this.mode = mode;
         this.orientation = orientation;
-        if(!controlled && overrideMode == null && mode == ViewRig.Mode.MANUAL){
+        if(!controlled && overrideMode == null && mode == ViewRig.Mode.MANUAL
+                && aimChanged){
             changed |= rig.pan() != nextPan || rig.tilt() != nextTilt;
             rig.aim(nextPan, nextTilt);
         }
@@ -245,6 +247,10 @@ public final class CameraBlockEntity extends SyncedBlockEntity implements com.ri
             ViewRig.Angles angles = viewAngles(0);
             rig.aim(angles.pan(), angles.tilt());
             stopTracking();
+        }
+        if(!controlled && this.controlled && effectiveMode() != ViewRig.Mode.SENTRY){
+            overrideMode = ViewRig.Mode.MANUAL;
+            setChanged();
         }
         this.controlled = controlled;
         if(isViewAvailable()) sendData();

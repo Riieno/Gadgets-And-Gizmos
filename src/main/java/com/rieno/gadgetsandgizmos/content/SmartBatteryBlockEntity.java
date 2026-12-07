@@ -8,6 +8,8 @@ import com.rieno.gadgetsandgizmos.lib.inventory.ResourceRouting;
 import com.rieno.gadgetsandgizmos.lib.create.ConnectedVaultBlockEntity;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.rieno.gadgetsandgizmos.lib.power.LongEnergyStorage;
+import com.rieno.gadgetsandgizmos.lib.power.DistributedEnergyStorage;
+import com.rieno.gadgetsandgizmos.lib.power.EnergyOutputRouter;
 import com.rieno.gadgetsandgizmos.lib.inventory.TransferMeter;
 import com.rieno.gadgetsandgizmos.lib.inventory.TransferTrackedStorage;
 import com.rieno.gadgetsandgizmos.lib.power.ConnectorOutputLimits;
@@ -79,7 +81,7 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
         // Saved controller links can be resolved after the members have a world
         synchronizePowerGrid();
         SmartBatteryBlockEntity root = controller();
-        if(root != this){
+        if(root != this && !chargingItems.isEmpty()){
             // Preserve row direction and retain overflow locally until a controller slot becomes available
             for(int slot = 0; slot < chargingItems.getSlots(); slot++){
                 var stack = chargingItems.getStackInSlot(slot);
@@ -95,11 +97,16 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
         }
         var resources = root.networkResources();
         chargingItems.tick(resources);
-        com.rieno.gadgetsandgizmos.lib.power.EnergyTransfer.supplyAdjacent(level, worldPosition, resources);
+        root.outputs.tick(level, root.members(), resources);
     }
 
     private long energy;
     private final IEnergyStorage energyHandler = new CombinedEnergyStorage();
+    private final DistributedEnergyStorage<SmartBatteryBlockEntity> distributedEnergy = new DistributedEnergyStorage<>(
+            this::members, member -> member.energy, (member, value) -> { member.energy = value; changed(member); },
+            count -> capacity((int)count));
+    private final EnergyOutputRouter outputs = new EnergyOutputRouter();
+    private long energySyncTick = Long.MIN_VALUE;
 
     private final MountedTabletState tabletState = new MountedTabletState();
 
@@ -145,14 +152,14 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
     public long getLongEnergyStored() {
         SmartBatteryBlockEntity controller = getControllerBE() instanceof SmartBatteryBlockEntity smart
                 ? smart : this;
-        return controller.storedEnergy();
+        return controller.distributedEnergy.getEnergyStored();
     }
 
     // Get the exact multiblock capacity beyond the integer capability limit
     public long getLongCapacity() {
         SmartBatteryBlockEntity controller = getControllerBE() instanceof SmartBatteryBlockEntity smart
                 ? smart : this;
-        return capacity(controller.members().size());
+        return controller.distributedEnergy.getMaxEnergyStored();
     }
 
     // Receive exact FE through the controller
@@ -196,6 +203,8 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
         super.read(tag, provider, clientPacket);
         energy = Math.max(0L, tag.getLong(ENERGY_TAG));
+        distributedEnergy.invalidate();
+        controller().distributedEnergy.invalidate();
         connectorOutputLimits.read(tag.getCompound("PowerGridOutputs"));
         tabletState.read(tag);
         if(tag.contains("ChargingItems")) chargingItems.deserializeNBT(provider, tag.getCompound("ChargingItems"));
@@ -246,18 +255,6 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
         return SINGLE_CAPACITY + added;
     }
 
-    // Get exact stored energy across the loaded multiblock members
-    private long storedEnergy() {
-        return storedEnergy(members());
-    }
-
-    // Sum the same loaded membership already captured for this transfer
-    private long storedEnergy(List<SmartBatteryBlockEntity> members){
-        long stored = 0L;
-        for(SmartBatteryBlockEntity member : members) stored += member.energy;
-        return stored;
-    }
-
     // Set the custom battery large-model property
     private void updateLargeState(boolean large, int flags) {
         if (level == null || level.isClientSide) return;
@@ -269,7 +266,8 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
     // Mark one member after an energy mutation
     private static void changed(SmartBatteryBlockEntity battery) {
         battery.setChanged();
-        if (battery.level != null) {
+        if (battery.level != null && battery.energySyncTick != battery.level.getGameTime()) {
+            battery.energySyncTick = battery.level.getGameTime();
             battery.level.sendBlockUpdated(battery.worldPosition, battery.getBlockState(),
                     battery.getBlockState(), 2);
         }
@@ -284,24 +282,8 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
     private long receiveExactEnergy(long maximum, boolean simulate) {
         if (maximum <= 0L) return 0L;
         if(!simulate) synchronizePowerGrid();
-        List<SmartBatteryBlockEntity> members = members();
-        long totalCapacity = capacity(members.size());
-        long accepted = Math.min(maximum, Math.max(0L, totalCapacity - storedEnergy(members)));
-        if (simulate || accepted <= 0L) return accepted;
-        long remaining = accepted;
-        long memberCapacity = Math.max(SINGLE_CAPACITY,
-                (totalCapacity + members.size() - 1L) / members.size());
-        for (SmartBatteryBlockEntity member : members) {
-            long inserted = Math.min(remaining, Math.max(0L, memberCapacity - member.energy));
-            if (inserted <= 0L) continue;
-            member.energy += inserted;
-            remaining -= inserted;
-            changed(member);
-            if (remaining == 0L) break;
-        }
-        long inserted = accepted - remaining;
-        transferMeter.record(inserted, 0);
-        refreshPowerGrid();
+        long inserted = distributedEnergy.receiveEnergy(maximum, simulate);
+        if(!simulate && inserted > 0){ transferMeter.record(inserted, 0); refreshPowerGrid(); }
         return inserted;
     }
 
@@ -309,22 +291,15 @@ public class SmartBatteryBlockEntity extends ConnectedVaultBlockEntity implement
     private long extractExactEnergy(long maximum, boolean simulate) {
         if (maximum <= 0L) return 0L;
         if(!simulate) synchronizePowerGrid();
-        List<SmartBatteryBlockEntity> members = members();
-        long extracted = Math.min(maximum, storedEnergy(members));
-        if (simulate || extracted <= 0L) return extracted;
-        long remaining = extracted;
-        for (SmartBatteryBlockEntity member : members) {
-            long removed = Math.min(remaining, member.energy);
-            if (removed <= 0L) continue;
-            member.energy -= removed;
-            remaining -= removed;
-            changed(member);
-            if (remaining == 0L) break;
-        }
-        long removed = extracted - remaining;
-        transferMeter.record(0, removed);
-        refreshPowerGrid();
+        long removed = distributedEnergy.extractEnergy(maximum, simulate);
+        if(!simulate && removed > 0){ transferMeter.record(0, removed); refreshPowerGrid(); }
         return removed;
+    }
+
+    @Override public void invalidate(){
+        outputs.invalidate();
+        distributedEnergy.invalidate();
+        super.invalidate();
     }
 
     // Expose the controller's distributed FE storage

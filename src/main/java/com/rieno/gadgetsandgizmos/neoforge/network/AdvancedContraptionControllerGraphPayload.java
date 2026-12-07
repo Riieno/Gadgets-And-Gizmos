@@ -122,7 +122,8 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 return;
             }
             boolean persistPortable = false;
-            if(!payload.action().startsWith("lua_") && !payload.action().startsWith("target_preview") && context.player() instanceof ServerPlayer player){
+            if(!payload.action().startsWith("lua_") && !payload.action().startsWith("target_preview")
+                    && !payload.action().startsWith("function_disk_") && context.player() instanceof ServerPlayer player){
                 com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.author(controller, player);
             }
             // ------------------------------------DRAFTS / VALIDATION------------------------------------
@@ -130,6 +131,20 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     && context.player().containerMenu instanceof AdvancedContraptionControllerMenu menu
                     && menu.getMenuConfigTargetBlockEntity() == controller) menu.resetScmPublication();
             switch (payload.action()) {
+                case "function_disk_catalog", "function_disk_save", "function_disk_import" -> {
+                    if(context.player() instanceof ServerPlayer player){
+                        var result = com.rieno.gadgetsandgizmos.content.advanced.AccDiskFunctions.handle(
+                                controller, player, payload.action(), payload.graph(), payload.argument());
+                        if(result != null) CTPayloadTransfers.CHANNEL.sendToPlayer(player, new AdvancedControllerFilesPayload(payload.target(), result));
+                    }
+                }
+                case "sound_targets" -> {
+                    if(context.player() instanceof ServerPlayer player) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                            new AdvancedControllerStoredTargetsPayload(payload.target(), controller.soundTargetsSnapshot(payload.argument())));
+                }
+                case "generate_pulse" -> {
+                    if(context.player() instanceof ServerPlayer player) controller.generateGraphPulse(payload.argument(), player.getUUID());
+                }
                 case "target_preview" -> {
                     if(context.player() instanceof ServerPlayer player){
                         var sources = com.rieno.gadgetsandgizmos.content.ControllerTargetPreview.sources(controller, player);
@@ -272,7 +287,8 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                             controller.getDraftGraph().revision(), false, false, res.diagnostics());
                 }
                 case "apply" -> {
-                    boolean applied = controller.applyDraft();
+                    boolean saved = !(com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get()) || controller.existingGraphCollaboration() == null || saveControllerDraft(controller, payload, controller.storedDraftRevision());
+                    boolean applied = saved && controller.applyDraft();
 // Consumer integration: addon_AdvancedContraptionControllerGraphPayload_1
 // End consumer integration: addon_AdvancedContraptionControllerGraphPayload_1
 
@@ -296,6 +312,7 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                             saved && !applied ? controller.getGraphDiagnostics() : List.of());
                 }
                 case "save_apply_close" -> {
+                    if(com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get() && controller.existingGraphCollaboration() != null) break;
                     int currentRevision = controller.getDraftGraph().revision();
                     boolean saved = saveControllerDraft(controller, payload, currentRevision);
                     boolean applied = saved && controller.applyDraft();
@@ -465,6 +482,15 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     sendScmConfiguration(context, payload.target(), controller, false);
                     sendGraphActionResult(context, payload.target(), payload.requestId(), changed,
                             changed ? "Ship access updated" : "Ship access could not be updated",
+                            controller.getDraftGraph().revision(), false, false, List.of());
+                }
+                case "scm_permissions_public_shops" -> {
+                    boolean changed = context.player() instanceof ServerPlayer player
+                            && payload.graph().contains("Enabled", Tag.TAG_BYTE)
+                            && ShipPermissions.setPublicShops(player, controller, payload.graph().getBoolean("Enabled"));
+                    sendScmConfiguration(context, payload.target(), controller, false);
+                    sendGraphActionResult(context, payload.target(), payload.requestId(), changed,
+                            changed ? "Public shop access updated" : "Public shop access could not be updated",
                             controller.getDraftGraph().revision(), false, false, List.of());
                 }
                 case "scm_permissions_transfer" -> {
@@ -689,7 +715,9 @@ if (persistPortable && context.player().containerMenu instanceof com.rieno.gadge
             return false;
         }
         if(scm != null && !controller.canApplyScmConfigurationProfile(ScmConfigurationProfile.fromTag(scm))) return false;
-        if (!controller.saveDraft(AdvancedGraphDocument.fromTag(payload.graph()), revision)) return false;
+        var room = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get() ? controller.existingGraphCollaboration() : null;
+        var graph = room == null ? AdvancedGraphDocument.fromTag(payload.graph()) : room.snapshotGraph(controller.storedDraftRevision());
+        if (!controller.saveDraft(graph, room == null ? revision : controller.storedDraftRevision())) return false;
         return scm == null || controller.replaceScmConfigurationProfile(ScmConfigurationProfile.fromTag(scm));
     }
 

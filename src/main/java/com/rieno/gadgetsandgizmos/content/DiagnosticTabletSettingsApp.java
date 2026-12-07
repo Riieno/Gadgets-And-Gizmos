@@ -74,6 +74,33 @@ public final class DiagnosticTabletSettingsApp {
         String val = action.arguments().getOrDefault("value", "").strip();
         TabletActionHandler.Result res = switch (action.actionId()) {
             case "refresh", "select" -> quietSuccess();
+            case "device_remove" -> {
+                if(val.startsWith("wireless:")){
+                    try{ com.rieno.gadgetsandgizmos.lib.device.WirelessDevices.get(ctx.player().server).unbind(UUID.fromString(val.substring(9)), tabletId); }
+                    catch(IllegalArgumentException ignored){}
+                }else if(val.startsWith("camera:")){
+                    String key = val.substring(7); var app = DiagnosticTabletData.appId("cctv");
+                    database.updateApp(tabletId, app, data -> {
+                        var bindings = com.rieno.gadgetsandgizmos.lib.view.ViewSourceBindings.fromTag(data.getList("CameraSources", net.minecraft.nbt.Tag.TAG_COMPOUND)).remove(key);
+                        data.put("CameraSources", bindings.toTag()); if(key.equals(data.getString("SelectedCamera"))) data.remove("SelectedCamera"); return data;
+                    });
+                }else if(val.startsWith("selection:")){
+                    int sep = val.indexOf('|', 10); var app = sep < 0 ? null : ResourceLocation.tryParse(val.substring(10, sep));
+                    if(app != null) DiagnosticTabletAppStorage.removeSelection(ctx.player().server, tabletId, app, val.substring(sep + 1));
+                }else if(val.startsWith("channel:")){
+                    String id = val.substring(8);
+                    database.updateApp(tabletId, DiagnosticTabletData.appId("redstone_link"), data -> {
+                        var channels = data.getList("Channels", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                        channels.removeIf(raw -> { var channel = DiagnosticTabletData.RedstoneLinkChannel.fromTag((CompoundTag)raw); return channel != null && id.equals(channel.id().toString()); }); data.put("Channels", channels); data.getCompound("Cards").remove(id); return data;
+                    });
+                }else if(val.startsWith("app:")){
+                    int sep = val.indexOf('|', 4);
+                    var app = sep < 0 ? null : ResourceLocation.tryParse(val.substring(4, sep));
+                    if(app != null) DiagnosticTabletAppStorage.removeBinding(ctx.player().server, tabletId, app, val.substring(sep + 1));
+                }
+                DiagnosticTabletRdpApp.updateDeviceHosts(ctx);
+                yield quietSuccess();
+            }
             case "tablet_rename" -> {
                 if (val.isBlank()) yield failure(Component.translatable("createthrusters.text.enter_a_tablet_name"));
                 String name = val.substring(0, Math.min(48, val.length()));
@@ -157,6 +184,31 @@ public final class DiagnosticTabletSettingsApp {
             apps.add(app);
         }
         root.put("Apps", apps);
+        ListTag devices = new ListTag();
+        for(var device : com.rieno.gadgetsandgizmos.lib.device.WirelessDevices.get(server).devices(tabletId)){
+            var row = new CompoundTag(); row.putString("Key", "wireless:" + device.id()); row.putString("Name", device.name() + " " + device.id().toString().substring(0, 8)); row.putString("Type", device.type()); devices.add(row);
+        }
+        for(var app : TabletAppRegistry.apps()){
+            for(var binding : DiagnosticTabletAppStorage.bindings(server, tabletId, app.id())){
+                var row = new CompoundTag(); row.putString("Key", "app:" + app.id() + "|" + DiagnosticTabletAppStorage.key(binding));
+                row.putString("Name", binding.label()); row.putString("Type", app.title().getString()); devices.add(row);
+            }
+        }
+        for(var app : TabletAppRegistry.apps()){
+            for(var binding : DiagnosticTabletAppStorage.selections(server, tabletId, app.id())){
+                var row = new CompoundTag(); row.putString("Key", "selection:" + app.id() + "|" + DiagnosticTabletAppStorage.key(binding));
+                row.putString("Name", binding.label()); row.putString("Type", app.title().getString()); devices.add(row);
+            }
+        }
+        var cameras = com.rieno.gadgetsandgizmos.lib.view.ViewSourceBindings.fromTag(database.app(tabletId, DiagnosticTabletData.appId("cctv")).getList("CameraSources", net.minecraft.nbt.Tag.TAG_COMPOUND));
+        for(var camera : cameras.entries()){
+            var row = new CompoundTag(); row.putString("Key", "camera:" + camera.key()); row.putString("Name", camera.name()); row.putString("Type", "CCTV"); devices.add(row);
+        }
+        for(var raw : database.app(tabletId, DiagnosticTabletData.appId("redstone_link")).getList("Channels", net.minecraft.nbt.Tag.TAG_COMPOUND)){
+            var channel = DiagnosticTabletData.RedstoneLinkChannel.fromTag((CompoundTag)raw); if(channel == null) continue;
+            var row = new CompoundTag(); row.putString("Key", "channel:" + channel.id()); row.putString("Name", channel.label()); row.putString("Type", "Redstone Link"); devices.add(row);
+        }
+        root.put("BoundDevices", devices);
         ListTag notificationCounts = new ListTag();
         for (ResourceLocation appId : installed) {
             int count = TabletNotifications.count(tabletId, appId);

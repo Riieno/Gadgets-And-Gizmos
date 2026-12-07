@@ -1,0 +1,404 @@
+{
+  "version": 2,
+  "title": "Graph Features",
+  "screen": "createthrusters:acc/main_graph",
+  "block": "createthrusters:advanced_contraption_controller",
+  "trigger": "manual",
+  "priority": 0,
+  "revision": 1,
+  "sandbox": {},
+  "overlay": {},
+  "steps": [
+    {
+      "id": "step_1",
+      "title": "Groups",
+      "body": "To create colored groups of nodes, select the nodes you want in the group then press [CTRL] + [G] to group them.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.1484375,
+        "y": 0.159214195454085,
+        "width": 0.34,
+        "gui_width": 358,
+        "gui_height": 126
+      },
+      "state": {
+        "host": {
+          "graph": "{Edges:[{FromNode:\"48740dc7-1b9f-4d3b-9603-fcce1be2a604\",FromPort:\"exec\",Id:\"7548ab64-a121-4d90-86b9-a9b06be8f981\",ToNode:\"a5658492-6403-4965-a4a1-0dcc7cf1e1fe\",ToPort:\"exec\"},{FromNode:\"ed9c8e24-6dac-4e52-8a8f-6d741aa8f07f\",FromPort:\"value\",Id:\"266f6884-8e7b-49e0-b5c2-733e56c45b4a\",ToNode:\"a5658492-6403-4965-a4a1-0dcc7cf1e1fe\",ToPort:\"value\"},{FromNode:\"08e308c2-02bf-4f11-aa43-96b4e260840f\",FromPort:\"value\",Id:\"169432af-9fb4-4a38-9581-25e2138bb193\",ToNode:\"ed9c8e24-6dac-4e52-8a8f-6d741aa8f07f\",ToPort:\"b\"},{FromNode:\"79e37c71-0e31-48e7-9936-351509c458fc\",FromPort:\"value\",Id:\"e865d626-b7cb-4968-9a1f-65895d13a801\",ToNode:\"ed9c8e24-6dac-4e52-8a8f-6d741aa8f07f\",ToPort:\"a\"}],Functions:[],Groups:[],LuaFunctions:[],Nodes:[{Data:{},Id:\"48740dc7-1b9f-4d3b-9603-fcce1be2a604\",Label:\"\",Type:\"event_tick\",X:-36.5d,Y:61.50840029218408d},{Data:{},Id:\"ed9c8e24-6dac-4e52-8a8f-6d741aa8f07f\",Label:\"\",Type:\"add\",X:137.0d,Y:167.5346968590212d},{Data:{AuthoredPortEdits:{\"input:default\":1b,\"input:type\":1b},Defaults:{default:{Payload:{Value:0.0d},Type:\"number\"},type:{Payload:{Value:\"integer\"},Type:\"string\"}},DynamicInputs:{default:\"number\",value:\"number\"},DynamicOutputs:{value:\"number\"},InputOptions:{type:[\"boolean\",\"integer\",\"float\",\"string\",\"direction\",\"frequency\",\"target\",\"list\",\"map\",\"player\",\"color\",\"any\",\"widget\",\"image\",\"worker\",\"entity\",\"task_request\",\"container_selector\",\"tag_filter\",\"item_filter\",\"fluid_filter\",\"item_payload\",\"failure_reason\",\"fluid_payload\",\"fe_payload\",\"position\",\"worker_group\"]},RegisteredVariable:\"variable\",Variable:\"variable\",VariableDefinition:1b,VariableType:\"integer\"},Id:\"a5658492-6403-4965-a4a1-0dcc7cf1e1fe\",Label:\"\",Type:\"variable_set\",X:316.0d,Y:113.53177501826156d},{Data:{AuthoredPortEdits:{\"input:max\":1b},Defaults:{max:{Payload:{Value:256.0d},Type:\"number\"}}},Id:\"08e308c2-02bf-4f11-aa43-96b4e260840f\",Label:\"\",Type:\"random_int\",X:-40.0d,Y:225.42731921110305d},{Data:{},Id:\"79e37c71-0e31-48e7-9936-351509c458fc\",Label:\"\",Type:\"constant_number\",X:-42.5d,Y:131.4390065741417d}],Notes:[],Revision:0,ScmActionFunctions:{},Template:\"\",Variables:{variable:{Payload:{Value:0.0d},Type:\"number\"}},Version:12,ViewportX:195.5f,ViewportY:133.53908f,ViewportZoom:1.0f}",
+          "tab": "main_graph",
+          "selected": [
+            "a5658492-6403-4965-a4a1-0dcc7cf1e1fe"
+          ],
+          "collapsed": [
+            "functions",
+            "controller",
+            "logic",
+            "math",
+            "data",
+            "ship_control",
+            "flight_control",
+            "let_it_walk",
+            "shipping_schedule",
+            "variables",
+            "events",
+            "profiler",
+            "flow",
+            "async",
+            "response",
+            "worker_bridge",
+            "hud"
+          ],
+          "browser_scroll": 0,
+          "library_collapsed": false,
+          "inspectors": []
+        },
+        "widgets": {
+          "widget/search_graph": {
+            "text": ""
+          },
+          "widget/search_nodes": {
+            "text": ""
+          }
+        }
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "selected",
+          "target": "event_tick",
+          "value": ""
+        },
+        {
+          "type": "selected",
+          "target": "constant_number",
+          "value": ""
+        },
+        {
+          "type": "selected",
+          "target": "random_int",
+          "value": ""
+        },
+        {
+          "type": "selected",
+          "target": "add",
+          "value": ""
+        },
+        {
+          "type": "selected",
+          "target": "variable_set",
+          "value": ""
+        },
+        {
+          "type": "keys_pressed",
+          "target": "CTRL",
+          "value": "G"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_428b12fe",
+      "title": "Groups",
+      "body": "Groups can be moved by dragging the opaque title bar, and resized from the bottom right corner.\n\nSetting a custom color for the group is done by clicking the \"Pipette\" icon in the top right of the title bar.\n\nGroups can be renamed by clicking on the name, renaming is done in place. Try it now.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.49765625,
+        "y": 0.17814484439065226,
+        "width": 0.34,
+        "gui_width": 482,
+        "gui_height": 158
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_f2ecb985",
+      "title": "Functions",
+      "body": "You can convert nodes and groups into functions.\nFunctions get their own sub-graph.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4966796875,
+        "y": 0.20229108571976986,
+        "width": 0.34,
+        "gui_width": 384,
+        "gui_height": 111
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_bc7b226a",
+      "title": "Functions",
+      "body": "Right click on the group",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.494921875,
+        "y": 0.20520812783586503,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "target_visible",
+          "target": "modal/context_menu",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_e6d3180f",
+      "title": "Functions",
+      "body": "Click \"Convert to Function\" to convert this group into a function.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "context_menu/convert_to_function",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.506640625,
+        "y": 0.23295388503516337,
+        "width": 0.34,
+        "gui_width": 361,
+        "gui_height": 106
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "context_menu/convert_to_function",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_a9dce4aa",
+      "title": "Functions",
+      "body": "The new function will open automatically for editing.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_91636655",
+      "title": "Functions",
+      "body": "Complete the function by adding an Exec port to the \"Outputs\" node",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "node/function_output",
+          "style": "spotlight"
+        },
+        {
+          "target": "modal/dropdown",
+          "style": "spotlight"
+        },
+        {
+          "target": "dropdown/exec",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5046875,
+        "y": 0.35931816606505895,
+        "width": 0.34,
+        "gui_width": 384,
+        "gui_height": 106
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "dropdown/exec",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_0d306f6e",
+      "title": "Functions",
+      "body": "Then wire up the diamonds.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "port/variable_set/out/exec",
+          "style": "both"
+        },
+        {
+          "target": "node/function_output",
+          "style": "both"
+        },
+        {
+          "target": "canvas",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "left",
+        "x": 0.644921875,
+        "y": 0.7209172873801005,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_429fef46",
+      "title": "Functions",
+      "body": "Return to the \"Main Graph\" when you're ready.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "tab/main_graph",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "clicked",
+          "target": "tab/main_graph",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_753b946d",
+      "title": "Functions",
+      "body": "That function will appear in the graph as a single node, with the inputs and outputs you define on the functions input/output nodes.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "node/function_call",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "above",
+        "x": 0.507421875,
+        "y": 0.3184102626990771,
+        "width": 0.34,
+        "gui_width": 358,
+        "gui_height": 122
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_b9911f1e",
+      "title": "Functions",
+      "body": "You can rename a function by hovering over its tab and clicking \"Edit\"",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "draw/stable/fill/1lzmpsf",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.3484375,
+        "y": 0.16833801645401567,
+        "width": 0.34,
+        "gui_width": 368,
+        "gui_height": 115
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_78eaca35",
+      "title": "Functions",
+      "body": "Functions are instanced and re-usable, you can find them in the node library, under \"User Library\".",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "node_browser",
+          "style": "spotlight"
+        },
+        {
+          "target": "browser/function:4689b743-76b5-4c20-85ef-88c14f904adc",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "right",
+        "x": 0.3197265625,
+        "y": 0.5286841586111659,
+        "width": 0.34,
+        "gui_width": 353,
+        "gui_height": 104
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    }
+  ],
+  "next": [],
+  "entry": false
+}

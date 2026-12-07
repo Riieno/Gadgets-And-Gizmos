@@ -1,0 +1,8 @@
+{
+  "selector": "createthrusters:speaker",
+  "properties": {
+    "sable:mass": 0.001,
+    "sable:friction": 0.5,
+    "sable:restitution": 0.1
+  }
+}

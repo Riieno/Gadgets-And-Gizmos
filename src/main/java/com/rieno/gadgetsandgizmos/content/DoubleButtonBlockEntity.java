@@ -391,6 +391,7 @@ public class DoubleButtonBlockEntity extends CopycatBlockEntity implements com.s
     // Add the goggle tooltip
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        tooltip.add(com.rieno.gadgetsandgizmos.lib.tooltip.TooltipComponents.blockTitle(getBlockState()));
         tooltip.add(Component.translatable("createthrusters.double_button.goggle.top",
                 isActive(ButtonHalf.TOP) ? 15 : 0,
                 Component.translatable(getResponseMode(ButtonHalf.TOP).translationKey()))

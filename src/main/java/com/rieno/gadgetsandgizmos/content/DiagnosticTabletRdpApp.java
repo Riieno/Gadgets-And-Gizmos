@@ -62,6 +62,41 @@ final class DiagnosticTabletRdpApp {
         UUID tabletId = ctx.sourceTabletId();
         if (tabletId == null) return failure(Component.translatable("createthrusters.text.the_tablet_identity_is_not_available"));
         String val = action.arguments().getOrDefault("value", "").strip();
+        if(action.actionId().equals("display_open")){
+            if(!DiagnosticTabletAppStorage.selectBinding(ctx.player().server, tabletId, DiagnosticTabletData.appId("rdp"), val)) return failure(Component.literal("Select a bound ACC first"));
+            TabletStorageApi.storage().updateApp(tabletId, DiagnosticTabletData.appId("rdp"), data -> { data.putBoolean("PortableMode", true); return data; });
+            sendSnapshot(ctx, snapshot(ctx)); return quietSuccess();
+        }
+        if(action.actionId().equals("display_close")){
+            TabletStorageApi.storage().updateApp(tabletId, DiagnosticTabletData.appId("rdp"), data -> { data.putBoolean("PortableMode", false); return data; });
+            sendSnapshot(ctx, snapshot(ctx)); return quietSuccess();
+        }
+        if(action.actionId().equals("select_display") || action.actionId().equals("display_input")){
+            var target = selectedTarget(ctx, "");
+            if(!(target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer) || !portableAccess(ctx, target)) return failure(Component.literal("ACC unavailable or access denied"));
+            if(action.actionId().equals("select_display")){
+                boolean found = computer.portableDisplayOutputs().stream().anyMatch(raw -> ((CompoundTag)raw).getString("Id").equals(val));
+                if(!found) return failure(Component.literal("Display output unavailable"));
+                TabletStorageApi.storage().updateApp(tabletId, DiagnosticTabletData.appId("rdp"), data -> { data.putString("DisplayNode", val); return data; });
+            }else{
+                String[] parts = val.split("\\|", 5);
+                try{
+                    if(parts.length < 4) return failure(Component.literal("Invalid display input"));
+                    String nodeId = selectedDisplay(ctx, computer); double x = Double.parseDouble(parts[1]), y = Double.parseDouble(parts[2]);
+                    if(!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || x >= 1 || y < 0 || y >= 1) return quietSuccess();
+                    if(parts[0].equals("text")) computer.portableDisplayText(ctx.player(), nodeId, x, y, parts.length > 4 ? parts[4] : "");
+                    else{
+                        var prompt = computer.portableDisplayControl(nodeId, x, y);
+                        if(parts[0].equals("click") && !prompt.isEmpty()){
+                            prompt.putString("Token", UUID.randomUUID().toString()); prompt.putDouble("X", x); prompt.putDouble("Y", y);
+                            var snapshot = snapshot(ctx); snapshot.put("DisplayPrompt", prompt); sendSnapshot(ctx, snapshot); return quietSuccess();
+                        }
+                        computer.portableDisplayInput(ctx.player(), nodeId, parts[0], x, y, Integer.parseInt(parts[3]));
+                    }
+                }catch(IllegalArgumentException ignored){ return failure(Component.literal("Invalid display input")); }
+            }
+            sendSnapshot(ctx, snapshot(ctx)); return quietSuccess();
+        }
         // ------------------------------------CONTROLLER LIST------------------------------------
         if ("remove_controller".equals(action.actionId())) {
             DiagnosticTabletAppStorage.removeBinding(ctx.player().server, tabletId,
@@ -240,6 +275,42 @@ final class DiagnosticTabletRdpApp {
         return quietSuccess();
     }
 
+    private static boolean portableAccess(TabletActionContext ctx, BlockEntity target){
+        return ShipPermissions.allows(ctx.player(), target.getLevel(), target.getBlockPos(), ShipPermission.INTERACT)
+                && WorldAccessPolicy.canAccessLocal(ctx.player(), ctx.player().serverLevel(), SableLevelApi.containingId(target), target.getBlockPos());
+    }
+    private static String selectedDisplay(TabletActionContext ctx, com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer){
+        String selected = DiagnosticTabletAppStorage.data(ctx.player().server, ctx.sourceTabletId(), DiagnosticTabletData.appId("rdp")).getString("DisplayNode");
+        var outputs = computer.portableDisplayOutputs();
+        for(var raw : outputs) if(((CompoundTag)raw).getString("Id").equals(selected)) return selected;
+        return outputs.isEmpty() ? "" : outputs.getCompound(0).getString("Id");
+    }
+    static void rememberHost(net.minecraft.server.MinecraftServer server, UUID tabletId, DiagnosticTabletData.Binding binding,
+                             com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer){
+        var data = TabletStorageApi.storage().updateApp(tabletId, DiagnosticTabletData.appId("rdp"), app -> {
+            var identities = app.getCompound("DeviceHosts").copy(); identities.putString(DiagnosticTabletAppStorage.key(binding), computer.wirelessIdentity());
+            app.put("DeviceHosts", identities); return app;
+        });
+        var identities = data.getCompound("DeviceHosts"); var hosts = new java.util.HashSet<String>();
+        for(String key : identities.getAllKeys()) hosts.add(identities.getString(key));
+        com.rieno.gadgetsandgizmos.lib.device.WirelessDevices.get(server).hosts(tabletId, hosts);
+    }
+    static void updateDeviceHosts(TabletActionContext ctx){
+        var app = DiagnosticTabletData.appId("rdp");
+        var identities = DiagnosticTabletAppStorage.data(ctx.player().server, ctx.sourceTabletId(), app).getCompound("DeviceHosts").copy();
+        var keys = new java.util.HashSet<String>();
+        for(var binding : DiagnosticTabletAppStorage.bindings(ctx.player().server, ctx.sourceTabletId(), app)){
+            String key = DiagnosticTabletAppStorage.key(binding); keys.add(key);
+            var target = SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(), binding.subLevelId(), binding.pos());
+            if(target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer) identities.putString(key, computer.wirelessIdentity());
+        }
+        for(String key : java.util.Set.copyOf(identities.getAllKeys())) if(!keys.contains(key)) identities.remove(key);
+        var previous = DiagnosticTabletAppStorage.data(ctx.player().server, ctx.sourceTabletId(), app).getCompound("DeviceHosts");
+        if(!identities.equals(previous)) TabletStorageApi.storage().updateApp(ctx.sourceTabletId(), app, data -> { data.put("DeviceHosts", identities); return data; });
+        var hosts = new java.util.HashSet<String>(); for(String key : identities.getAllKeys()) hosts.add(identities.getString(key));
+        com.rieno.gadgetsandgizmos.lib.device.WirelessDevices.get(ctx.player().server).hosts(ctx.sourceTabletId(), hosts);
+    }
+
     // Get the selected controller
     private static AdvancedContraptionControllerBlockEntity selectedController(
             TabletActionContext ctx, String requestedKey) {
@@ -290,14 +361,23 @@ final class DiagnosticTabletRdpApp {
                     && DiagnosticTabletAppStorage.key(selected).equals(key));
             BlockEntity target = SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(),
                     binding.subLevelId(), binding.pos());
-            device.putBoolean("Online", target instanceof AdvancedContraptionControllerBlockEntity
+            device.putBoolean("Online", target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer
                     || isRemoteComputer(target));
+            device.putBoolean("DisplayAvailable", target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer);
             device.putBoolean("GraphAvailable", target instanceof AdvancedContraptionControllerBlockEntity);
             device.putBoolean("PlotAvailable", target instanceof AdvancedContraptionControllerBlockEntity);
             devices.add(device);
         }
         root.put("Devices", devices);
         root.put("Settings", appData.getCompound("Settings").copy());
+        root.putBoolean("PortableMode", appData.getBoolean("PortableMode"));
+        updateDeviceHosts(ctx);
+        var portableTarget = selectedTarget(ctx, "");
+        if(portableTarget instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer && portableAccess(ctx, portableTarget)){
+            root.put("DisplayOutputs", computer.portableDisplayOutputs());
+            String output = selectedDisplay(ctx, computer); root.putString("SelectedOutput", output);
+            if(root.getBoolean("PortableMode")) root.put("DisplayFrame", computer.portableDisplayFrame(output, 320, 180));
+        }
         AdvancedContraptionControllerBlockEntity controller = selectedController(ctx, "");
         if (controller != null) root.merge(snapshot(controller));
         else{
@@ -363,9 +443,7 @@ final class DiagnosticTabletRdpApp {
 
     // Check if this is a widget
     private static boolean isWidget(AdvancedGraphDocument.Node node) {
-        return node != null && ("acc_display_widget".equals(node.type())
-                || "acc_hologram_widget".equals(node.type())
-                || "advanced_hud_element".equals(node.type()));
+        return node != null && "acc_display_widget".equals(node.type());
     }
 
     // Check if this is a supported remote computer
@@ -420,7 +498,7 @@ final class DiagnosticTabletRdpApp {
 
     // Send the snapshot
     private static void sendSnapshot(TabletActionContext ctx, CompoundTag data) {
-        PacketDistributor.sendToPlayer(ctx.player(), new DiagnosticTabletAppSnapshotPayload(
+        com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(ctx.player(), new DiagnosticTabletAppSnapshotPayload(
                 DiagnosticTabletData.appId("rdp"), ctx, data));
     }
 

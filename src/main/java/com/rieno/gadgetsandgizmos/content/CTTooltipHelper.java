@@ -45,7 +45,7 @@ public final class CTTooltipHelper {
 
     // Get the title
     public static Component title(Component title) {
-        return title.copy().withStyle(ChatFormatting.GOLD);
+        return TooltipComponents.goggleTitle(title.copy().withStyle(ChatFormatting.GOLD));
     }
 
     // Build one display line

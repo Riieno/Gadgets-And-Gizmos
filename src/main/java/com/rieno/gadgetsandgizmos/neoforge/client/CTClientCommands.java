@@ -8,8 +8,6 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.config.ClawMarkerRenderMode;
-import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.neoforge.client.particle.SoftThrusterPlumeParticle;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
@@ -46,10 +44,10 @@ public final class CTClientCommands {
                             ctx.getSource().sendSystemMessage(Component.translatable("createthrusters.text.claw_marker_is_disabled"));
                             return Command.SINGLE_SUCCESS;
                         })
-                        .then(Commands.literal("depth").executes(ctx -> setMode(ctx.getSource(), ClawMarkerRenderMode.OFF)))
-                        .then(Commands.literal("decal").executes(ctx -> setMode(ctx.getSource(), ClawMarkerRenderMode.OFF)))
-                        .then(Commands.literal("particle").executes(ctx -> setMode(ctx.getSource(), ClawMarkerRenderMode.OFF)))
-                        .then(Commands.literal("off").executes(ctx -> setMode(ctx.getSource(), ClawMarkerRenderMode.OFF))))
+                        .then(Commands.literal("depth").executes(ctx -> clawMarkerDisabled(ctx.getSource())))
+                        .then(Commands.literal("decal").executes(ctx -> clawMarkerDisabled(ctx.getSource())))
+                        .then(Commands.literal("particle").executes(ctx -> clawMarkerDisabled(ctx.getSource())))
+                        .then(Commands.literal("off").executes(ctx -> clawMarkerDisabled(ctx.getSource()))))
                 .then(Commands.literal("debug")
                         .executes(ctx -> {
                             ctx.getSource().sendSystemMessage(Component.translatable("createthrusters.text.depth_debug_hud_is_disabled"));
@@ -71,9 +69,8 @@ public final class CTClientCommands {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Set the mode
-    private static int setMode(CommandSourceStack src, ClawMarkerRenderMode mode) {
-        CTConfigs.CLIENT.clawMarkerRenderMode.set(ClawMarkerRenderMode.OFF);
+    // Keep the removed marker modes unavailable to legacy command aliases
+    private static int clawMarkerDisabled(CommandSourceStack src) {
         src.sendSystemMessage(Component.translatable("createthrusters.text.claw_marker_is_disabled"));
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.levelRenderer != null) {

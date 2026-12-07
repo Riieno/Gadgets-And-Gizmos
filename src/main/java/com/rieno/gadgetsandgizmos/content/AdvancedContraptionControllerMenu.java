@@ -94,6 +94,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     // Keep unsaved execution private to this authenticated menu
     private com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDraftSession draftSession;
     private UUID draftSessionId;
+    private AdvancedGraphCollaboration graphCollaboration;
     private boolean graphProfilerWatching;
     private boolean graphProfilerSimulated;
     private long graphProfilerTick = Long.MIN_VALUE;
@@ -102,6 +103,10 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     private com.rieno.gadgetsandgizmos.content.advanced.GraphRuntime profiledRuntime;
     private long draftPublishedRevision = -1;
     private long draftHeartbeat = Long.MIN_VALUE;
+    private final Object draftTransferKey = new Object();
+    private final Object profileTransferKey = new Object();
+    private com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Encoder<CompoundTag> draftValueStream =
+            new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Encoder<>(value -> value);
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -278,9 +283,39 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     // Accept only ordered edits to the current menu's independent draft
     public void editDraftSession(net.minecraft.server.level.ServerPlayer player,
             com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload payload){
+        var controller = getMenuConfigTargetBlockEntity();
+        if(payload.patch().getBoolean("RuntimeResync")){
+            if(draftSession != null && java.util.Objects.equals(draftSessionId, payload.sessionId())){
+                com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.cancelPending(player, draftTransferKey);
+                draftValueStream = new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Encoder<>(value -> value); draftSession.resetPublication(); draftPublishedRevision = -1;
+            }
+            return;
+        }
+        if(com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get()){
+            if(graphCollaboration == null || !java.util.Objects.equals(draftSessionId, payload.sessionId())){
+                if(!payload.full() || payload.baseRevision() != -1) return;
+                closeDraftSession(); draftSessionId = payload.sessionId();
+                graphCollaboration = controller.graphCollaboration();
+                draftSession = graphCollaboration.join(player, this, payload.sessionId());
+                if(draftSession == null){ closeDraftSession(); return; }
+                draftHeartbeat = player.level().getGameTime(); updateObservedDraftNodes(payload.patch());
+                return;
+            }
+            if(payload.patch().contains("Collaboration")){
+                graphCollaboration.message(player, payload.patch().getCompound("Collaboration")); return;
+            }
+            if(payload.patch().contains("PreviewVisible")){
+                draftHeartbeat = player.level().getGameTime(); graphCollaboration.visible(player.getUUID(), payload.patch().getBoolean("PreviewVisible"));
+                updateObservedDraftNodes(payload.patch()); return;
+            }
+            if(payload.patch().contains("ManualPulse")){ draftSession.pulse(payload.patch().getString("ManualPulse")); return; }
+            if(payload.patch().contains("DraftBinding")){ draftSession.binding(payload.patch().getString("DraftBinding"), payload.patch().getBoolean("Active")); return; }
+            return;
+        }
         if(payload.patch().contains("PreviewVisible")){
             if(draftSession != null && java.util.Objects.equals(draftSessionId, payload.sessionId()) && payload.revision() == draftSession.revision()){
                 draftHeartbeat = player.serverLevel().getGameTime(); draftSession.visible(payload.patch().getBoolean("PreviewVisible"));
+                updateObservedDraftNodes(payload.patch());
             }
             return;
         }
@@ -292,6 +327,10 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
                     getMenuConfigTargetBlockEntity(), player.getUUID());
             draftHeartbeat = player.serverLevel().getGameTime();
         }
+        if(payload.patch().contains("ManualPulse")){
+            if(payload.revision() == draftSession.revision()) draftSession.pulse(payload.patch().getString("ManualPulse"));
+            return;
+        }
         if(payload.patch().contains("DraftBinding")){
             if(payload.revision() == draftSession.revision()){
                 draftSession.binding(payload.patch().getString("DraftBinding"), payload.patch().getBoolean("Active"));
@@ -301,11 +340,28 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         boolean accepted;
         try{ accepted = draftSession.edit(payload.baseRevision(), payload.revision(), payload.full(), payload.patch()); }
         catch(RuntimeException err){ accepted = false; }
+        if(accepted) updateObservedDraftNodes(payload.patch());
         if(!accepted){
             com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(player,
                     new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftRuntimePayload(
                             containerId, draftSessionId, draftSession.revision(), false, new CompoundTag()));
         }
+    }
+
+    private void updateObservedDraftNodes(CompoundTag patch){
+        if(!patch.contains("ObservedNodes", net.minecraft.nbt.Tag.TAG_LIST)) return;
+        var nodes = patch.getList("ObservedNodes", net.minecraft.nbt.Tag.TAG_STRING);
+        if(nodes.size() > AdvancedGraphDocument.maxNodes()) return;
+        java.util.Set<String> selected = new java.util.HashSet<>();
+        for(var node : nodes) if(node.getAsString().length() <= 256) selected.add(node.getAsString());
+        if(graphCollaboration != null) graphCollaboration.observe(playerInventory.player.getUUID(), selected);
+        else draftSession.observeNodes(selected);
+    }
+
+    // The draft stream delivers these editor ports; HUD presentation retains its separate applied values.
+    public java.util.Set<String> observedDraftRuntimeNodes(){
+        if(draftSession == null || draftSession.observedNodes() == null) return java.util.Set.of();
+        return draftSession.observedNodes();
     }
 
     // Execute drafts on the server tick even when no edits or saves arrive
@@ -315,22 +371,54 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         publishWatchedScmConfiguration();
         if(playerInventory.player instanceof net.minecraft.server.level.ServerPlayer viewer) publishComputeBudget(viewer);
         if(draftSession == null || !(playerInventory.player instanceof net.minecraft.server.level.ServerPlayer player)) return;
+        com.rieno.gadgetsandgizmos.lib.util.ServerTickEndTasks.schedule(player.server, this, () -> {
+            if(player.containerMenu == this) publishDraftRuntime(player);
+        });
+    }
+
+    private void publishDraftRuntime(ServerPlayer player){
+        if(draftSession == null) return;
         var controller = getMenuConfigTargetBlockEntity();
         if(controller == null || !stillValid(player)
                 || !ShipPermissions.allows(player, controller, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.ACC_GRAPH)){
-            closeDraftSession();
+            if(graphCollaboration != null) player.closeContainer(); else closeDraftSession();
             return;
         }
-        if(player.serverLevel().getGameTime() - draftHeartbeat > 20) draftSession.visible(false);
+        if((graphCollaboration != null) != com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get()){
+            var disabled = new CompoundTag(); var state = new CompoundTag(); state.putBoolean("Enabled", false); disabled.put("Collaboration", state);
+            com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(player,
+                    new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftRuntimePayload(containerId, draftSessionId, draftSession.revision(), true, disabled));
+            closeDraftSession(); return;
+        }
+        if(player.serverLevel().getGameTime() - draftHeartbeat > 20){
+            if(graphCollaboration != null) graphCollaboration.visible(player.getUUID(), false); else draftSession.visible(false);
+        }
+        if(graphCollaboration != null) graphCollaboration.tick(player.level().getGameTime());
         draftSession.tick(player.serverLevel().getGameTime());
         publishGraphProfile(player);
-        var update = draftSession.changes();
-        if(!update.reset() && update.events().isEmpty() && draftPublishedRevision == draftSession.revision()) return;
-        com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(player,
-                new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftRuntimePayload(
-                        containerId, draftSessionId, draftSession.revision(), true,
-                        com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeNbt.write(update, AdvancedGraphDocument.Value::toTag)));
-        draftPublishedRevision = draftSession.revision();
+        var channel = com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL;
+        if(!channel.canSendToPlayerAsync(player, draftTransferKey)) return;
+        var update = draftSession.peekChanges();
+        if(!update.reset() && update.events().isEmpty() && draftPublishedRevision == draftSession.revision()){
+            draftSession.acknowledgeChanges();
+            return;
+        }
+        var encoder = draftValueStream; var engine = draftSession.engine();
+        UUID sessionId = draftSessionId; long revision = draftSession.revision(); int windowId = containerId;
+        boolean accepted = channel.trySendToPlayerAsync(player, draftTransferKey,
+                () -> com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.snapshot(update, engine::encodeObservedValue),
+                snapshot -> {
+                    var changes = encoder.prepare(snapshot); encoder.commit();
+                    return new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftRuntimePayload(windowId, sessionId, revision, true, changes);
+                },
+                () -> {
+                    draftValueStream = new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Encoder<>(value -> value);
+                    if(draftSession != null) draftSession.resetPublication();
+                });
+        if(accepted){
+            draftSession.acknowledgeChanges();
+            draftPublishedRevision = draftSession.revision();
+        }
     }
 
     @Override
@@ -340,8 +428,15 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     }
 
     private void closeDraftSession(){
+        if(playerInventory.player instanceof ServerPlayer player){
+            com.rieno.gadgetsandgizmos.lib.util.ServerTickEndTasks.cancel(player.server, this);
+            com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.cancelPending(player, draftTransferKey);
+            com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.cancelPending(player, profileTransferKey);
+        }
+        draftValueStream = new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.Encoder<>(value -> value);
         stopGraphProfiling();
-        if(draftSession != null) draftSession.close();
+        if(graphCollaboration != null){ graphCollaboration.leave(playerInventory.player.getUUID(), this); graphCollaboration = null; }
+        else if(draftSession != null) draftSession.close();
         draftSession = null;
         draftSessionId = null;
         draftPublishedRevision = -1;
@@ -396,7 +491,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
             return;
         }
         var profile = graphProfilerSimulated ? draftSession.profile() : profiledRuntime.graphProfile();
-        com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(player,
+        com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.trySendToPlayer(player, profileTransferKey, () ->
                 new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerGraphProfilePayload(containerId,
                         draftSessionId, draftSession.revision(), graphProfilerSimulated,
                         com.rieno.gadgetsandgizmos.lib.graph.GraphProfileNbt.write(profile)));

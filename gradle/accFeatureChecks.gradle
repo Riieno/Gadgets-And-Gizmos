@@ -1,0 +1,40 @@
+sourceSets {
+    accFeatureChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccFeatureChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccIssueChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccDiskFunctionChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+tasks.register('accFeatureChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accFeatureChecksClasses')
+    classpath = sourceSets.accFeatureChecks.runtimeClasspath + files(layout.buildDirectory.file("moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.AccFeatureChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('accFeatureChecks') }
+
+tasks.register('accIssueChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accFeatureChecksClasses')
+    classpath = sourceSets.accFeatureChecks.runtimeClasspath + files(layout.buildDirectory.file("moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.AccIssueChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.named('check') { dependsOn tasks.named('accIssueChecks') }
+
+tasks.register('accDiskFunctionChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accFeatureChecksClasses')
+    dependsOn tasks.named('prepareDocumentationLibraries')
+    classpath = sourceSets.accFeatureChecks.runtimeClasspath + files(layout.buildDirectory.file("moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    classpath += fileTree(layout.buildDirectory.dir('documentation-libraries')) { include '**/*.jar' }
+    mainClass = 'com.rieno.gadgetsandgizmos.content.AccDiskFunctionChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.named('check') { dependsOn tasks.named('accDiskFunctionChecks') }

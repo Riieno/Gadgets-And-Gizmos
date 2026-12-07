@@ -1,0 +1,25 @@
+{
+  "name": "High Contrast",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#0D0D0D",
+    "canvas_dot": "#454545",
+    "title_background": "#101010",
+    "panel_background": "#0D0D0D",
+    "panel_raised": "#131313",
+    "panel_hovered": "#494949",
+    "panel_selected": "#565656",
+    "border": "#E0E0E0",
+    "border_strong": "#08FFFFFF",
+    "border_soft": "#00000000",
+    "primary": "#FFFFFF",
+    "secondary": "#E0E0E0",
+    "muted": "#939393",
+    "accent": "#FFFFFF",
+    "accent_light": "#FFFFFF",
+    "accent_dark": "#969696",
+    "accent_overlay": "#33FFFFFF",
+    "primary_action_text": "#101018",
+    "danger": "#E57373"
+  }
+}

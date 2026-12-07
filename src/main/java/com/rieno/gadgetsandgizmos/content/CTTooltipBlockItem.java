@@ -9,6 +9,8 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -44,6 +46,12 @@ public class CTTooltipBlockItem extends BlockItem {
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext ctx, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, ctx, tooltip, flag);
+        if(getBlock() instanceof RcsThrusterBlock && !(getBlock() instanceof CreativeRcsThrusterBlock)){
+            String stress = java.math.BigDecimal.valueOf(CTConfigs.SERVER.rcsThrusterMaxSuPerNozzle.get())
+                    .stripTrailingZeros().toPlainString();
+            tooltip.add(Component.translatable("createthrusters.rcs_thruster.tooltip.stress", stress)
+                    .withStyle(ChatFormatting.GRAY));
+        }
         appendCreateDescription(stack, tooltip);
     }
 

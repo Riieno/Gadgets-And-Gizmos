@@ -119,6 +119,7 @@ public final class CTFeatureToggles {
         define(blocks, "analogue_contraption_controller", true);
         define(blocks, "contraption_network_linker_plane", true);
         define(blocks, "advanced_contraption_controller", true);
+        define(blocks, "creative_advanced_contraption_controller", true);
         define(blocks, "ship_control_module", true);
         define(blocks, "compute_module", true);
         define(blocks, "ship_coupler", true);
@@ -127,6 +128,7 @@ public final class CTFeatureToggles {
         define(blocks, "ship_dock", true);
         define(blocks, "advanced_navigation_table", true);
         define(blocks, "diagnostic_tablet", true);
+        define(blocks, "speaker", true);
         define(blocks, "shipping_manifest", true);
         define(blocks, "alternator", true);
         define(blocks, "claw", true);
@@ -189,8 +191,8 @@ public final class CTFeatureToggles {
         define(items, "music_disc_alveoli_alveolar", true);
         define(items, "music_disc_dregs_daggers", true);
         define(items, "music_disc_2232", true);
-        define(items, "cpu_upgrades", false);
-        define(items, "ram_upgrades", false);
+        define(items, "cpu_upgrades", true);
+        define(items, "ram_upgrades", true);
         define(items, "minidisks", true);
         ITEM_DEFAULTS = immutableCopy(items);
 
@@ -200,6 +202,7 @@ public final class CTFeatureToggles {
         ENTITY_DEFAULTS = immutableCopy(entities);
 
         LinkedHashMap<String, String> blockDependencies = new LinkedHashMap<>();
+        blockDependencies.put("creative_advanced_contraption_controller", "advanced_contraption_controller");
         blockDependencies.put("thruster_bearing_link", "thruster_bearing");
         blockDependencies.put("aileron_bearing_link", "aileron_bearing");
         blockDependencies.put("vector_bearing_link", "vector_bearing");

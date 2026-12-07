@@ -25,6 +25,10 @@ public final class ComputeModuleRegistration{
                     CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(), (level, pos, state) ->
                             com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.boilerHeat(
                                     com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity.find(level, pos)));
+            if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null) com.simibubi.create.api.boiler.BoilerHeater.REGISTRY.register(
+                    CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get(), (level, pos, state) ->
+                            com.rieno.gadgetsandgizmos.lib.control.ComputeCooling.boilerHeat(
+                                    com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity.find(level, pos)));
         });
     }
     @SubscribeEvent public static void capabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event){
@@ -32,6 +36,7 @@ public final class ComputeModuleRegistration{
         var blocks = new java.util.ArrayList<net.minecraft.world.level.block.Block>();
         blocks.add(CTBlocks.COMPUTE_MODULE.get());
         if(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER != null) blocks.add(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get());
+        if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null) blocks.add(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get());
         event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, (level, pos, state, entity, side) -> {
             var module = com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity.find(level, pos);
             return module != null && module.overclockSettings().enabled() ? module.thermalState().energyInput() : null;

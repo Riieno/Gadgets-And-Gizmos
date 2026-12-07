@@ -1,0 +1,44 @@
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+def checksDirectory = layout.buildDirectory.dir('config-placement-server')
+sourceSets {
+    configPlacementServerChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/ConfigPlacementServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.configPlacementServerChecks } }
+    runs {
+        configPlacementServerChecks {
+            server()
+            gameDirectory = checksDirectory.get().asFile
+            systemProperty 'createthrusters.configPlacementChecks', 'true'
+            def socket = new java.net.ServerSocket(0)
+            systemProperty 'createthrusters.graphEditorPort', socket.localPort.toString()
+            socket.close()
+            programArgument '--nogui'
+        }
+    }
+}
+tasks.named('prepareConfigPlacementServerChecksRun') {
+    doLast {
+        def runDir = checksDirectory.get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+tasks.named('runConfigPlacementServerChecks') {
+    timeout = java.time.Duration.ofMinutes(3)
+    doLast {
+        def log = new File(checksDirectory.get().asFile, 'logs/latest.log').text
+        if(!log.contains('CONFIG PLACEMENT SERVER CHECKS PASSED') || log.contains('CONFIG PLACEMENT SERVER CHECKS FAILED'))
+            throw new GradleException('Config and placement checks failed; inspect the isolated server log.')
+        if(!log.contains('All dimensions are saved') || log.contains('Exception stopping the server'))
+            throw new GradleException('The isolated server did not finish shutdown cleanly.')
+    }
+}

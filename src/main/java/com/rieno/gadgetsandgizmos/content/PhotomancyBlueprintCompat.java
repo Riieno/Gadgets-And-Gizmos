@@ -131,7 +131,8 @@ public final class PhotomancyBlueprintCompat {
 
     // Restore template-local bearing and controller references before native safe serialization
     static void importSchematicTag(String type, SubLevelSchematic schematic, CompoundTag tag){
-        boolean controller = type.equals("analogue_contraption_controller") || type.equals("advanced_contraption_controller");
+        boolean controller = type.equals("analogue_contraption_controller") || type.equals("advanced_contraption_controller")
+                || type.equals("creative_advanced_contraption_controller");
         if(!controller) SchematicBlockEntityConfigPayload.restore(tag);
         if(type.equals("aileron_bearing")){
             for(String head : List.of("primary", "secondary")){

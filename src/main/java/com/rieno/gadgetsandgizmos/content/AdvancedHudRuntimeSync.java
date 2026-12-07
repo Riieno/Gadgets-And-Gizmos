@@ -70,8 +70,16 @@ final class AdvancedHudRuntimeSync{
         GraphRuntime runtime = controller.graphRuntimeForDraftSession();
         if(reader == null || reader.connection != player.connection || reader.containerId != containerId){
             forget(player.getUUID());
-            reader = new EventReader(runtime, player.connection, containerId);
+            reader = new EventReader(runtime, player, containerId);
             readers.put(player.getUUID(), reader);
+        }
+        if(!CTPayloadTransfers.CHANNEL.canSendToPlayerAsync(player, reader.transfer)) return true;
+        Set<String> shared = player.containerMenu instanceof AdvancedContraptionControllerMenu menu && menu.containerId == containerId
+                ? menu.observedDraftRuntimeNodes() : Set.of();
+        var excluded = new java.util.HashSet<>(shared);
+        for(var node : runtime.presentationNodes()) excluded.remove(node.id());
+        if(!excluded.equals(reader.sharedNodes)){
+            reader.sharedNodes = Set.copyOf(excluded); reader.projection = new GraphRuntimeProjection<>();
         }
         CompoundTag metadata = new CompoundTag();
         CompoundTag pairData = com.rieno.gadgetsandgizmos.lib.nbt.UuidStringTags.write(pairs);
@@ -84,17 +92,20 @@ final class AdvancedHudRuntimeSync{
         variables.forEach((key, val) -> {
             if(!java.util.Objects.equals(val, runtime.runtimeValue(GraphRuntimeJournal.Channel.VARIABLE, key))) personalVariables.put(key, val);
         });
-        var source = runtime.runtimeChanges(reader.projection.sourceStream(), reader.projection.sourceSequence());
+        var source = runtime.runtimeChanges(reader.projection.sourceStream(), reader.projection.sourceSequence(), Integer.MAX_VALUE, reader::included);
         long base = reader.projection.sequence();
         var update = reader.projection.project(source, Map.of(GraphRuntimeJournal.Channel.INPUT, inputs,
                 GraphRuntimeJournal.Channel.OUTPUT, outputs, GraphRuntimeJournal.Channel.VARIABLE, personalVariables),
                 runtime::runtimeValue, changed);
         if(!update.reset() && update.sequence() == base) return true;
         CompoundTag patch = update.reset() ? metadata : CompoundTagDelta.between(reader.metadata, metadata);
-        CTPayloadTransfers.CHANNEL.sendToPlayer(player, new AdvancedControllerRuntimeEventsPayload(
+        var current = reader;
+        boolean accepted = CTPayloadTransfers.CHANNEL.trySendToPlayerAsync(player, reader.transfer, () -> new AdvancedControllerRuntimeEventsPayload(
                 MenuConfigTarget.of(controller.getBlockPos(), SimulatedHelper.getContainingSubLevelId(controller)), containerId,
-                update.reset() ? 0 : base, pairData, GraphRuntimeNbt.write(update, AdvancedGraphDocument.Value::toTag), patch));
-        reader.metadata = metadata;
+                update.reset() ? 0 : base, pairData, GraphRuntimeNbt.write(update, runtime::encodeObservedValue), patch),
+                () -> { if(readers.get(player.getUUID()) == current) forget(player.getUUID()); });
+        if(accepted) reader.metadata = metadata;
+        else if(readers.get(player.getUUID()) == reader) forget(player.getUUID());
         return true;
     }
 
@@ -157,7 +168,7 @@ final class AdvancedHudRuntimeSync{
     void forget(UUID playerId){
         baselines.remove(playerId);
         EventReader reader = readers.remove(playerId);
-        if(reader != null) reader.runtime.releaseRuntimeObservation();
+        if(reader != null){ CTPayloadTransfers.CHANNEL.cancelPending(reader.player, reader.transfer); reader.runtime.releaseRuntimeObservation(); }
     }
 
     // Release players who disconnected, removed their goggles, or changed controllers
@@ -184,14 +195,22 @@ final class AdvancedHudRuntimeSync{
         private final GraphRuntime runtime;
         private final Object connection;
         private final int containerId;
-        private final GraphRuntimeProjection<AdvancedGraphDocument.Value> projection = new GraphRuntimeProjection<>();
+        private GraphRuntimeProjection<AdvancedGraphDocument.Value> projection = new GraphRuntimeProjection<>();
+        private final ServerPlayer player;
+        private final Object transfer = new Object();
+        private Set<String> sharedNodes = Set.of();
         private CompoundTag metadata = new CompoundTag();
 
-        private EventReader(GraphRuntime runtime, Object connection, int containerId){
+        private EventReader(GraphRuntime runtime, ServerPlayer player, int containerId){
             this.runtime = runtime;
-            this.connection = connection;
+            this.player = player; this.connection = player.connection;
             this.containerId = containerId;
             runtime.retainRuntimeObservation();
+        }
+        private boolean included(GraphRuntimeJournal.Event<AdvancedGraphDocument.Value> event){
+            if(event.channel() != GraphRuntimeJournal.Channel.INPUT && event.channel() != GraphRuntimeJournal.Channel.OUTPUT) return true;
+            int separator = event.key().lastIndexOf(':');
+            return separator < 0 || !sharedNodes.contains(event.key().substring(0, separator));
         }
     }
 

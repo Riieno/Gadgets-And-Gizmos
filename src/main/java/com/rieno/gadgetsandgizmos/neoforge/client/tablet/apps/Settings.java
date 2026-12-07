@@ -77,6 +77,7 @@ public final class Settings implements TabletAppClientRenderer{
     private static final class State implements TabletAppClientState{
         private final ListScrollState themes = new ListScrollState();
         private final ListScrollState apps = new ListScrollState();
+        private final ListScrollState devices = new ListScrollState();
         private final GuiScrollbar scrollbar = new GuiScrollbar(SCROLL_TRACK, SELECTED_TAB);
     }
 
@@ -117,6 +118,7 @@ public final class Settings implements TabletAppClientRenderer{
             try(var clip = GuiPoseScissor.push(graphics, CONTENT.left(), CONTENT.top(),
                     CONTENT.left() + CONTENT.width(), CONTENT.top() + CONTENT.height())){
                 switch(ctx.tab().id()){
+                    case "devices" -> renderDevices(ctx, state);
                     case "apps" -> renderApps(ctx, state, mouseX, mouseY);
                     case "about" -> renderAbout(ctx, mouseX, mouseY);
                     default -> renderThemes(ctx, state, mouseX, mouseY);
@@ -135,7 +137,7 @@ public final class Settings implements TabletAppClientRenderer{
         double x = (mouseX - bounds.left()) / bounds.scaleX();
         double y = (mouseY - bounds.top()) / bounds.scaleY();
         var tabs = ctx.app().tabs();
-        for(int idx = 0; idx < Math.min(3, tabs.size()); idx++){
+        for(int idx = 0; idx < Math.min(4, tabs.size()); idx++){
             if(sidebarTab(idx).contains(x, y)){
                 state.scrollbar.reset();
                 ctx.ui().selectTab(tabs.get(idx).id());
@@ -149,6 +151,16 @@ public final class Settings implements TabletAppClientRenderer{
             return true;
         }
         switch(ctx.tab().id()){
+            case "devices" -> {
+                var rows = ctx.data().getList("BoundDevices", Tag.TAG_COMPOUND);
+                for(int idx = state.devices.firstVisibleIndex(); idx < rows.size(); idx++){
+                    int rowY = 40 + state.devices.rowOffset(idx);
+                    if(rowY >= CONTENT.top() + CONTENT.height()) break;
+                    if(new TabletLayout.Rect(267, rowY + 10, 35, 14).contains(x, y)){
+                        ctx.actions().send("device_remove", rows.getCompound(idx).getString("Key")); return true;
+                    }
+                }
+            }
             case "apps" -> {
                 ListTag apps = ctx.data().getList("Apps", Tag.TAG_COMPOUND);
                 for(int idx = state.apps.firstVisibleIndex(); idx < apps.size(); idx++){
@@ -232,7 +244,7 @@ public final class Settings implements TabletAppClientRenderer{
     // Add labels and the active rail to the baked sidebar buttons
     private static void renderSidebar(TabletAppClientContext ctx){
         var tabs = ctx.app().tabs();
-        for(int idx = 0; idx < Math.min(3, tabs.size()); idx++){
+        for(int idx = 0; idx < Math.min(4, tabs.size()); idx++){
             TabletLayout.Rect tab = sidebarTab(idx);
             text(ctx, tabs.get(idx).title().getString(), new TabletLayout.Rect(tab.left() + 5, tab.top(), 62, tab.height()),
                     1.25F, false, TEXT);
@@ -255,6 +267,18 @@ public final class Settings implements TabletAppClientRenderer{
             if(card.contains(mouseX, mouseY)) ctx.graphics().fill(card.left() + 2, card.top() + 2,
                     card.left() + card.width() - 2, card.top() + card.height() - 2, 0x11FFFFFF);
             text(ctx, theme.title(), new TabletLayout.Rect(card.left() + 14, card.top() + 37, 33, 9), .75F, true, TEXT);
+        }
+    }
+
+    private static void renderDevices(TabletAppClientContext ctx, State state){
+        var rows = ctx.data().getList("BoundDevices", Tag.TAG_COMPOUND);
+        if(rows.isEmpty()) text(ctx, "No bound devices", new TabletLayout.Rect(104, 44, 196, 12), 1, false, MUTED);
+        for(int idx = state.devices.firstVisibleIndex(); idx < rows.size(); idx++){
+            int y = 40 + state.devices.rowOffset(idx); if(y >= CONTENT.top() + CONTENT.height()) break;
+            var row = rows.getCompound(idx); APP_ROW.draw(ctx.graphics(), 104, y, 200, 36);
+            text(ctx, row.getString("Name"), new TabletLayout.Rect(109, y + 4, 151, 12), .9F, false, TEXT);
+            text(ctx, row.getString("Type"), new TabletLayout.Rect(109, y + 20, 151, 10), .65F, false, MUTED);
+            text(ctx, "Remove", new TabletLayout.Rect(267, y + 10, 35, 14), .75F, true, 0xFFFF9090);
         }
     }
 
@@ -302,7 +326,9 @@ public final class Settings implements TabletAppClientRenderer{
     private static ListScrollState configure(TabletAppClientContext ctx, State state){
         ListScrollState scroll;
         if("about".equals(ctx.tab().id())) return null;
-        if("apps".equals(ctx.tab().id())){
+        if("devices".equals(ctx.tab().id())){
+            scroll = state.devices; scroll.configure(ctx.data().getList("BoundDevices", Tag.TAG_COMPOUND).size(), 40, 123);
+        }else if("apps".equals(ctx.tab().id())){
             scroll = state.apps;
             scroll.configure(ctx.data().getList("Apps", Tag.TAG_COMPOUND).size(), APP_ROW_HEIGHT, 123);
         }else{

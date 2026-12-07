@@ -6,8 +6,13 @@ sourceSets {
         java.include 'com/rieno/gadgetsandgizmos/content/HologramWorkflowChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/LuaEditorSyncChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/GraphPerformanceRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/GraphIncrementalRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/GraphStructuredRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/GraphObservationRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/advanced/LegacyCollectionOperations.java'
         java.include 'com/rieno/gadgetsandgizmos/content/ComputePerformanceChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/GraphFunctionRuntimeChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/CurveRuntimeChecks.java'
         java.include 'com/rieno/gadgetsandgizmos/content/DockTransitChecks.java'
         compileClasspath += sourceSets.main.output + configurations.compileClasspath
         runtimeClasspath += output + compileClasspath
@@ -33,6 +38,17 @@ tasks.register('graphFunctionRuntimeChecks', JavaExec) {
 }
 
 tasks.named('check') { dependsOn tasks.named('graphFunctionRuntimeChecks') }
+
+tasks.register('curveRuntimeChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.CurveRuntimeChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.named('check') { dependsOn tasks.named('curveRuntimeChecks') }
 
  tasks.register('dockTransitChecks', JavaExec) {
     group = 'verification'
@@ -85,3 +101,33 @@ tasks.register('graphPerformanceRuntimeChecks', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }
 tasks.named('check') { dependsOn tasks.named('graphPerformanceRuntimeChecks') }
+
+tasks.register('graphIncrementalRuntimeChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.GraphIncrementalRuntimeChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('graphIncrementalRuntimeChecks') }
+
+tasks.register('graphStructuredRuntimeChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.GraphStructuredRuntimeChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('graphStructuredRuntimeChecks') }
+
+tasks.register('graphObservationRuntimeChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('accDisplayStackChecksClasses')
+    classpath = sourceSets.accDisplayStackChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.content.GraphObservationRuntimeChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}
+tasks.named('check') { dependsOn tasks.named('graphObservationRuntimeChecks') }

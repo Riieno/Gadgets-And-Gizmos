@@ -20,6 +20,8 @@ final class CTColorPickerAppearance{
             Component.translatable("createthrusters.color_picker.cancel"), 0xA8000000, 0xFFFFFFFF, 0xFFB8B8B8,
             Component.translatable("createthrusters.color_picker.alpha"));
 
+    static final ColorPickerModal.TextureAppearance THEME = DEFAULT.withBackdrop(0);
+
     private static GuiTextureRegion sprite(String name, int width, int height){
         return new GuiTextureRegion(ResourceLocation.fromNamespaceAndPath("createthrusters", "textures/gui/modals/" + name + ".png"),
                 width, height, 0, 0, width, height);

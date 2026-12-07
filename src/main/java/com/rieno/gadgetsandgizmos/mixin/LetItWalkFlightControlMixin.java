@@ -9,8 +9,8 @@ package com.rieno.gadgetsandgizmos.mixin;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkFlightControl;
-import dev.letitwalk.content.WalkerCoreBlockEntity;
-import dev.letitwalk.walker.LegRuntime;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
@@ -28,7 +28,7 @@ import java.util.List;
 public abstract class LetItWalkFlightControlMixin{
     // Preserve the native jet tick and replace only its terrain-relative height target
     @Inject(method = "tick", at = @At("RETURN"))
-    private static void createThrusters$altitude(WalkerCoreBlockEntity core, ServerSubLevel body, List<LegRuntime> legs,
+    private static void createThrusters$altitude(@Coerce BlockEntity core, ServerSubLevel body, List<?> legs,
                                                 Vec3 commandVelocity, Vector3d velocity, int keys, long time, CallbackInfo ci){
         LetItWalkFlightControl.apply(core, body);
     }

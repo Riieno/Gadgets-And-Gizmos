@@ -99,7 +99,7 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
             return MixinCompatibility.isModLoaded("create");
         if(mixinClassName.endsWith(".ControllerSableContractsMixin") || mixinClassName.endsWith(".ControllerBlockSableContractsMixin"))
             return MixinCompatibility.isModLoaded("sable");
-        if(mixinClassName.endsWith(".LetItWalkFlightControlMixin")) return MixinCompatibility.canApply(targetClassName, "let_it_walk");
+        if(mixinClassName.endsWith(".LetItWalkFlightControlMixin") || mixinClassName.endsWith(".LetItWalkAllayControlMixin")) return MixinCompatibility.canApply(targetClassName, "let_it_walk");
         String targetMod = optionalTargetMod(targetClassName);
         if(targetMod != null && !MixinCompatibility.canApply(targetClassName, targetMod)) return false;
         if(mixinClassName.contains(".FlightControl")) return MixinCompatibility.canApply(targetClassName, "create_flight_control");

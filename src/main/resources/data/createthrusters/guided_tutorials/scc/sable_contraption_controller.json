@@ -1,0 +1,633 @@
+{
+  "version": 2,
+  "title": "Sable Contraption Controller",
+  "screen": "gadgetsngizmos:screen/com/rieno/gadgetsandgizmos/neoforge/client/analoguecontraptioncontrollerconfigscreen",
+  "block": "createthrusters:analogue_contraption_controller",
+  "trigger": "first_open",
+  "priority": 0,
+  "revision": 1,
+  "sandbox": {
+    "demo": {
+      "items": [
+        {
+          "item": "minecraft:air",
+          "count": 1,
+          "slot": 40
+        }
+      ]
+    }
+  },
+  "overlay": {},
+  "steps": [
+    {
+      "id": "step_1",
+      "title": "Sable Contraption Controller",
+      "body": "Welcome to the Sable Contraption Controller tutorial.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.500390625,
+        "y": 0.2015590259819891,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_c5747b6e",
+      "title": "Keys",
+      "body": "The Controller features a `Typewriter` interface to setting up keybinds",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.008130081300813009,
+            "y": 0.053125,
+            "width": 0.9512195121951219,
+            "height": 0.25
+          },
+          "style": "both",
+          "anchor": "draw/texture/knmi18"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.496875,
+        "y": 0.5061481287955938,
+        "width": 0.34,
+        "gui_width": 326,
+        "gui_height": 98
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_77af2a9a",
+      "title": "Linker Inputs",
+      "body": "Targets set as `Input` in the Contraption Network Linker will appear here",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.0040650406504065045,
+            "y": 0.303125,
+            "width": 0.9634146341463414,
+            "height": 0.39375
+          },
+          "style": "both",
+          "anchor": "draw/texture/knmi18"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.499609375,
+        "y": 0.21871897543627666,
+        "width": 0.34,
+        "gui_width": 325,
+        "gui_height": 104
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_2967fd7e",
+      "title": "Bound Targets",
+      "body": "Linker targets that have been configured are moved into this list.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.4959349593495935,
+            "y": 0.375,
+            "width": 0.46747967479674796,
+            "height": 0.228125
+          },
+          "style": "both",
+          "anchor": "draw/texture/knmi18"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4966796875,
+        "y": 0.34577319477694307,
+        "width": 0.34,
+        "gui_width": 314,
+        "gui_height": 106
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_d3cfaff5",
+      "title": "Linker Slot",
+      "body": "Your `Contraption Network Linker` goes into this slot.\n\nIt must remain inside the controller in order for the targets to be used.\n\n\nYou can remove it to modify the targets.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "slot/40",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.503125,
+        "y": 0.43454490197437523,
+        "width": 0.34,
+        "gui_width": 379,
+        "gui_height": 144
+      },
+      "demo": {
+        "items": [
+          {
+            "item": "createthrusters:contraption_network_linker",
+            "count": 1,
+            "slot": 40
+          }
+        ]
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_26aab69e",
+      "title": "Key binding",
+      "body": "Select a key to move on to the next step.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.016260162601626018,
+            "y": 0.053125,
+            "width": 0.9390243902439024,
+            "height": 0.246875
+          },
+          "style": "both",
+          "anchor": "draw/texture/knmi18"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.496484375,
+        "y": 0.4886298806204113,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "state_equals",
+          "target": "modifier.tab",
+          "value": "CONFIG"
+        },
+        {
+          "type": "state_equals",
+          "target": "modifier.modifying",
+          "value": "true"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_257af882",
+      "title": "Configure Binding",
+      "body": "This is where you can set up Digital to Analogue conversions and latch mechanics",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.390625,
+            "y": 0.145985401459854,
+            "width": 0.234375,
+            "height": 0.4218978102189781,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/xv7zrt"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5091796875,
+        "y": 0.6707106791147036,
+        "width": 0.34,
+        "gui_width": 314,
+        "gui_height": 117
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_37921a46",
+      "title": "Response",
+      "body": "## Response change how the input acts.\n\n- `Ramp`: smoothly climbs from 0-15 while holding the key\n- `Step`: Increments/decrements by step percentage every key press\n- `Latch`: Works like a lever, toggles 0 / 15 signal strength every key press\n- `Momentary`: Outputs 15 while the key is down, instantly resets to 0 on key up\n- `Direct`: passthrough, used for things like analogue levers to pass through the signal strength without modifying it",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.4,
+            "y": 0.3094890510948905,
+            "width": 0.21953125,
+            "height": 0.027737226277372264,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.0
+            }
+          },
+          "style": "both",
+          "anchor": "draw/gradient/1t4ms9"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.4,
+            "y": 0.30656934306569344,
+            "width": 0.21953125,
+            "height": 0.032116788321167884,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.0
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/xv7zrt"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5166015625,
+        "y": 0.714905653335324,
+        "width": 0.34,
+        "gui_width": 477,
+        "gui_height": 179
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_4378aae8",
+      "title": "Configure binding",
+      "body": "Click `Routing` to continue.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.2714285714285714,
+            "y": 0.5,
+            "width": 0.275,
+            "height": 0.4318181818181818
+          },
+          "style": "both",
+          "anchor": "draw/texture/1yyj074"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.50625,
+        "y": 0.5743213918199123,
+        "width": 0.34,
+        "gui_width": 326,
+        "gui_height": 101
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "state_equals",
+          "target": "modifier.tab",
+          "value": "ROUTING"
+        },
+        {
+          "type": "state_equals",
+          "target": "modifier.modifying",
+          "value": "true"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_fb2dd983",
+      "title": "Routing",
+      "body": "`Local` lets you set a local side of the controller to output redstone to.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.0035714285714285713,
+            "y": 0.06046511627906977,
+            "width": 0.9964285714285714,
+            "height": 0.13953488372093023
+          },
+          "style": "both",
+          "anchor": "draw/texture/5qcvxk"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5123046875,
+        "y": 0.36037280128816923,
+        "width": 0.34,
+        "gui_width": 336,
+        "gui_height": 98
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_17337d66",
+      "title": "Routing",
+      "body": "`Output link` lets you set a redstone link frequency to output the signal strength to.\n\n`Input link` lets you optionally trigger the binding using a redstone link.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.19642857142857142,
+            "y": 0.2,
+            "width": 0.5678571428571428,
+            "height": 0.21395348837209302
+          },
+          "style": "both",
+          "anchor": "draw/texture/5qcvxk"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.505859375,
+        "y": 0.46157726082760603,
+        "width": 0.34,
+        "gui_width": 379,
+        "gui_height": 132
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_0804ddd5",
+      "title": "Routing",
+      "body": "This is where bound linker targets will appear for this binding.\n",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.3984375,
+            "y": 0.3357664233576642,
+            "width": 0.2203125,
+            "height": 0.13284671532846715,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/xv7zrt"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.505078125,
+        "y": 0.5743256572808753,
+        "width": 0.34,
+        "gui_width": 359,
+        "gui_height": 113
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_f49c245c",
+      "title": "Routing",
+      "body": "Click `Discovery` to continue.",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.5464285714285714,
+            "y": 0.4318181818181818,
+            "width": 0.2857142857142857,
+            "height": 0.5681818181818181
+          },
+          "style": "both",
+          "anchor": "draw/texture/1yyj074"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "state_equals",
+          "target": "modifier.modifying",
+          "value": "true"
+        },
+        {
+          "type": "state_equals",
+          "target": "modifier.tab",
+          "value": "DISCOVERY"
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_d9254cd4",
+      "title": "Discovery",
+      "body": "This is where targets set as `Output` in the linker will appear.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.39765625,
+            "y": 0.30802919708029197,
+            "width": 0.22421875,
+            "height": 0.17518248175182483,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/gradient/1t4ms9"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.39609375,
+            "y": 0.30656934306569344,
+            "width": 0.22578125,
+            "height": 0.1708029197080292,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/xv7zrt"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.498046875,
+        "y": 0.5631309549833913,
+        "width": 0.34,
+        "gui_width": 350,
+        "gui_height": 89
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_d120d823",
+      "title": "Discovery",
+      "body": "After selecting a target click `Bind` to move it into the routing tabs list for this binding, This allows the key to control it.\n\nYou can bind multiple targets at once by holding `[CTRL]` and clicking all the targets you want.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.14285714285714285,
+            "y": 0.13953488372093023,
+            "width": 0.33214285714285713,
+            "height": 0.13023255813953488
+          },
+          "style": "both",
+          "anchor": "draw/texture/5qcvxk"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.498828125,
+        "y": 0.4045592445868635,
+        "width": 0.34,
+        "gui_width": 409,
+        "gui_height": 128
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_6848e412",
+      "title": "Discovery",
+      "body": "You can filter the list here.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.31328125,
+            "y": 0.2656934306569343,
+            "width": 0.08203125,
+            "height": 0.21313868613138687,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/gradient/1t4ms9"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.31875,
+            "y": 0.27445255474452557,
+            "width": 0.0765625,
+            "height": 0.19124087591240876,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/xv7zrt"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_4c0d940a",
+      "title": "Complete",
+      "body": "That concludes the Sable Contraption Controller tutorial.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    }
+  ],
+  "next": []
+}

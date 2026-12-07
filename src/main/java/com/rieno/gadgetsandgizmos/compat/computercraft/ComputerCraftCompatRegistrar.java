@@ -34,6 +34,7 @@ public final class ComputerCraftCompatRegistrar {
 
     // Register the capabilities
     public static void registerCapabilities(RegisterCapabilitiesEvent evt) {
+        com.rieno.gadgetsandgizmos.lib.compat.computercraft.ComputerCraftComputeMedia.register();
         ComputerCraftLuaComputer.install();
         ComputerCraftControllerFiles.install();
         ComputerCraftAPI.registerMediaProvider(com.rieno.gadgetsandgizmos.lib.compat.computercraft.PortableMediaProvider::of);
@@ -48,6 +49,8 @@ public final class ComputerCraftCompatRegistrar {
         if(CTBlockEntities.ADVANCED_CONTRAPTION_CONTROLLER != null)
             evt.registerBlockEntity(PeripheralCapability.get(), CTBlockEntities.ADVANCED_CONTRAPTION_CONTROLLER.get(),
                     (AdvancedContraptionControllerBlockEntity be, Direction side) -> new AdvancedContraptionControllerPeripheral(be));
+        if(CTBlockEntities.SPEAKER != null) evt.registerBlockEntity(PeripheralCapability.get(), CTBlockEntities.SPEAKER.get(),
+                (be, side) -> (dan200.computercraft.api.peripheral.IPeripheral)be.peripheral());
         ComputerCraftMachineCapabilities.registerDisplays(evt);
         var mods = net.neoforged.fml.ModList.get();
         if(mods.isLoaded("create") && mods.isLoaded("sable") && mods.isLoaded("simulated"))

@@ -37,7 +37,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 // Share bounded player equipment, menu and goggles-wearer indexes across controller runtimes
-final class ControllerRuntimeObserver {
+public final class ControllerRuntimeObserver {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -226,7 +226,7 @@ final class ControllerRuntimeObserver {
     }
 
     // Get the worn goggles
-    static ItemStack wornGoggles(LivingEntity wearer) {
+    public static ItemStack wornGoggles(LivingEntity wearer) {
         ItemStack head = wearer.getItemBySlot(EquipmentSlot.HEAD);
         if (com.rieno.gadgetsandgizmos.content.ControllerGoggles.isFunctional(head)) {
             return head;

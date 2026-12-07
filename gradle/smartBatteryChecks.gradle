@@ -1,0 +1,53 @@
+// Run real registered batteries and conductor capabilities in an isolated server
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+if(providers.gradleProperty('battery_powergrid_checks').map { it.toBoolean() }.getOrElse(false)){
+    repositories { maven { url = 'https://maven.architectury.dev/' } }
+    dependencies {
+        runtimeOnly(modDependency('powergrid'))
+        runtimeOnly 'dev.architectury:architectury-neoforge:13.0.8'
+    }
+}
+
+sourceSets {
+    smartBatteryChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/SmartBatteryServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.smartBatteryChecks } }
+    runs {
+        smartBatteryChecks {
+            server()
+            gameDirectory = layout.buildDirectory.dir('smart-battery-server').get().asFile
+            systemProperty 'gadgetsngizmos.smartBatteryChecks', 'true'
+            def socket = new java.net.ServerSocket(0)
+            systemProperty 'createthrusters.graphEditorPort', socket.localPort.toString()
+            socket.close()
+            programArgument '--nogui'
+        }
+    }
+}
+
+tasks.named('prepareSmartBatteryChecksRun') {
+    doLast {
+        def runDir = layout.buildDirectory.dir('smart-battery-server').get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+
+tasks.named('runSmartBatteryChecks') {
+    doLast {
+        def log = layout.buildDirectory.file('smart-battery-server/logs/latest.log').get().asFile.text
+        if(!log.contains('SMART BATTERY SERVER CHECKS PASSED')){
+            throw new GradleException('Smart battery checks failed; inspect the isolated server log.')
+        }
+    }
+}

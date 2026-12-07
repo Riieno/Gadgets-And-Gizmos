@@ -1,0 +1,7 @@
+{
+  "parent": "createthrusters:item/advanced_contraption_controller",
+  "textures": {
+    "0": "createthrusters:block/advanced_contraption_controller/creative_advanced_contraption_controller_base",
+    "particle": "createthrusters:block/advanced_contraption_controller/creative_advanced_contraption_controller_base"
+  }
+}

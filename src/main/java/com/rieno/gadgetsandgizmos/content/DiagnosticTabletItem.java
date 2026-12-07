@@ -275,6 +275,9 @@ public class DiagnosticTabletItem extends BlockItem {
                 }
                 DiagnosticTabletAppStorage.addBinding(serverPlayer.server, tabletId,
                         current.app(), selected, true);
+                var host = SimulatedHelper.findLoadedBlockEntityExact(ctx.getLevel(), selected.subLevelId(), selected.pos());
+                if(rdp && host instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer)
+                    DiagnosticTabletRdpApp.rememberHost(serverPlayer.server, tabletId, selected, computer);
                 DiagnosticTabletData.write(ctx.getItemInHand(), current.withMode(
                         TabletInteractionMode.STANDARD, ""));
             }
@@ -342,7 +345,7 @@ public class DiagnosticTabletItem extends BlockItem {
     // Get the binding type
     private static String bindingType(BlockEntity target, BlockState clickedState) {
         if(target instanceof CameraBlockEntity) return "camera";
-        if (target instanceof AdvancedContraptionControllerBlockEntity) return "controller";
+        if (target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer) return "controller";
         if (isRemoteComputer(target)) return "computer";
         if (target instanceof ShipDockBlockEntity) return "dock";
         if (clickedState.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount) return "scm";

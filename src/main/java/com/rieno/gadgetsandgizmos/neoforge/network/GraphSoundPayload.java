@@ -20,7 +20,7 @@ import java.util.UUID;
 // Send Graph Sound
 public record GraphSoundPayload(String playbackId, String soundId, double x, double y, double z,
                                 float volume, float pitch, boolean loop, boolean stop,
-                                @Nullable UUID subLevelId, double localX, double localY, double localZ)
+                                @Nullable UUID subLevelId, double localX, double localY, double localZ, boolean updateOnly)
         implements CustomPacketPayload {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -44,6 +44,12 @@ public record GraphSoundPayload(String playbackId, String soundId, double x, dou
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     // Keep callers which supply a fixed world position compatible
+    public GraphSoundPayload(String playbackId, String soundId, double x, double y, double z,
+            float volume, float pitch, boolean loop, boolean stop, @Nullable UUID subLevelId,
+            double localX, double localY, double localZ){
+        this(playbackId, soundId, x, y, z, volume, pitch, loop, stop, subLevelId, localX, localY, localZ, false);
+    }
+
     public GraphSoundPayload(String playbackId, String soundId, double x, double y, double z,
             float volume, float pitch, boolean loop, boolean stop){
         this(playbackId, soundId, x, y, z, volume, pitch, loop, stop, null, x, y, z);
@@ -93,6 +99,7 @@ public record GraphSoundPayload(String playbackId, String soundId, double x, dou
             buffer.writeDouble(payload.localY());
             buffer.writeDouble(payload.localZ());
         }
+        buffer.writeBoolean(payload.updateOnly());
     }
 
     // Decode the graph sound
@@ -101,9 +108,12 @@ public record GraphSoundPayload(String playbackId, String soundId, double x, dou
                 buffer.readUtf(256), buffer.readUtf(256),
                 buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
                 buffer.readFloat(), buffer.readFloat(), buffer.readBoolean(), buffer.readBoolean());
-        if(!buffer.readBoolean()) return fixed;
+        UUID subLevel = buffer.readBoolean() ? buffer.readUUID() : null;
+        double localX = subLevel == null ? fixed.x() : buffer.readDouble();
+        double localY = subLevel == null ? fixed.y() : buffer.readDouble();
+        double localZ = subLevel == null ? fixed.z() : buffer.readDouble();
         return new GraphSoundPayload(fixed.playbackId(), fixed.soundId(), fixed.x(), fixed.y(), fixed.z(),
-                fixed.volume(), fixed.pitch(), fixed.loop(), fixed.stop(), buffer.readUUID(),
-                buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+                fixed.volume(), fixed.pitch(), fixed.loop(), fixed.stop(), subLevel, localX, localY, localZ,
+                buffer.isReadable() && buffer.readBoolean());
     }
 }

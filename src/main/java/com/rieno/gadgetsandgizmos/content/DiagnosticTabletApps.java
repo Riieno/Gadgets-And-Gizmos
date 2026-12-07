@@ -49,7 +49,7 @@ public final class DiagnosticTabletApps {
             "createthrusters.text.secure_remote_sessions_for_advanced_controllers", 0xFF00B8D4,
             List.of(tab("devices", "createthrusters.text.devices", "refresh", "remote_control",
                     "open_graph", "open_plotter", "rename_controller",
-                    "remove_controller", "controller_color")));
+                    "remove_controller", "controller_color", "display_open", "display_close", "select_display", "display_input")));
     private static final TabletAppDefinition SCM = definition("scm", "createthrusters.configuration.ship_control",
             "createthrusters.text.ship_dock_logistics_and_landing_zone_control", 0xFFFFB74D,
             List.of(
@@ -86,7 +86,8 @@ public final class DiagnosticTabletApps {
             "createthrusters.text.tablet_identity_appearance_and_applications", 0xFF90A4AE,
             List.of(tab("tablet", "createthrusters.text.themes", "wallpaper_set"),
                     tab("apps", "createthrusters.text.apps", "app_install", "app_uninstall"),
-                    tab("about", "createthrusters.text.about", "refresh", "tablet_rename")), Set.of(), true);
+                    tab("about", "createthrusters.text.about", "refresh", "tablet_rename"),
+                    tab("devices", "createthrusters.text.devices", "refresh", "device_remove")), Set.of(), true);
     private static final TabletAppDefinition GG_AUTO = definition("gg_auto", "createthrusters.text.g_g_auto",
             "createthrusters.text.on_ship_navigation_and_telemetry", 0xFF5AC8FA,
             List.of(tab("drive", "createthrusters.text.drive", "refresh", "navigate", "destination_save", "destination_remove", "destination_navigate",
@@ -95,7 +96,7 @@ public final class DiagnosticTabletApps {
     private static final TabletAppDefinition MEDIA = definition("media", "createthrusters.text.media",
             "createthrusters.text.browse_music_discs_and_create_looping_playlists", 0xFF49B9A2,
             List.of(tab("player", "createthrusters.text.player", "play", "pause", "next", "previous", "playlist_create",
-                    "playlist_select", "playlist_delete", "playlist_rename", "playlist_toggle")));
+                    "playlist_select", "playlist_delete", "playlist_rename", "playlist_toggle", "volume")));
 
     private static final TabletAppDefinition NFC = definition("nfc", "createthrusters.text.nfc",
             "createthrusters.text.inspect_and_directly_control_nearby_blocks", 0xFF90A4AE,

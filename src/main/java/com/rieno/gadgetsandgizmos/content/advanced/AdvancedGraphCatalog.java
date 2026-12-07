@@ -137,7 +137,10 @@ public final class AdvancedGraphCatalog {
                 "filter", "any", "mode", "string", "orientation_mode", "string",
                 "auto_tracking", "boolean", "lock_target", "boolean"),
                 com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.ports(), true);
-        register("control_camera", "controller", GraphPortOrder.ports("exec", "exec", "target", "target"), GraphPortOrder.ports(), true);
+        Map<String, String> cameraControls = new LinkedHashMap<>(GraphPortOrder.ports("exec", "exec", "target", "target"));
+        cameraControls.putAll(com.rieno.gadgetsandgizmos.lib.view.GraphViewControls.inputs());
+        register("control_camera", "controller", cameraControls,
+                GraphPortOrder.ports("exec", "exec", "target", "target"), true);
         register("acc_display_camera_source", "hud", GraphPortOrder.ports(
                 "target", "target", "source", "target", "name", "string", "active", "boolean"), GraphPortOrder.ports(), true);
         register("event_graph_ready", "events", GraphPortOrder.ports(),
@@ -145,6 +148,8 @@ public final class AdvancedGraphCatalog {
         register("event_periodic", "events", GraphPortOrder.ports("period", "number"), GraphPortOrder.ports("exec", "exec"), true);
         register("event_value_change", "events", GraphPortOrder.ports("value", "any"),
                 GraphPortOrder.ports("exec", "exec", "value", "any"), true);
+        REGISTRY.deprecate("event_tick", "event_value_change");
+        REGISTRY.register(com.rieno.gadgetsandgizmos.lib.graph.ManualPulseNode.definition("createthrusters"));
         register("event_trigger", "events", GraphPortOrder.ports(), GraphPortOrder.ports("exec", "exec"), false);
         register("watch_chat", "events", GraphPortOrder.ports("start_word", "string", "players", "list", "hide_message", "boolean"),
                 GraphPortOrder.ports("exec", "exec", "value", "list"), true);
@@ -256,9 +261,7 @@ public final class AdvancedGraphCatalog {
         register("ceil", "math", GraphPortOrder.ports("value", "number"), GraphPortOrder.ports("value", "number"), false);
         register("clamp", "math", GraphPortOrder.ports("value", "number", "min", "number", "max", "number"), GraphPortOrder.ports("value", "number"), false);
         register("map_range", "math", GraphPortOrder.ports("value", "number", "in_min", "number", "in_max", "number", "out_min", "number", "out_max", "number"), GraphPortOrder.ports("value", "number"), false);
-        register("curve", "math",
-                GraphPortOrder.ports("exec", "exec", "value", "number", "min", "number", "max", "number", "speed", "number"),
-                GraphPortOrder.ports("exec", "exec", "value", "number"), true);
+        REGISTRY.register(com.rieno.gadgetsandgizmos.lib.graph.CurveGraphNode.definition("curve"));
         register("ramp", "response", GraphPortOrder.ports("exec", "exec", "value", "number", "rise", "number", "fall", "number", "reset_delay", "number"), GraphPortOrder.ports("exec", "exec", "value", "number"), true);
         register("step_response", "response", GraphPortOrder.ports("value", "number", "step", "number"), GraphPortOrder.ports("value", "number"), true);
         register("deadzone", "response",
@@ -299,14 +302,14 @@ public final class AdvancedGraphCatalog {
         register("random_int", "math", GraphPortOrder.ports("max", "number"), GraphPortOrder.ports("value", "number"), false);
         register("random_float_in_range", "math", GraphPortOrder.ports("min", "number", "max", "number"), GraphPortOrder.ports("value", "number"), false);
         register("random_int_in_range", "math", GraphPortOrder.ports("min", "number", "max", "number"), GraphPortOrder.ports("value", "number"), false);
-        register("string_concat", "data", GraphPortOrder.ports("a", "string", "b", "string"), GraphPortOrder.ports("value", "string"), false);
-        register("split_string", "data",
+        register("string_concat", "string", GraphPortOrder.ports("a", "string", "b", "string"), GraphPortOrder.ports("value", "string"), false);
+        register("split_string", "string",
                 GraphPortOrder.ports("string", "string", "mode", "string", "delimiter", "string"),
                 GraphPortOrder.ports("list", "list"), false);
-        register("substring", "data",
+        register("substring", "string",
                 GraphPortOrder.ports("string", "string", "start_index", "number", "end_index", "number"),
                 GraphPortOrder.ports("value", "string"), false);
-        register("find_in_string", "data",
+        register("find_in_string", "string",
                 GraphPortOrder.ports("string", "string", "search", "string"), GraphPortOrder.ports("index", "number"), false);
         register("str_split", "string", GraphPortOrder.ports("In", "string", "Split On", "string"),
                 GraphPortOrder.ports("Out", "list"), false);
@@ -340,7 +343,7 @@ public final class AdvancedGraphCatalog {
         register("createthrusters:length", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports("length", "number"), false);
         GraphApi.runtimes("createthrusters").register("createthrusters:length", (ctx, inputs) ->
                 Map.of("length", GraphValue.number(GraphDataOperations.length(inputs.get("value")))));
-        register("createthrusters:strip_json", "data", GraphPortOrder.ports("value", "string"), GraphPortOrder.ports("value", "string"), false);
+        register("createthrusters:strip_json", "string", GraphPortOrder.ports("value", "string"), GraphPortOrder.ports("value", "string"), false);
         GraphApi.runtimes("createthrusters").register("createthrusters:strip_json", (ctx, inputs) ->
                 Map.of("value", GraphValue.string(GraphDataOperations.stripJson(
                         inputs.getOrDefault("value", GraphValue.string("")).asString()))));
@@ -917,6 +920,7 @@ public final class AdvancedGraphCatalog {
     // Get the goggles tracking outputs
     private static Map<String, String> gogglesTrackingOutputs() {
         Map<String, String> outputs = new LinkedHashMap<>(trackingOutputs());
+        outputs.put("pressed_keys", "map");
         outputs.put("player_facing", "map");
         outputs.put("looking_at", "map");
         outputs.putAll(EntityTelemetryApi.ports());
@@ -1626,6 +1630,8 @@ public final class AdvancedGraphCatalog {
     }
 
     public static String deprecationMessage(String id){
+        if("event_tick".equals(id))
+            return defaultDisplayName(id) + " is deprecated, use On Value Change or another event node instead";
         String replacement = REGISTRY.replacement(id);
         return replacement.isEmpty() ? "" : defaultDisplayName(id) + " is deprecated, use " + displayName(replacement) + " instead";
     }
@@ -1642,6 +1648,7 @@ public final class AdvancedGraphCatalog {
             // ------------------------------------EVENTS / INPUTS------------------------------------
             case "event_tick" -> "On Update";
             case "event_graph_ready" -> "On Graph Ready";
+            case "createthrusters:generate_pulse" -> "Generate Pulse";
             case "event_periodic" -> "On Interval";
             case "event_value_change" -> "On Value Change";
             case "event_trigger" -> "On Graph Event";
@@ -1921,29 +1928,31 @@ public final class AdvancedGraphCatalog {
 
     // Get the category color
     public static int categoryColor(String category) {
-        if("async".equals(category) || "lua_nodes".equals(category)) return 0xFF9584DC;
         return switch (category) {
-            case "events", "profiler" -> 0xFFE45B67;
+            case "events" -> 0xFFE45B67;
+            case "profiler" -> 0xFFDD7EAF;
             case "core" -> 0xFF9099A5;
             case "variables" -> 0xFFB987E8;
             case "logic" -> 0xFFE09B53;
             case "flow" -> 0xFFF0C75E;
+            case "async" -> 0xFF7E9CF0;
             case "math" -> 0xFF59C58B;
             case "response" -> 0xFF44B8B0;
-            case "data" -> 0xFF5D9FE3;
-            case "string" -> 0xFF6BAED6;
-            case "list_map" -> 0xFF7A8EE8;
+            case "data", "list_map" -> 0xFF5D9FE3;
+            case "string" -> 0xFFE79DD2;
             case "controller" -> 0xFF4BBCE8;
-            case "hud" -> 0xFFF4D35E;
-            case "functions" -> 0xFF8F73D8;
-            case "ship_control", "flight_control", "let_it_walk" -> 0xFF4FC3C8;
+            case "hud" -> 0xFFE5B576;
+            case "functions", "lua_nodes" -> 0xFF8F73D8;
+            case "ship_control" -> 0xFF69B8A4;
+            case "flight_control" -> 0xFF7BA5C9;
+            case "let_it_walk" -> 0xFFB0BE67;
             case "shipping_schedule" -> 0xFFDB8C4B;
-            case "worker" -> 0xFFF0C75E;
+            case "worker" -> 0xFFD7C884;
             case "worker_containers" -> 0xFFBC8A55;
-            case "worker_filters" -> 0xFF5D9FE3;
-            case "worker_transfer" -> 0xFF59C58B;
-            case "worker_actions" -> 0xFFA57AE7;
-            case "worker_bridge" -> 0xFFF0C75E;
+            case "worker_filters" -> 0xFF719BD0;
+            case "worker_transfer" -> 0xFF89C678;
+            case "worker_actions" -> 0xFFC58DE3;
+            case "worker_bridge" -> 0xFFD58C9B;
             default -> 0xFF7D8A99;
         };
     }

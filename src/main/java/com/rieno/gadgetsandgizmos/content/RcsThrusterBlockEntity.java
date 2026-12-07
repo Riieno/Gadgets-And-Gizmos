@@ -72,6 +72,8 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
         implements ColorEffectTarget, BlockEntitySubLevelActor, IHaveGoggleInformation, MenuProvider,
         IDirectControlReceiver, AdvancedGraphDataProvider {
     private ColorEffectPreset colorEffect = ColorEffectPreset.DEFAULT;
+    private float publishedStressImpact = Float.NaN;
+    private volatile boolean unloading;
 
     @Override public ColorEffectPreset colorEffect(){ return colorEffect; }
     @Override public void applyColorEffect(ColorEffectPreset preset){
@@ -205,6 +207,8 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
     // Initialize the RCS thruster
     @Override
     public void initialize() {
+        unloading = false;
+        publishedStressImpact = Float.NaN;
         super.initialize();
         refreshReceiverRegistrations();
     }
@@ -220,6 +224,7 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
     // Clear legacy lighting once instead of inspecting it on every server tick
     @Override
     public void onLoad(){
+        unloading = false;
         super.onLoad();
         PropulsionLight.clear(level, worldPosition);
     }
@@ -236,6 +241,7 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
         } else {
             if (pendingComputerSync.getAndSet(false)) throttleChanged();
             tickBacktankPressure();
+            refreshStressLoad();
             if (level.getGameTime() % LINK_RECEIVER_REFRESH_TICKS == 0L) {
                 refreshReceiverStrengths();
             }
@@ -245,6 +251,7 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
     // Remove the RCS thruster
     @Override
     public void remove() {
+        unloading = true;
         unregisterReceivers();
         super.remove();
     }
@@ -252,6 +259,7 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
     // Invalidate the RCS thruster
     @Override
     public void invalidate() {
+        unloading = true;
         unregisterReceivers();
         super.invalidate();
     }
@@ -767,12 +775,15 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
                 Component.translatable("createthrusters.goggle.rcs_thruster.max_thrust"),
                 CTTooltipHelper.value(String.format(Locale.ROOT, "%.2f pN", getMaxNozzleThrust()),
                         ChatFormatting.GREEN)));
-        if (CTTooltipHelper.showGoggleDetails(isPlayerSneaking)) {
-            for (Direction nozzle : Direction.Plane.HORIZONTAL) {
-                tooltip.add(CTTooltipHelper.line(
-                        Component.literal(capitalize(nozzle.getSerializedName())),
-                        CTTooltipHelper.value(String.format(Locale.ROOT, "%.3f", getThrottle(nozzle)),
-                                ChatFormatting.YELLOW)));
+        for(Direction nozzle : NOZZLES){
+            double stress = isSelfPowered() ? 0.0D : RcsNozzlePower.stressUnits(getTheoreticalSpeed(),
+                    getThrottle(nozzle), CTConfigs.SERVER.rcsThrusterMaxSuPerNozzle.get(), FULL_POWER_RPM);
+            tooltip.add(CTTooltipHelper.line(
+                    Component.translatable("createthrusters.rcs_thruster.nozzle." + nozzle.getSerializedName()),
+                    CTTooltipHelper.value(String.format(Locale.ROOT, "%.2f SU", stress), ChatFormatting.AQUA)));
+            if(CTTooltipHelper.showGoggleDetails(isPlayerSneaking)){
+                tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.rcs_thruster.throttle"),
+                        CTTooltipHelper.value(CTTooltipHelper.percent(getThrottle(nozzle)), ChatFormatting.YELLOW)));
             }
         }
         if (ModList.get().isLoaded("computercraft") && !ccAlias.isBlank()) {
@@ -990,8 +1001,27 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
         return Float.intBitsToFloat(effectiveThrottleBits.get(nozzle.ordinal()));
     }
 
+    // Keep theoretical shaft demand registered even while the network is overstressed
+    @Override
+    public float calculateStressApplied(){
+        double[] powers = new double[NOZZLES.length];
+        for(int idx = 0; idx < NOZZLES.length; idx++) powers[idx] = effectiveThrottle(NOZZLES[idx]);
+        return lastStressApplied = isSelfPowered() ? 0 : (float)RcsNozzlePower.stressImpact(getTheoreticalSpeed(),
+                CTConfigs.SERVER.rcsThrusterMaxSuPerNozzle.get(), FULL_POWER_RPM, powers);
+    }
+
+    private void refreshStressLoad(){
+        if(unloading || isRemoved() || level == null || level.isClientSide) return;
+        float next = calculateStressApplied();
+        if(Float.compare(next, publishedStressImpact) == 0) return;
+        publishedStressImpact = next;
+        if(hasNetwork()) getOrCreateNetwork().updateStressFor(this, next);
+    }
+
     // Handle the throttle changed
     private void throttleChanged() {
+        if(unloading || isRemoved()) return;
+        refreshStressLoad();
         setChanged();
         if (level != null && !level.isClientSide) {
             sendData();

@@ -128,6 +128,9 @@ public final class CTItems {
     public static final DeferredItem<BlockItem> GYROSCOPE_LINK = register("gyroscope_link",
             () -> new GyroscopeLinkBlockItem(CTBlocks.GYROSCOPE_LINK.get(), new Item.Properties().stacksTo(1)));
     @Nullable
+    public static final DeferredItem<BlockItem> SPEAKER = register("speaker",
+            () -> new com.rieno.gadgetsandgizmos.content.SpeakerItem(CTBlocks.SPEAKER.get(), new Item.Properties().stacksTo(1)));
+    @Nullable
     public static final DeferredItem<BlockItem> DIAGNOSTIC_TABLET = register("diagnostic_tablet",
             () -> new DiagnosticTabletItem(CTBlocks.DIAGNOSTIC_TABLET.get(),
                     new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
@@ -160,6 +163,7 @@ public final class CTItems {
         () -> new AnalogueContraptionControllerBlockItem(CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER.get(), new Item.Properties()));
     @Nullable
     public static final DeferredItem<BlockItem> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER_ITEM;
+    public static final DeferredItem<BlockItem> CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.CREATIVE_ADVANCED_CONTROLLER_ITEM;
     @Nullable
     public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE = AccContentRegistry.SHIP_CONTROL_MODULE_ITEM;
     public static final java.util.Map<String, DeferredItem<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem>> COMPUTE_UPGRADES = ComputeModuleUpgrades.register(REGISTRAR);

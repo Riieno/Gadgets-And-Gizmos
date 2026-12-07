@@ -130,11 +130,40 @@ public final class AdvancedHudWidgetRenderer{
                             HudStyleCatalog.dropdownStyle(AdvancedHudInteractiveStyles.style(elm)), false, pulse));
             return;
         }
+        if(("text".equals(type) || "value".equals(type)) && elm.getBoolean("WrapText")){
+            String label = text;
+            HudWidgetPaint.draw(canvas, font, width, style(elm), GraphColorValue.gradients(elm), false,
+                    (target, style) -> com.rieno.gadgetsandgizmos.lib.client.ui.HudTextLayout.create(font, label,
+                            style.fontStyle(), width, height, style.fontSize() / 9.0, true)
+                            .draw(target, font, style.textColor()));
+            return;
+        }
         String label = text;
         HudWidgetPaint.draw(canvas, font, width, style(elm), GraphColorValue.gradients(elm), "box".equals(type),
                 (target, style) -> HudWidgetRenderer.draw(target, font, type, style, width, height, label,
                         HudStyleCatalog.amount(value.asNumber(), elm.getDouble("Min"), elm.getDouble("Max")),
                         "toggle".equals(type) ? value.asBoolean() : pulse, pulse));
+    }
+
+    // Grow wrapped labels before resolving their transform and editor handles
+    public static void growTextElement(Font font, CompoundTag elm,
+                                       Function<String, AdvancedGraphDocument.Value> values){
+        if(!elm.getBoolean("WrapText")) return;
+        String type = elm.getString("Type");
+        if(!"text".equals(type) && !"value".equals(type)) return;
+        String text = elm.getString("Text");
+        if("value".equals(type)){
+            var val = value(elm, values);
+            text = switch(val.type()){
+                case "string", "direction" -> val.asString();
+                case "boolean" -> Boolean.toString(val.asBoolean());
+                default -> String.format(Locale.ROOT, "%.3f", val.asNumber());
+            };
+        }
+        var layout = com.rieno.gadgetsandgizmos.lib.client.ui.HudTextLayout.create(font, text,
+                AdvancedHudElementStyle.fontStyle(elm), Math.max(1, elm.getInt("W")), Math.max(1, elm.getInt("H")),
+                AdvancedHudElementStyle.fontSize(elm) / 9.0, true);
+        elm.putInt("H", layout.height());
     }
 
     // Respect per-image bindings and ports instead of sharing one texture across every image

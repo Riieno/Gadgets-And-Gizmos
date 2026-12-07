@@ -148,6 +148,7 @@ public final class CTCreativeTabs {
         blockCount += accept(displayItems, searchItems, CTItems.ANALOGUE_JOYSTICK);
         blockCount += accept(displayItems, searchItems, CTItems.ANALOGUE_CONTRAPTION_CONTROLLER);
         blockCount += accept(displayItems, searchItems, CTItems.ADVANCED_CONTRAPTION_CONTROLLER);
+        blockCount += accept(displayItems, searchItems, CTItems.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER);
         blockCount += accept(displayItems, searchItems, CTItems.SHIP_CONTROL_MODULE);
         blockCount += accept(displayItems, searchItems, CTItems.COMPUTE_MODULE);
         blockCount += accept(displayItems, searchItems, CTItems.SHIP_COUPLER);
@@ -162,6 +163,7 @@ public final class CTCreativeTabs {
         blockCount += accept(displayItems, searchItems, CTItems.SHIP_DOCK);
         blockCount += accept(displayItems, searchItems, CTItems.ADVANCED_NAVIGATION_TABLE);
         blockCount += accept(displayItems, searchItems, CTItems.DIAGNOSTIC_TABLET);
+        blockCount += accept(displayItems, searchItems, CTItems.SPEAKER);
         blockCount += accept(displayItems, searchItems, CTItems.SHIPPING_MANIFEST);
         blockCount += accept(displayItems, searchItems, CTItems.SMART_VAULT);
         blockCount += accept(displayItems, searchItems, CTItems.SMART_BATTERY);

@@ -596,7 +596,7 @@ public final class CTPhysicsGogglesClient {
             int width = id == OverlayId.DIAGRAM && box.width > 0 ? box.width : size.width();
             int height = id == OverlayId.DIAGRAM && box.height > 0 ? box.height : size.height();
             Rect saved = clampToScreen(new Rect(box.x, box.y, width, height), graphics.guiWidth(), graphics.guiHeight());
-            box.set(saved);
+            box.displayed = saved;
             return saved;
         }
 
@@ -644,8 +644,6 @@ public final class CTPhysicsGogglesClient {
                     runtimeVisible && box != null && box.visible);
             occupied.add(rect.padded(4));
         }
-        Set<String> ids = nodes.stream().map(AdvancedGraphDocument.Node::id).collect(java.util.stream.Collectors.toSet());
-        CUSTOM_HUD_BOXES.keySet().removeIf(id -> !ids.contains(id));
     }
 
     // Check if this is a custom HUD node
@@ -675,6 +673,8 @@ public final class CTPhysicsGogglesClient {
             CompoundTag elm = AdvancedHudElementBinding.resolvedCopy(
                     sourceElement, port -> "widget".equals(port) ? hudOutputValue(controller, node, port) : hudInputValue(controller, node, port));
             AdvancedHudElementStyle.applyDefaults(elm);
+            AdvancedHudWidgetRenderer.growTextElement(Minecraft.getInstance().font, elm,
+                    port -> hudInputValue(controller, node, port));
             if (elm.contains("Visible", Tag.TAG_BYTE) && !elm.getBoolean("Visible")) {
                 continue;
             }
@@ -829,7 +829,7 @@ public final class CTPhysicsGogglesClient {
         int height = Math.max(CUSTOM_HUD_MIN_HEIGHT, box.userPlaced && box.height > 0 ? box.height : size.height());
         if (box.userPlaced) {
             Rect saved = clampToScreen(new Rect(box.x, box.y, width, height), graphics.guiWidth(), graphics.guiHeight());
-            box.set(saved);
+            box.displayed = saved;
             return saved;
         }
         Rect preferred = new Rect(8, 8 + idx * (height + 6), width, height);
@@ -1583,7 +1583,9 @@ public final class CTPhysicsGogglesClient {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(file, GSON.toJson(root), StandardCharsets.UTF_8);
+            com.rieno.gadgetsandgizmos.lib.storage.JsonFileOperations.upsert(parent,
+                    OVERLAY_LAYOUT_FILE.substring(0, OVERLAY_LAYOUT_FILE.length() - 5),
+                    saved -> root.entrySet().forEach(entry -> saved.add(entry.getKey(), entry.getValue())));
         } catch (Exception ignored) {
         }
     }
@@ -1737,9 +1739,11 @@ public final class CTPhysicsGogglesClient {
         private boolean userPlaced;
         // Tracks whether overlay box is visible
         private boolean visible = true;
+        private Rect displayed;
 
         // Set the overlay box
         private void set(Rect rect) {
+            displayed = rect;
             x = rect.x();
             y = rect.y();
             width = rect.width();
@@ -1748,7 +1752,7 @@ public final class CTPhysicsGogglesClient {
 
         // Get the rect
         private Rect rect() {
-            return new Rect(x, y, width, height);
+            return displayed == null ? new Rect(x, y, width, height) : displayed;
         }
     }
 
@@ -1904,8 +1908,8 @@ public final class CTPhysicsGogglesClient {
                     OverlayBox box = CUSTOM_HUD_BOXES.get(id);
                     if (box != null && box.rect().contains(mouseX, mouseY)) {
                         draggingCustomHud = id;
-                        dragOffsetX = (int) mouseX - box.x;
-                        dragOffsetY = (int) mouseY - box.y;
+                        dragOffsetX = (int) mouseX - box.rect().x();
+                        dragOffsetY = (int) mouseY - box.rect().y();
                         return true;
                     }
                 }
@@ -1924,8 +1928,8 @@ public final class CTPhysicsGogglesClient {
                     OverlayBox box = OVERLAY_BOXES.get(id);
                     if (box != null && box.rect().contains(mouseX, mouseY)) {
                         dragging = id;
-                        dragOffsetX = (int) mouseX - box.x;
-                        dragOffsetY = (int) mouseY - box.y;
+                        dragOffsetX = (int) mouseX - box.rect().x();
+                        dragOffsetY = (int) mouseY - box.rect().y();
                         return true;
                     }
                 }

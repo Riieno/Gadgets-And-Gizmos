@@ -1,0 +1,22 @@
+sourceSets {
+    themePresetChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/neoforge/client/ThemePresetChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+tasks.register('themePresetChecks', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('themePresetChecksClasses')
+    classpath = sourceSets.themePresetChecks.runtimeClasspath + files(layout.buildDirectory.file(
+            "moddev/artifacts/neoforge-${neoforge_version}-client-extra-aka-minecraft-resources.jar"))
+    mainClass = 'com.rieno.gadgetsandgizmos.neoforge.client.ThemePresetChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    doFirst {
+        def output = layout.buildDirectory.dir('theme-preset-checks').get().asFile
+        output.mkdirs()
+        args output.absolutePath
+    }
+}

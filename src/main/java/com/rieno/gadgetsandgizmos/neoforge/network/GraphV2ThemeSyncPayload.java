@@ -15,9 +15,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-import java.lang.reflect.Method;
-
-// Sync Graph V2 Theme
+// Retain the legacy theme payload's wire format for protocol compatibility.
 public record GraphV2ThemeSyncPayload(GraphV2ThemeData.Palette palette) implements CustomPacketPayload {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -55,23 +53,8 @@ public record GraphV2ThemeSyncPayload(GraphV2ThemeData.Palette palette) implemen
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Handle the graph V2 theme sync
+    // Client resources and account preferences own ACC themes, independent of the server.
     public static void handle(GraphV2ThemeSyncPayload payload, IPayloadContext ctx) {
-        ctx.enqueueWork(() -> applyClientPalette(payload.palette()));
-    }
-
-    // Apply the client palette
-    private static void applyClientPalette(GraphV2ThemeData.Palette palette) {
-        GraphV2ThemeData.setCurrent(palette);
-        try {
-            Class<?> type = Class.forName(
-                    "com.rieno.gadgetsandgizmos.neoforge.client.AdvancedControllerV2Theme",
-                    true,
-                    GraphV2ThemeSyncPayload.class.getClassLoader());
-            Method method = type.getMethod("applyPalette", GraphV2ThemeData.Palette.class);
-            method.invoke(null, palette);
-        } catch (ReflectiveOperationException ignored) {
-        }
     }
 
     // Encode the graph V2 theme sync

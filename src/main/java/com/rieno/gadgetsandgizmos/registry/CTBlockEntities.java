@@ -157,6 +157,10 @@ public final class CTBlockEntities {
             () -> BlockEntityType.Builder.of(GyroscopeLinkBlockEntity::new, CTBlocks.GYROSCOPE_LINK.get()).build(null));
 
     @Nullable
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.rieno.gadgetsandgizmos.content.SpeakerBlockEntity>> SPEAKER = register("speaker",
+            () -> BlockEntityType.Builder.of(com.rieno.gadgetsandgizmos.content.SpeakerBlockEntity::new, CTBlocks.SPEAKER.get()).build(null));
+
+    @Nullable
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DiagnosticTabletBlockEntity>> DIAGNOSTIC_TABLET = register("diagnostic_tablet",
             () -> BlockEntityType.Builder.of(DiagnosticTabletBlockEntity::new,
                     CTBlocks.DIAGNOSTIC_TABLET.get()).build(null));

@@ -54,6 +54,7 @@ public final class CTClientEvents {
         PoweredZiplineRidingHandler.clientTick();
         ShippingManifestClientHandler.tick();
         ThrusterSoundManager.tick();
+        com.rieno.gadgetsandgizmos.lib.client.sound.AmbientSoundManager.tick();
         PhysicsGantryBeltWheelConnectionParticles.tick();
     }
 
@@ -70,6 +71,7 @@ public final class CTClientEvents {
 
     // Handle the client logout event
     public static void onClientLogout(ClientPlayerNetworkEvent.LoggingOut evt) {
+        com.rieno.gadgetsandgizmos.lib.client.sound.AmbientSoundManager.clear();
         AdvancedControllerGraphSnapshotPayload.clearClientState();
         ContraptionNetworkLinkerSnapshotPayload.clearClientState();
         com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSnapshots.clear();

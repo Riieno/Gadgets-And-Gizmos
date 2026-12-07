@@ -91,19 +91,19 @@ public final class AdvancedHudElementRenderer {
         float textScale = (float) Math.max(0.05D,
                 AdvancedHudElementStyle.fontSize(elm)
                         / (double) AdvancedHudElementStyle.DEFAULT_FONT_SIZE * layoutScale);
-        int availableWidth = Math.max(1, (int) Math.floor(width / textScale + 0.01D));
-        Component fitted = fitText(font, elm, text, availableWidth);
-        if (fitted.getString().isEmpty()) {
-            return;
-        }
+        var layout = com.rieno.gadgetsandgizmos.lib.client.ui.HudTextLayout.create(font, text,
+                AdvancedHudElementStyle.fontStyle(elm), width, height, textScale, elm.getBoolean("WrapText"));
         int col = AdvancedHudElementStyle.color(elm, "Color",
                 AdvancedHudElementStyle.DEFAULT_TEXT_COLOR);
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(textScale, textScale, 1.0F);
         var ramp = GraphColorValue.gradient(elm, "Color");
-        if(ramp.isPresent()) fitted = HudWidgetPaint.text(font, fitted, ramp.get(), 0, textScale, width);
-        graphics.drawString(font, fitted, 0, 0, col, false);
+        for(int idx = 0; idx < layout.lines().size(); idx++){
+            Component line = layout.lines().get(idx);
+            if(ramp.isPresent()) line = HudWidgetPaint.text(font, line, ramp.get(), 0, textScale, width);
+            graphics.drawString(font, line, 0, idx * font.lineHeight, col, false);
+        }
         graphics.pose().popPose();
     }
 

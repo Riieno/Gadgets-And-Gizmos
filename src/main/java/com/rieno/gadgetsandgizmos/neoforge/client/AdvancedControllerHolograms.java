@@ -53,7 +53,11 @@ final class AdvancedControllerHolograms{
             int light = emissive ? LightTexture.FULL_BRIGHT : ambientLight(controller, plane);
             AccHologramPlaneClient.record(controller);
             HologramPlaneCanvasRenderer.render(poses, plane, node.data().getList("WidgetElements", Tag.TAG_COMPOUND),
-                    elm -> AdvancedHudElementBinding.resolvedCopy(elm, port -> value(controller, node, port)), (elm, w, h) -> {
+                    elm -> {
+                        var resolved = AdvancedHudElementBinding.resolvedCopy(elm, port -> value(controller, node, port));
+                        AdvancedHudWidgetRenderer.growTextElement(font, resolved, port -> value(controller, node, port));
+                        return resolved;
+                    }, (elm, w, h) -> {
                         var surface = HologramPlaneCanvasRenderer.surface(poses, buffers, font, emissive, light);
                         if("image".equals(elm.getString("Type"))){
                             var texture = AdvancedHudImageClient.resolveTexture(AdvancedHudWidgetRenderer.imageSource(

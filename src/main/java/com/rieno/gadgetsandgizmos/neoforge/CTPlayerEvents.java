@@ -525,14 +525,15 @@ public final class CTPlayerEvents {
 
     // Check if the main hand owns the tablet interaction
     private static boolean mainHandOwnsTabletInteraction(ItemStack stack) {
-        return isNonStandardTablet(stack)
+        return stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.SpeakerItem
+                || isNonStandardTablet(stack)
                 || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker
                 || (CTItems.POWERED_ZIPLINE != null && stack.is(CTItems.POWERED_ZIPLINE.get()));
     }
 
     // Try to handle placed tablet interaction
     private static boolean tryHandlePlacedTabletInteraction(PlayerInteractEvent.RightClickBlock evt) {
-        if(evt.getItemStack().getItem() instanceof WrenchItem) return false;
+        if(evt.getItemStack().getItem() instanceof WrenchItem || evt.getItemStack().getItem() instanceof com.rieno.gadgetsandgizmos.content.SpeakerItem) return false;
         if (evt.getEntity() == null) {
             return false;
         }

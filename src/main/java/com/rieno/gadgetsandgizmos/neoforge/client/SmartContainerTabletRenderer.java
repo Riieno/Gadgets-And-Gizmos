@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
-import org.joml.Matrix4f;
+import com.rieno.gadgetsandgizmos.lib.client.render.PanelRenderPose;
 
 // Render the tablet as a decorative partial while retaining the original storage renderers
 public final class SmartContainerTabletRenderer{
@@ -38,33 +38,35 @@ public final class SmartContainerTabletRenderer{
 
     // Draw panels on converted storage, lit from the open space in front of each panel
     public static void renderConverted(BlockEntity target, PoseStack poses, MultiBufferSource buffers){
-        var level = target.getLevel();
-        if(level == null) return;
-        render(target, poses, buffers, panel -> net.minecraft.client.renderer.LevelRenderer.getLightColor(level,
-                BlockPos.containing(panel.center().add(panel.facing().getStepX() * .5D, 0, panel.facing().getStepZ() * .5D))));
+        renderConvertedPanels(target, poses, buffers);
     }
 
-    private static void render(BlockEntity target, PoseStack poses, MultiBufferSource buffers,
+    public static boolean renderConvertedPanels(BlockEntity target, PoseStack poses, MultiBufferSource buffers){
+        var level = target.getLevel();
+        if(level == null) return false;
+        return render(target, poses, buffers, panel -> net.minecraft.client.renderer.LevelRenderer.getLightColor(level,
+                BlockPos.containing(panel.center().x + panel.facing().getStepX() * .5D, panel.center().y,
+                        panel.center().z + panel.facing().getStepZ() * .5D)));
+    }
+
+    private static boolean render(BlockEntity target, PoseStack poses, MultiBufferSource buffers,
                                java.util.function.ToIntFunction<MultiblockPanelLayout.Panel> lights){
-        if(!SmartContainerTablets.tabletVisible(target)) return;
+        if(!SmartContainerTablets.tabletVisible(target)) return false;
         boolean hologram = HologramRenderScope.isActive();
         var mode = DISTANCE.mode(ClientRenderDistance.distanceSquared(target), true);
-        if(!hologram && mode == DisplayDistancePolicy.Mode.HIDDEN) return;
+        if(!hologram && mode == DisplayDistancePolicy.Mode.HIDDEN) return false;
+        boolean drawn = false;
+        var origin = target.getBlockPos();
         for(var panel : SmartContainerTablets.panels(target)){
             if(!panel.owner().equals(target.getBlockPos())) continue;
             poses.pushPose();
             try{
-                Vec3 center = panel.center().subtract(Vec3.atLowerCornerOf(target.getBlockPos()));
                 var face = panel.facing();
-                poses.translate(center.x + face.getStepX() * .002D, center.y, center.z + face.getStepZ() * .002D);
-                Matrix4f rotation = new Matrix4f().set(
-                        face.getStepZ(), 0, -face.getStepX(), 0,
-                        face.getStepX(), 0, face.getStepZ(), 0,
-                        0, -1, 0, 0,
-                        0, 0, 0, 1);
-                poses.mulPose(rotation);
+                PanelRenderPose.apply(poses, origin, panel.center(), face, .002D);
                 poses.scale(SCALE, SCALE, SCALE);
                 poses.translate(-.5D, 0, -.5D);
+                // Visibility probes also submit geometry and must reach the render-stage flush.
+                drawn = true;
                 if(!hologram && !ViewSceneRenderer.isCapturing()
                         && !VISIBILITY.shouldRender(target, face, poses, buffers, TABLET_BOUNDS)) continue;
                 CachedBuffers.partial(CTPartialModels.SMART_CONTAINER_TABLET, Blocks.AIR.defaultBlockState())
@@ -73,7 +75,9 @@ public final class SmartContainerTabletRenderer{
                         DiagnosticTabletSurface.screen(net.minecraft.core.Direction.UP), poses, buffers, mode == DisplayDistancePolicy.Mode.LIVE);
             }finally{ poses.popPose(); }
         }
+        return drawn;
     }
+
 
     public static final class Tank extends MultiFluidTankRenderer{
         public Tank(BlockEntityRendererProvider.Context ctx){ super(ctx); }

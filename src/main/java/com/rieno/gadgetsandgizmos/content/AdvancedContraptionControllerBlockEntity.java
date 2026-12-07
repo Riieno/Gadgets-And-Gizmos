@@ -29,6 +29,7 @@ import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.chat.ServerChatApi;
 import com.rieno.gadgetsandgizmos.lib.chat.ServerTitleApi;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValueMirrors;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphFrequencyData;
 import com.rieno.gadgetsandgizmos.content.advanced.GraphSignalRange;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphTemplates;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphValidator;
@@ -333,7 +334,6 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
 
     public List<String> workerPlanningDetails(){ return workerPlanningDetails; }
     private @Nullable UUID scmPersistenceSubLevelId;
-    private boolean scmPersistenceRestoreAttempted;
     // Whether SCM and schedule route preparation broadcasts its progress to operators
     private boolean scmDisplayProgress;
     // Current ship flight behavior
@@ -657,7 +657,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private void invalidateWorkerRoutinePlans(){
         compiledWorkerRoutines.clear();
         unavailableWorkerRoutines.clear();
-        workerRecipeLookup.clear();
+        workerRecipeLookup.invalidateCompleted();
     }
 
 
@@ -2280,7 +2280,6 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         super.initialize();
         if (getLevel() != null && !getLevel().isClientSide
                 && !AccDisplayControllerRegistry.isStopping(getLevel())) {
-            restoreScmPersistenceIfAvailable();
             serverRuntimeInitialized = true;
             AccDisplayControllerRegistry.register(this);
             AdvancedControllerNamedEventBus.register(this);
@@ -2330,6 +2329,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         if (currentLevel != null && !currentLevel.isClientSide
                 && Math.floorMod(currentLevel.getGameTime() + getBlockPos().asLong(), 20L) == 0L) {
             syncGraphAlias();
+            if(com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.refreshContext(this)) sendData();
         }
         if (currentLevel != null && !currentLevel.isClientSide
                 && Math.floorMod(currentLevel.getGameTime() + getBlockPos().asLong(),
@@ -2337,7 +2337,6 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
             pruneDisplayLinks();
             refreshChangedGraphDataSchemas();
         }
-        restoreScmPersistenceIfAvailable();
         syncScmPersistenceSubLevel();
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.tick(this);
         shipControlRuntime.tick();
@@ -2391,8 +2390,9 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
                 trackGraphChannelChanges();
             }
             if (activeGraphHasContent || graphRuntime.hasPendingWork()) {
-                boolean samplePassiveOutputs = !publishedAccDisplays.isEmpty()
-                        || !observers.isEmpty() && Math.floorMod(
+                graphRuntime.observePresentation(this, !publishedAccDisplays.isEmpty());
+                boolean samplePassiveOutputs = observers.stream().anyMatch(observer -> observer.containerId() < 0
+                        || !AdvancedHudRuntimeSync.supportsEvents(observer.player())) && Math.floorMod(
                         getLevel().getGameTime() + getBlockPos().asLong(), 4L) == 0L;
                 if (graphRuntime.needsRegularTick(activeGraph, samplePassiveOutputs)
                         || graphRuntime.hasPendingWork()) {
@@ -2495,8 +2495,9 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     }
     // Read the authoritative server requirements independently of item availability
     public java.util.List<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem.Kind> missingComputeUpgrades(){
-        boolean cpu = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().cpu();
-        boolean ram = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements().ram();
+        var required = com.rieno.gadgetsandgizmos.acc.AccComputeBudget.requirements(this);
+        boolean cpu = required.cpu();
+        boolean ram = required.ram();
         if(!cpu && !ram) return java.util.List.of();
         return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.missingHardware(getComputeUpgrades(), cpu, ram);
     }
@@ -3763,7 +3764,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Preserve complete runtime diagnostics for controller menus and remote tablet sessions
     private boolean requiresGraphDiagnostics(GraphRuntimeObserver observer){
         // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_18
-        return observer.containerId() >= 0 || DiagnosticTabletRemoteSessions.isObserver(
+        return observer.containerId() >= 0 ? !AdvancedHudRuntimeSync.supportsEvents(observer.player()) : DiagnosticTabletRemoteSessions.isObserver(
                 observer.player(), getBlockPos(), SimulatedHelper.getContainingSubLevelId(this));
         // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_18
     }
@@ -3876,6 +3877,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if(deletedLuaFunctions.contains(function.id()) || luaLibrary.containsKey(function.id()) || com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.find(draftGraph, function.id()) != null) return false;
         if(!ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, true)) return false;
         luaLibrary.put(function.id(), function);
+        if(graphCollaboration != null) graphCollaboration.luaFunctionChanged(function.id(), function);
         setChanged();
         sendGraphAliasSnapshot();
         return true;
@@ -3900,6 +3902,10 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
                     ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function);
             }else function.data().putString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE, result.source());
             luaLibrary.put(id, function);
+            if(result.saved()){
+                graphRuntime.updateLuaDefinition(function);
+                if(graphCollaboration != null) graphCollaboration.luaFunctionChanged(id, function);
+            }
         }
         return result;
     }
@@ -3930,6 +3936,8 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if(!luaLibrary.containsKey(id) && !ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, true)) return false;
         if(!ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function)) return false;
         luaLibrary.put(id, function);
+        graphRuntime.updateLuaDefinition(function);
+        if(graphCollaboration != null) graphCollaboration.luaFunctionChanged(id, function);
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.rename(draftGraph, id, name);
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.rename(activeGraph, id, name);
         invalidateGraphPresentationCaches(); setChanged(); sendData(); sendGraphAliasSnapshot(); return true;
@@ -3944,6 +3952,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         // Persist the deletion marker first so old snapshots cannot recreate the function after a restart
         if(!ControllerSqliteStore.deleteLuaFunction(level, scmPersistenceId, "", id)) return false;
         deletedLuaFunctions.add(id); luaLibrary.remove(id);
+        if(graphCollaboration != null) graphCollaboration.luaFunctionChanged(id, null);
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.remove(draftGraph, id);
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.remove(activeGraph, id);
         var history = graphVersions.toTag();
@@ -3971,13 +3980,26 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if(!luaLibrary.containsKey(id) && !ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, true)) return false;
         if(!ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function)) return false;
         luaLibrary.put(id, function);
+        graphRuntime.updateLuaDefinition(function);
+        if(graphCollaboration != null) graphCollaboration.luaFunctionChanged(id, function);
         return true;
     }
 
     // Get the draft graph
+    private AdvancedGraphCollaboration graphCollaboration;
+    private boolean sharedDraftDocument;
+
+    public AdvancedGraphCollaboration graphCollaboration(){
+        if(graphCollaboration == null){ graphCollaboration = new AdvancedGraphCollaboration(this); sharedDraftDocument = true; graphRuntime.documentLuaDefinitions(true); }
+        return graphCollaboration;
+    }
+
+    public AdvancedGraphCollaboration existingGraphCollaboration(){ return graphCollaboration; }
+    public int storedDraftRevision(){ return draftGraph.revision(); }
+
     public AdvancedGraphDocument getDraftGraph() {
         loadLuaLibrary();
-        return prepareDraftGraph(draftGraph.copy());
+        return graphCollaboration != null ? graphCollaboration.snapshotGraph(draftGraph.revision()) : sharedDraftDocument ? draftGraph.copy() : prepareDraftGraph(draftGraph.copy());
     }
 
     // Apply the same live Lua overlays to editor and peripheral discovery snapshots
@@ -4418,17 +4440,19 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         }
         if (!draftFitsStorage(graph) || !canEditGraph(draftGraph, graph)) return false;
         if (!computeBudget.ramAllows(draftGraph, graph) || !computeBudget.storageAllows(draftGraph, graph)) return false;
+        boolean sharedDraft = com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.accMultiplayerEditing.get() && graphCollaboration != null;
         loadLuaLibrary();
         deletedLuaFunctions.forEach(id -> com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.remove(graph, id));
         for(var function : graph.luaFunctions()){
             var stored = luaLibrary.get(function.id());
-            if(stored != null){
+            if(stored != null && !sharedDraft){
                 if(stored.data().contains(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.DISPLAY_NAME)) function.rename(stored.name());
                 String source = stored.data().getString(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.SOURCE);
                 com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.updateSource(graph, function, source);
             }
         }
         com.rieno.gadgetsandgizmos.content.advanced.AdvancedLuaFunctions.synchronize(graph);
+        migrateGraphFrequencies(graph);
         resetDeletedGraphOutputs(draftGraph, graph);
         resetDeletedGraphTargetWrites(draftGraph, graph);
         AdvancedGraphPortState.mergePersistentValues(draftGraph, graph);
@@ -4450,12 +4474,14 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if (graphAliasSaveConflict) return false;
         loadLuaLibrary();
         for(var function : draftGraph.luaFunctions()){
-            boolean saved = luaLibrary.containsKey(function.id()) ? ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function)
+            boolean saved = sharedDraft ? ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, false)
+                    : luaLibrary.containsKey(function.id()) ? ControllerSqliteStore.saveLuaPorts(level, scmPersistenceId, function)
                     : ControllerSqliteStore.saveLuaFunction(level, scmPersistenceId, function, true);
             if(!saved) return false;
             luaLibrary.put(function.id(), com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.fromTag(function.toTag()));
         }
         invalidateGraphPresentationCaches();
+        if(graphCollaboration != null) graphCollaboration.saved(draftGraph.toTag());
         setChanged();
         sendData();
         return true;
@@ -4477,6 +4503,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         if (!res.valid()) {
             return false;
         }
+        migrateGraphFrequencies(draftGraph);
         Map<String, Double> retainedInputValues = graphInputValues(activeGraph);
         cancelChangedWorkerRoutines(activeGraph, draftGraph);
         clearGraphTargetWrites(activeGraph);
@@ -4487,6 +4514,14 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         graphRuntime.clearForGraphSave(draftGraph);
         lastGraphChannelValues.clear();
         activeGraph = draftGraph.copy();
+        if(sharedDraftDocument){
+            var retained = activeGraph.luaFunctions().stream().map(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction::id).collect(java.util.stream.Collectors.toSet());
+            for(String id : Set.copyOf(luaLibrary.keySet())) if(!retained.contains(id)){
+                if(!ControllerSqliteStore.deleteLuaFunction(level, scmPersistenceId, controllerManifestId(), id)) return false;
+                luaLibrary.remove(id); deletedLuaFunctions.add(id);
+            }
+        }
+
         refreshDataPorts(activeGraph);
         removeImplicitPresetBindings(activeGraph);
         applyGraphBindings(activeGraph);
@@ -4744,6 +4779,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Remove the advanced contraption controller
     @Override
     public void remove() {
+        if(graphCollaboration != null) graphCollaboration.close();
         computeTearingDown = true; computeBudget.remove();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.remove(this);
@@ -4759,6 +4795,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     // Handle the chunk unloaded event
     @Override
     public void onChunkUnloaded() {
+        if(graphCollaboration != null) graphCollaboration.close();
         computeTearingDown = true; computeBudget.remove();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.untrack(this);
         com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.suspend(this);
@@ -4916,8 +4953,22 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         sendData();
     }
 
+    // Preserve legacy choices before graph replacement clears the old controller routes
+    private void migrateGraphFrequencies(AdvancedGraphDocument graph){
+        if(level == null) return;
+        for(AdvancedGraphDocument.Node node : graphNodesIncludingFunctions(graph)){
+            if(!node.type().startsWith("wireless_frequency") || GraphFrequencyData.hasSelection(node.data())) continue;
+            ItemStack first = frequencyStack(node, "FrequencyFirst");
+            ItemStack second = frequencyStack(node, "FrequencySecond");
+            if(GraphFrequencyData.inherit(node.data(), first, second, level.registryAccess())){
+                putGraphDefault(node.data(), "frequency", "frequency", itemId(first) + "|" + itemId(second));
+            }
+        }
+    }
+
     // Apply the graph bindings
     private void applyGraphBindings(AdvancedGraphDocument graph) {
+        migrateGraphFrequencies(graph);
         if (level != null && !level.isClientSide) {
             ControllerRedstoneCompat.clearSource(
                     level, worldPosition.asLong() + ":graph");
@@ -4925,10 +4976,10 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
         Map<String, GraphRouteConfig> graphOwnedRoutes = new LinkedHashMap<>();
         for (AdvancedGraphDocument.Node node : graphNodesIncludingFunctions(graph)) {
             clearStaleOutputRoute(node);
-            String firstId = node.data().getString("FrequencyFirst");
-            String secondId = node.data().getString("FrequencySecond");
             ItemStack first = frequencyStack(node, "FrequencyFirst");
             ItemStack second = frequencyStack(node, "FrequencySecond");
+            String firstId = itemId(first);
+            String secondId = itemId(second);
             String explicitBinding = node.data().getString("BindingId");
             String binding = explicitBinding;
             if (binding.isBlank()) binding = node.data().getString("RouteBindingId");
@@ -5399,22 +5450,22 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
 
     // Get the frequency stack
     private ItemStack frequencyStack(AdvancedGraphDocument.Node node, String property) {
-        if (node != null && getLevel() != null && node.data().contains(property + "Stack", Tag.TAG_COMPOUND)) {
-            ItemStack stored = ItemStack.parseOptional(getLevel().registryAccess(),
-                    node.data().getCompound(property + "Stack"));
-            if (!stored.isEmpty()) {
-                stored.setCount(1);
-                return stored;
-            }
+        if(node == null) return ItemStack.EMPTY;
+        if(GraphFrequencyData.hasSelection(node.data())){
+            return GraphFrequencyData.read(node.data(), property, level == null ? null : level.registryAccess());
         }
-        return frequencyStackFromId(node == null ? "" : node.data().getString(property));
-    }
-
-    // Get the frequency stack from id
-    private static ItemStack frequencyStackFromId(String id) {
-        ResourceLocation location = ResourceLocation.tryParse(id);
-        if (location == null) return ItemStack.EMPTY;
-        return BuiltInRegistries.ITEM.getOptional(location).map(ItemStack::new).orElse(ItemStack.EMPTY);
+        if(!node.type().startsWith("wireless_frequency")) return ItemStack.EMPTY;
+        String binding = node.data().getString("BindingId");
+        if(binding.isBlank()) binding = node.data().getString("RouteBindingId");
+        if(binding.isBlank()) binding = node.data().getString("Channel");
+        boolean input = "wireless_frequency_input".equals(node.type());
+        boolean first = "FrequencyFirst".equals(property);
+        for(CustomKeyEntry entry : getCustomKeyEntries()) if(entry.id().equals(binding)){
+            ItemStack stack = input ? (first ? entry.inputFirst : entry.inputSecond) : (first ? entry.first : entry.second);
+            return stack.copyWithCount(1);
+        }
+        return input ? (first ? getInputFrequencyFirst(binding) : getInputFrequencySecond(binding))
+                : (first ? getFrequencyFirst(binding) : getFrequencySecond(binding));
     }
 
     // Select the template
@@ -5747,6 +5798,51 @@ if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.Controlle
 
     private record TrackedShipMetadata(String name, boolean controlModule){}
 
+    @Override public String wirelessIdentity(){
+        String id = controllerManifestId();
+        return id.isBlank() ? com.rieno.gadgetsandgizmos.lib.control.ControlComputer.super.wirelessIdentity() : id;
+    }
+    @Override public ListTag portableDisplayOutputs(){ return AccDisplayBlockEntity.portableOutputs(this); }
+    @Override public CompoundTag portableDisplayFrame(String nodeId, int width, int height){
+        var node = graphRuntime.presentationNodes().stream().filter(candidate -> nodeId.equals(candidate.id())).findFirst().orElse(null);
+        if(node == null) return new CompoundTag();
+        graphRuntime.sampleRuntimePorts(this, null, "acc_display_graph".equals(node.type()) ? null : java.util.Set.of(nodeId));
+        return AccDisplayBlockEntity.portableFrame(this, nodeId, width, height);
+    }
+    @Override public CompoundTag portableDisplayControl(String nodeId, double x, double y){ return AccDisplayBlockEntity.portableControl(this, nodeId, x, y); }
+    @Override public boolean portableDisplayText(ServerPlayer player, String nodeId, double x, double y, String text){
+        return ShipPermissions.allows(player, this, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.INTERACT)
+                && com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(this), getBlockPos())
+                && AccDisplayBlockEntity.portableText(this, player, nodeId, x, y, text);
+    }
+    @Override public boolean portableDisplayInput(ServerPlayer player, String nodeId, String action, double x, double y, int value){
+        return ShipPermissions.allows(player, this, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.INTERACT)
+                && com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(this), getBlockPos())
+                && AccDisplayBlockEntity.portableInput(this, player, nodeId, action, x, y, value);
+    }
+
+    public CompoundTag soundTargetsSnapshot(String nodeId){
+        var root = new CompoundTag(); root.putString("SoundNode", nodeId); var rows = new ListTag();
+        var local = new CompoundTag(); local.putString("Id", "acc"); local.putString("Name", "ACC"); local.putBoolean("Online", true); rows.add(local);
+        if(level != null && level.getServer() != null){
+            var devices = com.rieno.gadgetsandgizmos.lib.device.WirelessDevices.get(level.getServer());
+            for(var device : devices.forHost(wirelessIdentity())){
+                if(!device.type().endsWith(":speaker")) continue;
+                var row = new CompoundTag(); row.putString("Id", device.id().toString()); row.putString("Name", device.name() + " " + device.id().toString().substring(0, 8));
+                row.putBoolean("Online", devices.loaded(device.id()) != null); rows.add(row);
+            }
+        }
+        root.put("SoundTargets", rows); return root;
+    }
+
+    public boolean generateGraphPulse(String nodeId, UUID playerId){
+        var node = activeGraph.nodes().stream().filter(candidate -> candidate.id().equals(nodeId)).findFirst().orElse(null);
+        return node != null && "createthrusters:generate_pulse".equals(node.type())
+                && graphRuntime.tryEnqueue(com.rieno.gadgetsandgizmos.lib.graph.ManualPulseNode.event(nodeId), playerId);
+    }
+
     // Get the goggles tracking value
     public AdvancedGraphDocument.Value getGogglesTrackingValue(String selectedPair, String port) {
         if(com.rieno.gadgetsandgizmos.content.advanced.TelemetryGraphNodes.TRACKING_DETAILS.equals(port)){
@@ -5755,6 +5851,16 @@ if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.Controlle
                 if(!key.equals(port)) vals.put(key, GraphRuntime.toLibraryValue(getGogglesTrackingValue(selectedPair, key)));
             }
             return GraphRuntime.fromLibraryValue(GraphValue.map(vals));
+        }
+        if("pressed_keys".equals(port)){
+            UUID pair = selectedGogglesTrackerPair(selectedPair);
+            LivingEntity wearer = pair == null || level == null || level.getServer() == null ? null
+                    : ControllerRuntimeObserver.findGogglesWearer(level.getServer(), pair);
+            Map<String, GraphValue> keys = new LinkedHashMap<>();
+            if(wearer instanceof Player player) com.rieno.gadgetsandgizmos.lib.control.PlayerHeldKeys.namedSnapshot(player)
+                    .forEach((key, value) -> keys.put(key, GraphValue.map(Map.of(
+                            "pressed", GraphValue.bool(value.pressed()), "name", GraphValue.string(value.name())))));
+            return GraphRuntime.fromLibraryValue(GraphValue.map(keys));
         }
         GogglesTrackingSnapshot tracking = gogglesTrackingSnapshot(selectedPair);
         GraphValue extra = tracking.telemetry().get(port == null ? "" : port);
@@ -10469,16 +10575,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     // Put the frequency stack
     private static void putFrequencyStack(CompoundTag data, String property, ItemStack stack,
                                           HolderLookup.Provider provider) {
-        if (data == null || property == null || property.isBlank()) {
-            return;
-        }
-        if (stack == null || stack.isEmpty() || provider == null) {
-            data.remove(property + "Stack");
-            return;
-        }
-        ItemStack copy = stack.copy();
-        copy.setCount(1);
-        data.put(property + "Stack", copy.saveOptional(provider));
+        GraphFrequencyData.write(data, property, stack, provider);
     }
 
     // Get the item id
@@ -10518,6 +10615,12 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     public void playGraphSound(String nodeId, String soundId, boolean playAtLocation,
                                double x, double y, double z, double volume, double pitch,
                                boolean loop, boolean stop) {
+        playGraphSound(nodeId, soundId, playAtLocation, x, y, z, volume, pitch, loop, stop, false);
+    }
+
+    public void playGraphSound(String nodeId, String soundId, boolean playAtLocation,
+                               double x, double y, double z, double volume, double pitch,
+                               boolean loop, boolean stop, boolean updateOnly){
         if (level == null || level.isClientSide) return;
         String manifest = controllerManifestId();
         UUID subLevelId = SimulatedHelper.getContainingSubLevelId(this);
@@ -10541,12 +10644,15 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         float clampedVolume = (float) Math.max(0.0D, Math.min(16.0D, volume));
         float clampedPitch = (float) Math.max(0.01D, Math.min(4.0D, pitch));
         double radius = Math.max(32.0D, clampedVolume * 16.0D);
+        var payload = new GraphSoundPayload(playbackId, id.toString(), soundPosition.x, soundPosition.y, soundPosition.z,
+                clampedVolume, clampedPitch, loop, false, subLevelId, localPosition.x, localPosition.y, localPosition.z, updateOnly);
+        if(updateOnly){
+            PacketDistributor.sendToPlayersInDimension(serverLevel, payload);
+            return;
+        }
         PacketDistributor.sendToPlayersNear(serverLevel, null,
                 soundPosition.x, soundPosition.y, soundPosition.z, radius,
-                new GraphSoundPayload(playbackId, id.toString(),
-                        soundPosition.x, soundPosition.y, soundPosition.z,
-                        clampedVolume, clampedPitch, loop, false, subLevelId,
-                        localPosition.x, localPosition.y, localPosition.z));
+                payload);
     }
 
     // Check if this supports axis control
@@ -10783,34 +10889,10 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         }
     }
 
-    // Retain an SCM manifest after its block is broken so a replacement on the same hull can recover it.
+    // Keep the SQLite manifest referenced by the controller's retained item.
     @Override
     protected boolean retainControllerManifestAfterDestroy() {
         return SimulatedHelper.getContainingSubLevelId(this) != null;
-    }
-
-    // Restore settings only after a real module has been placed on the retained hull
-    private void restoreScmPersistenceIfAvailable() {
-        if (scmPersistenceRestoreAttempted || getLevel() == null || getLevel().isClientSide
-                || !controllerManifestId().isBlank() || !isMountedOnShipControlModule()) {
-            return;
-        }
-        UUID subLevelId = SimulatedHelper.getContainingSubLevelId(this);
-        if (subLevelId == null) {
-            return;
-        }
-        scmPersistenceRestoreAttempted = true;
-        ControllerSqliteStore.ScmPersistenceBinding binding =
-                ControllerSqliteStore.findScmPersistence(getLevel(), subLevelId, scmPersistenceId);
-        if (binding == null) {
-            return;
-        }
-        if (restoreControllerManifest(binding.manifestId(), getLevel().registryAccess())) {
-            scmPersistenceId = binding.scmId();
-            scmPersistenceSubLevelId = subLevelId;
-            setChanged();
-            sendData();
-        }
     }
 
     // Persist a surviving SCM when only its Sable sublevel id has changed.
@@ -10857,7 +10939,8 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     private void writeAdditionalControllerData(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket){
         tag.put("ControllerStoredTargets", controllerStoredTargets.snapshot());
         if(!clientPacket){
-            tag.put("AdvancedDraftGraph", draftGraph.toTag());
+            tag.put("AdvancedDraftGraph", graphCollaboration == null ? draftGraph.toTag() : graphCollaboration.snapshot(draftGraph.revision()));
+            tag.putBoolean("AdvancedSharedDraft", sharedDraftDocument);
             tag.put("AdvancedActiveGraph", activeGraph.toTag());
             tag.put(SHIPPING_SCHEDULE_DRAFT_GRAPH_TAG, shippingScheduleDraftGraph.toTag());
             tag.put(SHIPPING_SCHEDULE_ACTIVE_GRAPH_TAG, shippingScheduleActiveGraph.toTag());
@@ -11036,6 +11119,8 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
             legacyPlotCleanupPending = true;
         }
         if (tag.contains("AdvancedDraftGraph", Tag.TAG_COMPOUND)) {
+            sharedDraftDocument = tag.getBoolean("AdvancedSharedDraft");
+            graphRuntime.documentLuaDefinitions(sharedDraftDocument);
             draftGraph = AdvancedGraphDocument.fromTag(tag.getCompound("AdvancedDraftGraph"));
         } else if ("base_controller".equals(manifestKind)) {
             draftGraph = ControllerManifestGraphSynthesizer.synthesize(tag, provider);
@@ -11119,6 +11204,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
         super.write(tag, provider, clientPacket);
+        if(clientPacket) com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.writeContext(this, tag);
         tag.put(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG, hologramPlanes.copy());
         tag.put("DisplayLinkInbox", displayLinkInbox.save());
         tag.put("FlightControl", com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.save(this));
@@ -11168,6 +11254,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         try {
             displayLinkInbox.load(tag.getList("DisplayLinkInbox", Tag.TAG_COMPOUND));
             super.read(tag, provider, clientPacket);
+            if(clientPacket) com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.readContext(this, tag);
             com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.load(this, tag.getCompound("FlightControl"));
         } finally {
             readingClientUpdatePacket = previousClientUpdateRead;

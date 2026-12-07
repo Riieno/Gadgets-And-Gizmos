@@ -226,7 +226,10 @@ public final class ContraptionNetworkLinkerFaceRenderer {
             }
             TargetColor col = colorFor(target);
             if (target.scope() == ContraptionNetworkLinkerData.TargetScope.BLOCK) {
-                renderBlockOutline(poseStack, lines, renderTarget, target.blockPos(),
+                var targetLevel = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(minecraft.level,target.subLevelId());
+                List<BlockPos> blocks = MultiblockOutlineTargets.positions(targetLevel,target.blockPos());
+                renderBlockOutline(poseStack, lines, renderTarget, MultiblockOutlineTargets.outlineCorners(
+                                blocks.isEmpty() ? List.of(target.blockPos()) : blocks),
                         col.red(), col.green(), col.blue(), 1.0f);
                 continue;
             }

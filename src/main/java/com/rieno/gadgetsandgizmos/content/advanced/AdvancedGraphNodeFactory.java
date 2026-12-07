@@ -114,12 +114,16 @@ public final class AdvancedGraphNodeFactory {
             defaults.put("command", graphDefault("string", ""));
             data.put("Defaults", defaults);
         }
-        if("camera".equals(type)){
+        if("camera".equals(type) || "control_camera".equals(type)){
             CompoundTag defaults = new CompoundTag();
             defaults.put("max_ray_length", graphDefault("number", 64.0D));
             defaults.put("rays_per_second", graphDefault("number", 20.0D));
             defaults.put("filter", graphDefault("string", ""));
-            defaults.put("mode", graphDefault("string", "Locked"));
+            defaults.put("mode", graphDefault("string", "control_camera".equals(type) ? "Manual" : "Locked"));
+            if("control_camera".equals(type)){
+                defaults.put("fov", graphDefault("number", 70.0D));
+                defaults.put("flashlight", graphDefault("boolean", false));
+            }
             defaults.put("orientation_mode", graphDefault("string", "local"));
             defaults.put("auto_tracking", graphDefault("boolean", false));
             defaults.put("lock_target", graphDefault("boolean", false));
@@ -680,23 +684,7 @@ public final class AdvancedGraphNodeFactory {
             putVariableTypeOptions(data);
         }
         if ("curve".equals(type)) {
-            data.putString("CurveType", "linear");
-            CompoundTag defaults = new CompoundTag();
-            defaults.put("value", graphDefault("number", AdvancedGraphCurve.DEFAULT_MAXIMUM));
-            defaults.put("min", graphDefault("number", AdvancedGraphCurve.DEFAULT_MINIMUM));
-            defaults.put("max", graphDefault("number", AdvancedGraphCurve.DEFAULT_MAXIMUM));
-            defaults.put("speed", graphDefault("number", AdvancedGraphCurve.DEFAULT_SPEED));
-            data.put("Defaults", defaults);
-            net.minecraft.nbt.ListTag points = new net.minecraft.nbt.ListTag();
-            CompoundTag start = new CompoundTag();
-            start.putDouble("X", 0.0);
-            start.putDouble("Y", 0.0);
-            CompoundTag end = new CompoundTag();
-            end.putDouble("X", 1.0);
-            end.putDouble("Y", 1.0);
-            points.add(start);
-            points.add(end);
-            data.put("Points", points);
+            com.rieno.gadgetsandgizmos.lib.graph.CurveGraphNode.initialize(data);
         }
         // -----------------------------------------------------WORKER GRAPH-----------------------------------------------------
 
@@ -889,6 +877,17 @@ public final class AdvancedGraphNodeFactory {
     }
 
     // Keep legacy SCM nodes armed when no explicit input value was saved
+    public static void putCameraControlDefaults(String type, CompoundTag data){
+        if(!"control_camera".equals(type)) return;
+        CompoundTag base = createDefaultData(type, null);
+        for(String section : List.of("Defaults", "InputOptions")){
+            CompoundTag saved = data.getCompound(section);
+            CompoundTag defaults = base.getCompound(section);
+            for(String key : defaults.getAllKeys()) if(!saved.contains(key)) saved.put(key, defaults.get(key).copy());
+            data.put(section, saved);
+        }
+    }
+
     public static void putScmInputDefaults(String type, CompoundTag data){
         if(type == null || !type.startsWith("ship_") || !AdvancedGraphCatalog.isShipControlType(type)) return;
         CompoundTag defaults = data.getCompound("Defaults");

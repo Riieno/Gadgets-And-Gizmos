@@ -1,0 +1,25 @@
+{
+  "name": "Slate (Light)",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#ECE7EE",
+    "canvas_dot": "#E400FF",
+    "title_background": "#F0E9FF",
+    "panel_background": "#F8EDFF",
+    "panel_raised": "#F6F4F9",
+    "panel_hovered": "#C6C6E7",
+    "panel_selected": "#F6CBFF",
+    "border": "#C9C9C9",
+    "border_strong": "#D9D9D9",
+    "border_soft": "#A6C9C9C9",
+    "primary": "#545454",
+    "secondary": "#2A2334",
+    "muted": "#828282",
+    "accent": "#FFD5F9",
+    "accent_light": "#FFD7FB",
+    "accent_dark": "#F6ACF7",
+    "accent_overlay": "#33F46DFF",
+    "primary_action_text": "#101018",
+    "danger": "#B94A48"
+  }
+}

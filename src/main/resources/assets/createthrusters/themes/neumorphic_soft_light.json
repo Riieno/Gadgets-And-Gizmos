@@ -1,0 +1,25 @@
+{
+  "name": "Default Light",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#AFB9CD",
+    "canvas_dot": "#F2F2F4",
+    "title_background": "#E6E9EF",
+    "panel_background": "#D2D7E9",
+    "panel_raised": "#E6E9EF",
+    "panel_hovered": "#DFE2E8",
+    "panel_selected": "#DDDCF1",
+    "border": "#E9E9E9",
+    "border_strong": "#99FFFFFF",
+    "border_soft": "#00000000",
+    "primary": "#2D2A28",
+    "secondary": "#57534E",
+    "muted": "#A8A29E",
+    "accent": "#C2B2F4",
+    "accent_light": "#CFC1F8",
+    "accent_dark": "#BDACF6",
+    "accent_overlay": "#33A78BFA",
+    "primary_action_text": "#101018",
+    "danger": "#B94A48"
+  }
+}

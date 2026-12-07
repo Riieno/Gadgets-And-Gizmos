@@ -39,6 +39,7 @@ import java.util.UUID;
 
 // Persist five independent single-item slots and the SCM packed underneath this module
 public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.Source,
+        com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.Source,
         com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source,
         com.rieno.gadgetsandgizmos.lib.power.ElectricalConsumer,
         com.rieno.gadgetsandgizmos.lib.control.ControlModuleCarrier, com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockOutlineTargets.Source,
@@ -424,6 +425,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
 
     @Override public void onLoad(){
         super.onLoad();
+        com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.track(this);
         BlockShapeInteractionTarget.register(this);
         if(level == null || level.isClientSide) return;
         for(var slots : inventories()) for(int slot = 0; slot < slots.getSlots(); slot++){
@@ -451,6 +453,27 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     public ConnectedBlockGroup multiblock(){
         return ConnectedBlockGroup.discover(worldPosition, pos -> level != null && level.isLoaded(pos),
                 pos -> find(level, pos) != null, 4096);
+    }
+
+    @Override public com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.Snapshot ambientSoundSnapshot(){
+        var group = multiblock();
+        int modules = 0;
+        boolean allowed = enabled() && group.complete();
+        for(var pos : group.members()){
+            var member = find(level,pos);
+            if(member != null) modules += member.moduleCount();
+            if(accAt(pos)) allowed = false;
+            for(var side : net.minecraft.core.Direction.values()) if(accAt(pos.relative(side))) allowed = false;
+        }
+        var bounds = new net.minecraft.world.phys.AABB(Vec3.atLowerCornerOf(group.min()),Vec3.atLowerCornerOf(group.max().offset(1,1,1)));
+        return new com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.Snapshot(
+                com.rieno.gadgetsandgizmos.registry.CTSoundEvents.COMPUTE_CLUSTER.get(),group.members(),bounds,
+                ambientSoundRange(),allowed && modules >= 2 ? .35F : 0);
+    }
+
+    private boolean accAt(BlockPos pos){
+        return level != null && level.isLoaded(pos) && (level.getBlockEntity(pos) instanceof AdvancedContraptionControllerBlockEntity
+                || level.getBlockState(pos).getBlock() instanceof AdvancedContraptionControllerBlock);
     }
 
     // Synchronize occupied parts and their default lights after a slot changes

@@ -1084,6 +1084,7 @@ public final class AdvancedGraphDocument
             label = label == null ? "" : label;
             data = data == null ? new CompoundTag() : data.copy();
             AdvancedGraphNodeFactory.putScmInputDefaults(type, data);
+            AdvancedGraphNodeFactory.putCameraControlDefaults(type, data);
             TelemetryGraphNodes.configure(type, data);
         }
 

@@ -123,7 +123,6 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final float THRUSTER_TOO_FAST_TOOLTIP_RPM = 256.0f;
     private static final long ASSEMBLED_PLATE_LOAD_RETRY_TICKS = 100L;
     private static final Component RANGE_LABEL = Component.translatable("createthrusters.thruster_bearing.angle_range");
     private static final double SWIVEL_MIN_ANGLE_DEG = 0.0D;
@@ -1278,9 +1277,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
             return clampTargetAngle(requestedTarget);
         }
 
-        double smoothing = Mth.clamp(CTConfigs.COMMON.bearingSmoothing.get().doubleValue(), 0.0D, 1.0D);
-        double cappedStep = Math.max(0.05D, smoothing) * availableStep;
-        double commandedStep = Mth.clamp(angleDiff, -cappedStep, cappedStep);
+        double commandedStep = Mth.clamp(angleDiff, -availableStep, availableStep);
         return clampTargetAngle(currentTarget + commandedStep);
     }
 
@@ -1316,9 +1313,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
     // Get the available angular step
     private float getAvailableAngularStep() {
-        float maxSwivelRpm = SimConfigService.INSTANCE.server().blocks.maxSwivelBearingSpeed.getF();
-        float shaftSpeed = Mth.clamp(getExtraKinetics().getSpeed(), -maxSwivelRpm, maxSwivelRpm);
-        return Math.abs(SwivelBearingBlockEntity.convertToAngular(shaftSpeed));
+        return Math.abs(KineticAngleHelper.rotationStepDegrees(getExtraKinetics().getSpeed()));
     }
 
     // Get the redstone swivel delta deg
@@ -1640,7 +1635,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
         long deltaTicks = Math.max(0L, gameTime - lastServoInputSampleTick);
         if (deltaTicks > 0L) {
-            double deltaAngle = SwivelBearingBlockEntity.convertToAngular(inputCog.getSpeed()) * deltaTicks;
+            double deltaAngle = KineticAngleHelper.rotationStepDegrees(inputCog.getSpeed()) * deltaTicks;
             if (Math.abs(deltaAngle) > 1.0E-6D) {
                 trackedServoInputAngleDeg = KineticAngleHelper.normalizeDegrees(trackedServoInputAngleDeg + deltaAngle);
             }
@@ -2431,18 +2426,10 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
     public boolean addToTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         addBaseKineticTooltip(tooltip, isPlayerSneaking);
 
-        if (!isPlayerSneaking && getExtraKinetics().getSpeed() != 0.0f) {
-            if (isAssembled()) {
-                if (isThrusterTooFastForTooltip()) {
-                    CreateLang.translate("generic.too_fast").style(ChatFormatting.GOLD).forGoggles(tooltip);
-                    MutableComponent component = Component.translatable("createthrusters.thruster_bearing.too_fast_error");
-                    tooltip.addAll(TooltipHelper.cutTextComponent(component, FontHelper.Palette.GRAY_AND_WHITE));
-                }
-            } else if (level != null) {
-                BlockState attachedState = level.getBlockState(worldPosition.relative(getFacing()));
-                if (!attachedState.canBeReplaced()) {
-                    TooltipHelper.addHint(tooltip, "hint.empty_bearing");
-                }
+        if (!isPlayerSneaking && getExtraKinetics().getSpeed() != 0.0f && !isAssembled() && level != null) {
+            BlockState attachedState = level.getBlockState(worldPosition.relative(getFacing()));
+            if (!attachedState.canBeReplaced()) {
+                TooltipHelper.addHint(tooltip, "hint.empty_bearing");
             }
         }
 
@@ -2511,11 +2498,6 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
             return true;
         }
         return false;
-    }
-
-    // Check if this is thruster too fast for tooltip
-    private boolean isThrusterTooFastForTooltip() {
-        return Math.abs(getExtraKinetics().getSpeed()) > THRUSTER_TOO_FAST_TOOLTIP_RPM;
     }
 
     // Handle the angle range screen behaviour

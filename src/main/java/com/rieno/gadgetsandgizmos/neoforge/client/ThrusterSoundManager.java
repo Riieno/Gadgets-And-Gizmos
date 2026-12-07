@@ -1,157 +1,59 @@
 package com.rieno.gadgetsandgizmos.neoforge.client;
 
-/*--------------------------------------------------------##---------------------------------------------------------
-
-=======================================================================================================================
-                                                        IMPORTS
-=======================================================================================================================
-
-------------------------------------------------------------##-----------------------------------------------------*/
-
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity;
-import com.rieno.gadgetsandgizmos.registry.CTSoundEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
-
-import java.util.IdentityHashMap;
-import java.util.Iterator;
+import java.util.HashMap;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import java.util.Map;
 
-// Start, update and remove looping thruster sounds by block position
-public final class ThrusterSoundManager {
-    /*--------------------------------------------------------##---------------------------------------------------------
+// A rendered member can start its controller's loop even when the controller itself is off screen.
+public final class ThrusterSoundManager{
+    private record Source(UUID frame, BlockPos controller){}
+    private record Playback(ThrusterBlockEntity owner, ThrusterLoopSoundInstance sound){}
+    private static final Map<Source,Playback> ACTIVE = new HashMap<>();
+    private static Source source(ThrusterBlockEntity member){
+        return new Source(SimulatedHelper.getContainingSubLevelId(member),member.getClusterOrigin());
+    }
+    private ThrusterSoundManager(){}
 
-    =======================================================================================================================
-                                                           Constants
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    private static final Map<ThrusterBlockEntity, ThrusterLoopSoundInstance> ACTIVE =
-            new IdentityHashMap<>();
-    private static final Map<ThrusterBlockEntity, Long> STARTUP_SOUND_UNTIL =
-            new IdentityHashMap<>();
-
-    /*--------------------------------------------------------##---------------------------------------------------------
-
-    =======================================================================================================================
-                                                        PRELOAD / SETUP
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    // Initialize the thruster sound manager
-    private ThrusterSoundManager() {
+    public static void touch(ThrusterBlockEntity member){
+        var minecraft = Minecraft.getInstance();
+        if(minecraft.level == null || minecraft.isPaused()) return;
+        var root = member.getClusterController();
+        if(!root.isClientEffectSourceValid() || root.getLevel() != minecraft.level || !root.isActive()
+                || root.isSoundFiltered() || CTConfigs.CLIENT.thrusterMaxVolume.get() <= 0) return;
+        Source key = source(root);
+        var playback = ACTIVE.get(key);
+        var sound = playback == null ? null : playback.sound();
+        if(sound != null && sound.isFocusedMode() == root.isFocusedMode() && !sound.isStopped()) return;
+        if(sound != null) sound.stopImmediately();
+        var created = new ThrusterLoopSoundInstance(root,root.isFocusedMode(),minecraft.level.getGameTime());
+        ACTIVE.put(key,new Playback(root,created));
+        minecraft.getSoundManager().queueTickingSound(created);
     }
 
-    /*--------------------------------------------------------##---------------------------------------------------------
-
-    =======================================================================================================================
-                                                           Functions
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    // Update a thruster sound instance
-    public static void touch(ThrusterBlockEntity blockEntity) {
-        Minecraft minecraft = Minecraft.getInstance();
-        ClientLevel level = minecraft.level;
-        float maxVolume = Mth.clamp(CTConfigs.CLIENT.thrusterMaxVolume.get().floatValue(), 0.0f, 2.0f);
-        if (level == null || minecraft.isPaused()
-                || !blockEntity.isClientEffectSourceValid()
-                || blockEntity.getLevel() != level
-                || !blockEntity.isActive() || blockEntity.isSoundFiltered()
-                || maxVolume <= 0.0f) {
-            stop(blockEntity);
-            return;
-        }
-
-        SoundManager soundManager = minecraft.getSoundManager();
-        long gameTime = level.getGameTime();
-        ThrusterLoopSoundInstance sound = ACTIVE.get(blockEntity);
-        boolean focusedMode = blockEntity.isFocusedMode();
-        if (sound != null && sound.isFocusedMode() != focusedMode) {
-
-            sound.requestStop();
-            ACTIVE.remove(blockEntity);
-            sound = null;
-        }
-
-        if (sound != null) {
-            return;
-        }
-        Long startupUntil = STARTUP_SOUND_UNTIL.get(blockEntity);
-        if (startupUntil != null && gameTime < startupUntil) {
-            return;
-        }
-
-        float throttle = Mth.clamp(blockEntity.getAppliedThrottle(), 0.0f, 1.0f);
-        float heatVolume = (0.18f + throttle * 0.65f) * maxVolume;
-        SoundEvent startupEvent = focusedMode ? SoundEvents.BEACON_ACTIVATE : CTSoundEvents.THRUSTER_HEAT.get();
-        var origin = blockEntity.getWorldExhaustOrigin();
-        level.playLocalSound(origin.x, origin.y, origin.z,
-            startupEvent, SoundSource.BLOCKS,
-                heatVolume, 0.92f, false);
-
-        STARTUP_SOUND_UNTIL.put(blockEntity, gameTime + (focusedMode ? 90L : 35L));
-
-        ThrusterLoopSoundInstance created = new ThrusterLoopSoundInstance(
-                blockEntity, focusedMode, gameTime);
-        ACTIVE.put(blockEntity, created);
-        soundManager.queueTickingSound(created);
+    public static void stop(ThrusterBlockEntity member){
+        ACTIVE.values().removeIf(playback -> {
+            if(playback.owner() != member) return false;
+            playback.sound().stopImmediately(); return true;
+        });
     }
 
-    // Stop the thruster sound manager
-    public static void stop(ThrusterBlockEntity blockEntity) {
-        ThrusterLoopSoundInstance sound = ACTIVE.remove(blockEntity);
-        if (sound != null) {
-            sound.requestStop();
+    public static void tick(){
+        var minecraft = Minecraft.getInstance();
+        var iterator = ACTIVE.entrySet().iterator();
+        while(iterator.hasNext()){
+            var entry = iterator.next();
+            var root = entry.getValue().owner();
+            var sound = entry.getValue().sound();
+            if(minecraft.level == null || root.getLevel() != minecraft.level || !root.isClientEffectSourceValid()
+                    || !entry.getKey().equals(source(root)) || root.isFocusedMode() != sound.isFocusedMode()){
+                sound.stopImmediately(); iterator.remove();
+            }else if(sound.isStopped() || !minecraft.getSoundManager().isActive(sound)
+                    && !sound.isInStartupGrace(minecraft.level.getGameTime())) iterator.remove();
         }
-        STARTUP_SOUND_UNTIL.remove(blockEntity);
-    }
-
-    /*--------------------------------------------------------##---------------------------------------------------------
-
-    =======================================================================================================================
-                                                              MAIN
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    // Update the thruster sound manager
-    public static void tick() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) {
-            ACTIVE.values().forEach(ThrusterLoopSoundInstance::requestStop);
-            ACTIVE.clear();
-            STARTUP_SOUND_UNTIL.clear();
-            return;
-        }
-
-        SoundManager soundManager = minecraft.getSoundManager();
-        long gameTime = minecraft.level.getGameTime();
-        Iterator<Map.Entry<ThrusterBlockEntity, ThrusterLoopSoundInstance>> iterator =
-                ACTIVE.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<ThrusterBlockEntity, ThrusterLoopSoundInstance> entry = iterator.next();
-            ThrusterBlockEntity thruster = entry.getKey();
-            ThrusterLoopSoundInstance sound = entry.getValue();
-            if (!thruster.isClientEffectSourceValid()) {
-                sound.requestStop();
-                iterator.remove();
-                STARTUP_SOUND_UNTIL.remove(thruster);
-            } else if (!soundManager.isActive(sound)
-                    && !sound.isInStartupGrace(gameTime)) {
-                iterator.remove();
-                STARTUP_SOUND_UNTIL.remove(thruster);
-            }
-        }
-        STARTUP_SOUND_UNTIL.entrySet().removeIf(entry -> entry.getValue() < gameTime - 20L);
     }
 }

@@ -181,7 +181,7 @@ public class ThrusterPeripheralControl extends ScriptBlockPeripheral<ThrusterBlo
     @ScriptMethodDoc(name = "getThrust", signature = "getThrust(): number",
             description = "Current thrust output.")
     public final double getThrust() {
-        return blockEntity.getThrust();
+        return blockEntity.getClusterThrust();
     }
 
     // Get the real thrust
@@ -189,7 +189,7 @@ public class ThrusterPeripheralControl extends ScriptBlockPeripheral<ThrusterBlo
     @ScriptMethodDoc(name = "getRealThrust", signature = "getRealThrust(): number",
             description = "Current scaled real thrust output used by Aeronautics/Sable physics.")
     public final double getRealThrust() {
-        return blockEntity.getRealThrust();
+        return blockEntity.getRealThrust() * blockEntity.getClusterSize();
     }
 
     // Get the lift capacity
@@ -197,7 +197,7 @@ public class ThrusterPeripheralControl extends ScriptBlockPeripheral<ThrusterBlo
     @ScriptMethodDoc(name = "getLiftCapacity", signature = "getLiftCapacity(): number",
             description = "Current lift capacity derived from real thrust and local gravity.")
     public final double getLiftCapacity() {
-        return blockEntity.getLiftCapacity();
+        return blockEntity.getLiftCapacity() * blockEntity.getClusterSize();
     }
 
     // Get the airflow
@@ -266,9 +266,10 @@ public class ThrusterPeripheralControl extends ScriptBlockPeripheral<ThrusterBlo
         status.put("fuelCapacity", blockEntity.getFuelCapacity());
         status.put("fuelType", blockEntity.getFuelTypeId());
         status.put("burnTimeSeconds", blockEntity.getEstimatedBurnSeconds());
-        status.put("thrust", blockEntity.getThrust());
-        status.put("realThrust", blockEntity.getRealThrust());
-        status.put("liftCapacity", blockEntity.getLiftCapacity());
+        status.put("thrust", blockEntity.getClusterThrust());
+        status.put("realThrust", getRealThrust());
+        status.put("liftCapacity", getLiftCapacity());
+        status.put("memberCount", blockEntity.getClusterSize());
         status.put("airflow", blockEntity.getAirflow());
         status.put("active", blockEntity.isActive());
         status.put("soulMode", blockEntity.isSoulThruster());

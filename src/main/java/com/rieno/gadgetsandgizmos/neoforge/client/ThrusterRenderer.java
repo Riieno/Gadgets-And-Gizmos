@@ -9,19 +9,25 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.content.ThrusterBlockEntity;
+import com.rieno.gadgetsandgizmos.content.ThrusterBlock;
 import com.rieno.gadgetsandgizmos.content.PlumeRainbow;
 import com.rieno.gadgetsandgizmos.config.SeasonalPlumeEffects;
+import com.rieno.gadgetsandgizmos.config.CTConfigs;
+import com.rieno.gadgetsandgizmos.lib.client.render.EmissiveModelParts;
+import com.rieno.gadgetsandgizmos.lib.client.render.MetaballPlumeRenderer;
+import com.rieno.gadgetsandgizmos.lib.client.render.SubLevelClientRenderApi;
+import com.rieno.gadgetsandgizmos.lib.client.render.WorldParticleCollision;
+import com.rieno.gadgetsandgizmos.particle.worldspace.WorldSpaceParticleEmitter;
+import net.minecraft.client.multiplayer.ClientLevel;
+import com.rieno.gadgetsandgizmos.lib.color.ColorGradient;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.SuperByteBuffer;
-import com.simibubi.create.content.processing.burner.BlazeBurnerBlock;
-import com.simibubi.create.content.processing.burner.BlazeBurnerRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -58,8 +64,8 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
         private static final ResourceLocation BEACON_BEAM_TEXTURE =
                         ResourceLocation.fromNamespaceAndPath("minecraft", "textures/entity/beacon_beam.png");
         private static final float BEAM_WIDTH_SCALE = 1.5f;
-        private static final float BLAZE_BURNER_SCALE = 0.62f;
-        private static final double BLAZE_BURNER_BASE_OFFSET = -0.24D;
+        private static final float FOCUSED_PLUME_REACH = 12F;
+        private static final float ALLAY_LOOK_SCALE = 0.62f;
         private final ContainedEntityRenderer<Allay> allay = new ContainedEntityRenderer<>(EntityType.ALLAY,
                 entity -> entity.setItemSlot(EquipmentSlot.HEAD, new ItemStack(CTItems.PILOT_CAP.get())));
 
@@ -90,6 +96,7 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
 
         if (!be.isClientEffectSourceValid()) {
             ThrusterSoundManager.stop(be);
+            MetaballPlumeRenderer.stopEmitter(be);
             return;
         }
 
@@ -97,13 +104,23 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
         boolean focusedMode = be.isFocusedMode();
         if(be.isCelebrationThruster()){
             renderAllay(be, ms, buffer, light);
-        }else if (!focusedMode) {
-            renderBlazeBurner(be, state, ms, buffer);
+        }
+
+        if(!CTConfigs.CLIENT.useThrusterPlumeV2Renderer.get() || be.isCelebrationThruster()
+                || be.isParticleFiltered() || !CTConfigs.SERVER.enableThrusterParticles.get()
+                || CTConfigs.CLIENT.thrusterParticleScale.get() <= 0){
+            MetaballPlumeRenderer.removeEmitter(be);
+        }else if(be.isClientPlumeVisible()){
+            updateWorldPlume(be);
+        }else{
+            MetaballPlumeRenderer.stopEmitter(be);
         }
 
         if (!be.isActive()) {
             return;
         }
+
+        if(focusedMode) renderIonGlow(be, ms, buffer);
 
         ThrusterSoundManager.touch(be);
 
@@ -114,10 +131,12 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
         }
         if(!be.isClientPlumeVisible()) return;
 
-                if (focusedMode) {
-            renderFocusedBeam(be, ms, buffer);
+        if (focusedMode) {
+            if(!CTConfigs.CLIENT.useThrusterPlumeV2Renderer.get()) renderFocusedBeam(be, ms, buffer);
             return;
         }
+
+        if(CTConfigs.CLIENT.useThrusterPlumeV2Renderer.get()) return;
 
         float throttle = Mth.clamp(be.getAppliedThrottle(), 0.0f, 1.0f);
         int alpha = Mth.clamp(Math.round(64.0f + throttle * 191.0f), 0, 255);
@@ -151,7 +170,7 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 boolean active = be.isActive();
                 float time = AnimationTickHolder.getRenderTime(level);
                 float animationTime = time * (active ? 2.5F : 1.0F);
-                float yaw = (float) Math.toDegrees(burnerLookAngle(be, anchor, dir, orientation));
+                float yaw = (float) Math.toDegrees(allayLookAngle(be, anchor, dir, orientation));
                 if(active) yaw += Mth.sin(time * 0.22F) * 30.0F;
                 ms.pushPose();
                 try{
@@ -184,39 +203,6 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 return frames[frame];
         }
 
-        // Draw the blaze burner
-        private static void renderBlazeBurner(ThrusterBlockEntity blockEntity, BlockState state,
-                                                                                  PoseStack ms, MultiBufferSource buffer) {
-                Level level = blockEntity.getLevel();
-                if (level == null) {
-                        return;
-                }
-
-                boolean active = blockEntity.isActive();
-                BlazeBurnerBlock.HeatLevel heatLevel = active
-                                ? blockEntity.isSuperheatedMode()
-                                        ? BlazeBurnerBlock.HeatLevel.SEETHING
-                                        : BlazeBurnerBlock.HeatLevel.KINDLED
-                                : BlazeBurnerBlock.HeatLevel.SMOULDERING;
-                boolean heated = heatLevel.isAtLeast(BlazeBurnerBlock.HeatLevel.FADING);
-                Direction facing = blockEntity.getBlockDirection();
-                Vec3 nozzleDirection = Vec3.atLowerCornerOf(facing.getNormal()).normalize();
-                Vec3 baseAnchor = new Vec3(0.5D, 0.5D, 0.5D).add(nozzleDirection.scale(BLAZE_BURNER_BASE_OFFSET));
-                Quaternionf orientation = rotationFromUp(nozzleDirection);
-                float animation = heated ? 0.175f : 0.0f;
-                float horizontalAngle = heated ? 0.0f : burnerLookAngle(blockEntity, baseAnchor, nozzleDirection, orientation);
-
-                ms.pushPose();
-                ms.translate(baseAnchor.x, baseAnchor.y, baseAnchor.z);
-                ms.mulPose(orientation);
-                ms.scale(BLAZE_BURNER_SCALE, BLAZE_BURNER_SCALE, BLAZE_BURNER_SCALE);
-                ms.translate(-0.5D, 0.0D, -0.5D);
-                BlazeBurnerRenderer.renderShared(ms, null, buffer, level, state, heatLevel,
-                                animation, horizontalAngle, heated, false, null,
-                                blockEntity.getBlockPos().hashCode());
-                ms.popPose();
-        }
-
         // Get the rotation from up
         private static Quaternionf rotationFromUp(Vec3 dir) {
                 Vector3f target = new Vector3f((float) dir.x, (float) dir.y, (float) dir.z);
@@ -226,8 +212,8 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 return new Quaternionf().rotateTo(new Vector3f(0.0f, 1.0f, 0.0f), target.normalize());
         }
 
-        // Get the burner look angle
-        private static float burnerLookAngle(ThrusterBlockEntity blockEntity, Vec3 baseAnchor,
+        // Get the Allay look angle
+        private static float allayLookAngle(ThrusterBlockEntity blockEntity, Vec3 baseAnchor,
                                                                                  Vec3 nozzleDirection, Quaternionf orientation) {
                 LocalPlayer player = Minecraft.getInstance().player;
                 if (player == null || player.isInvisible()) {
@@ -235,9 +221,9 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 }
 
                 Vec3 blockOrigin = Vec3.atLowerCornerOf(blockEntity.getBlockPos());
-                Vec3 burnerCenter = blockOrigin.add(baseAnchor)
-                                .add(nozzleDirection.scale(BLAZE_BURNER_SCALE * 0.5D));
-                Vec3 toPlayer = new Vec3(player.getX(), player.getEyeY(), player.getZ()).subtract(burnerCenter);
+                Vec3 allayCenter = blockOrigin.add(baseAnchor)
+                                .add(nozzleDirection.scale(ALLAY_LOOK_SCALE * 0.5D));
+                Vec3 toPlayer = new Vec3(player.getX(), player.getEyeY(), player.getZ()).subtract(allayCenter);
                 Vector3f localX = new Vector3f(1.0f, 0.0f, 0.0f).rotate(orientation);
                 Vector3f localZ = new Vector3f(0.0f, 0.0f, 1.0f).rotate(orientation);
                 double x = toPlayer.x * localX.x() + toPlayer.y * localX.y() + toPlayer.z * localX.z();
@@ -255,14 +241,70 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 buffer.rotateCentered(orientation);
         }
 
-        // Draw the focused beam
+        // Publish the interpolated world nozzle; the library retains and advances released exhaust.
+        private static void updateWorldPlume(ThrusterBlockEntity be){
+                if(!(WorldSpaceParticleEmitter.resolveWorldLevel(be) instanceof ClientLevel level)) return;
+                float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+                float intensity = (float) (CTConfigs.CLIENT.thrusterParticleScale.get()
+                                * CTConfigs.SERVER.thrusterParticleIntensity.get());
+                if(intensity <= 0){ MetaballPlumeRenderer.removeEmitter(be); return; }
+                boolean focused = be.isFocusedMode();
+                float power = be.isActive() ? Mth.clamp(be.getAppliedThrottle(), 0, 1) : 0;
+                float colorTime = AnimationTickHolder.getRenderTime(be.getLevel());
+                var frame = SubLevelClientRenderApi.worldFrame(be, partialTicks);
+                Vec3 local = be.getVisualEffectDirection().normalize();
+                Vector3f axis = new Vector3f((float) (local.x * frame.scale().x),
+                                (float) (local.y * frame.scale().y), (float) (local.z * frame.scale().z)).rotate(frame.orientation());
+                float scale = axis.length();
+                if(scale < 1.0E-5F) return;
+                Vec3 dir = new Vec3(axis.x, axis.y, axis.z).normalize();
+                double offset = be.getPlumeNozzleOffset();
+                Vec3 origin = frame.position().add(dir.scale(offset * scale));
+                ColorGradient fuelColors = be.getFuelPlumeColors();
+                SeasonalPlumeEffects.Selection colors = SeasonalPlumeEffects.current(be.getPlumeRainbowMode(), be.getPlumeRainbowPalette());
+                ColorEffectPreset effect = be.colorEffect();
+                int beamColor = be.getBeamColor();
+                float reach = focused ? FOCUSED_PLUME_REACH : 7.5F;
+                MetaballPlumeRenderer.submitWorld(be, level, origin, dir, power, reach * scale * (float)be.getClusterPlumeScale(),
+                                (focused ? .54F : .65F) * scale,
+                                progress -> beamColorAt(colors, effect, focused ? beamColor : fuelColors.sample((float) progress),
+                                                colorTime, (float) progress),
+                                (focused ? be.getBeamMaxOpacity() : .9F) * Math.min(intensity, 1),
+                                CTConfigs.CLIENT.usePlumeMetaballRendering.get(),
+                                focused ? MetaballPlumeRenderer.Profile.ION : MetaballPlumeRenderer.Profile.AFTERBURNER,
+                                effect.additive() ? MetaballPlumeRenderer.BlendMode.ADDITIVE : MetaballPlumeRenderer.BlendMode.DEFAULT,
+                                (from, to) -> {
+                                        Vec3 motion = to.subtract(from);
+                                        return WorldParticleCollision.clipMotion(level, from, motion).distanceToSqr(motion) > 1.0E-8;
+                                });
+        }
+
+        // Resolve the same live nozzle color for the model and the volume.
+        private static int ionColor(ThrusterBlockEntity be, float time, float progress){
+                return beamColorAt(SeasonalPlumeEffects.current(be.getPlumeRainbowMode(), be.getPlumeRainbowPalette()),
+                                be.colorEffect(), be.getBeamColor(), time, progress);
+        }
+
+        // Color the white glow groups every frame instead of baking a stale tint into the chunk.
+        private static void renderIonGlow(ThrusterBlockEntity be, PoseStack ms, MultiBufferSource buffer){
+                var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(be.getBlockState());
+                if(!(model instanceof EmissiveModelParts parts)) return;
+                float time = AnimationTickHolder.getRenderTime(be.getLevel());
+                int color = ionColor(be, time, 0);
+                float brightness = 0.3F + 0.7F * Mth.clamp(be.getAppliedThrottle(), 0, 1);
+                int outer = ColorGradient.blend(0, color, brightness);
+                int inner = ColorGradient.blend(0, ColorGradient.blend(color, 0xFFFFFF, 0.35F), brightness);
+                parts.render(ms, buffer, be.getBlockState(), group -> group == 0 ? inner : outer);
+        }
+
+        // Draw the legacy focused beam when the V2 renderer is disabled.
         private static void renderFocusedBeam(ThrusterBlockEntity blockEntity, PoseStack ms, MultiBufferSource buffer) {
                 Vec3 dir = blockEntity.getVisualEffectDirection().normalize();
                 if (dir.lengthSqr() < 1.0E-5D) {
                         return;
                 }
 
-                float beamLength = Mth.clamp((float) blockEntity.getForcedProcessingDistance(), 0.75f, 12.0f);
+                float beamLength = Mth.clamp((float) blockEntity.getForcedProcessingDistance(), .75F, 12F) * (float)blockEntity.getClusterPlumeScale();
                 int beamColor = blockEntity.getBeamColor();
                 SeasonalPlumeEffects.Selection colors = SeasonalPlumeEffects.current(
                                 blockEntity.getPlumeRainbowMode(), blockEntity.getPlumeRainbowPalette());

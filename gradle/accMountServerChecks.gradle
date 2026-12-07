@@ -1,0 +1,72 @@
+// Keep this isolated server focused on the mandatory addon dependencies
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+
+sourceSets {
+    accMountServerChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccMountServerChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/AccMountClientChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.accMountServerChecks } }
+    runs {
+        accMountChecks {
+            server()
+            gameDirectory = layout.buildDirectory.dir('acc-mount-server').get().asFile
+            systemProperty 'gadgetsngizmos.accMountChecks', 'true'
+            programArgument '--nogui'
+        }
+        accMountClientChecks {
+            client()
+            gameDirectory = layout.buildDirectory.dir('acc-mount-client').get().asFile
+            systemProperty 'gadgetsngizmos.accMountClientChecks', 'true'
+            programArgument '--quickPlaySingleplayer'
+            programArgument 'ACCMountChecks'
+        }
+    }
+}
+
+tasks.named('prepareAccMountClientChecksRun') {
+    doLast {
+        def runDir = layout.buildDirectory.dir('acc-mount-client').get().asFile
+        runDir.mkdirs()
+        copy {
+            from layout.buildDirectory.dir('acc-mount-server/world')
+            into new File(runDir, 'saves/ACCMountChecks')
+            exclude 'session.lock'
+        }
+        new File(runDir, 'options.txt').text = 'pauseOnLostFocus:false\nrenderDistance:2\nsimulationDistance:2\nmaxFps:30\n'
+    }
+}
+
+tasks.named('runAccMountClientChecks') {
+    doLast {
+        if(!layout.buildDirectory.file('acc-mount-client/logs/latest.log').get().asFile.text.contains('ACC MOUNT CLIENT CHECKS PASSED')){
+            throw new GradleException('ACC client checks failed; inspect the isolated client log.')
+        }
+    }
+}
+
+tasks.named('prepareAccMountChecksRun') {
+    doLast {
+        def runDir = layout.buildDirectory.dir('acc-mount-server').get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+
+tasks.named('runAccMountChecks') {
+    doLast {
+        def log = layout.buildDirectory.file('acc-mount-server/logs/latest.log').get().asFile.text
+        if(!log.contains('ACC MOUNT SERVER CHECKS PASSED') || !log.contains('GRAPH SOUND RUNTIME CHECKS PASSED')){
+            throw new GradleException('ACC mount or live graph sound checks failed; inspect the isolated server log.')
+        }
+    }
+}

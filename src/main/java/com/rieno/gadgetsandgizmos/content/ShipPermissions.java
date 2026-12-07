@@ -117,6 +117,13 @@ public final class ShipPermissions {
                 .map(ShipPermissionManager.MemberView::name).findFirst().orElse("");
     }
 
+    public static boolean setPublicShops(ServerPlayer player, AdvancedContraptionControllerBlockEntity controller, boolean enabled){
+        if(!net.neoforged.fml.ModList.get().isLoaded("numismatics") || controller == null || player == null) return false;
+        UUID id = SableLevelApi.containingId(controller);
+        return id != null && ShipPermissionManager.get(player.server).setPublic(id, player.getUUID(),
+                ShipPermission.NUMISMATICS_SHOP, enabled);
+    }
+
     public static boolean storeEnabled(){
         return CTFeatureToggles.isBlockEnabled("diagnostic_tablet");
     }
@@ -158,6 +165,8 @@ public final class ShipPermissions {
         tag.putBoolean("Open", manager.isOpen(shipId));
         tag.putBoolean("CanEdit", ownerId == null || manager.canManage(shipId, player.getUUID()));
         tag.putBoolean("StoreEnabled", storeEnabled());
+        tag.putBoolean("NumismaticsEnabled", net.neoforged.fml.ModList.get().isLoaded("numismatics"));
+        tag.putBoolean("PublicShops", manager.allowsPublic(shipId, ShipPermission.NUMISMATICS_SHOP));
         Map<UUID, Row> rows = new LinkedHashMap<>();
         if(ownerId != null) rows.put(ownerId, new Row(PlayerNames.resolve(player.server, ownerId), EnumSet.allOf(ShipPermission.class)));
         for(ShipPermissionManager.MemberView member : manager.members(shipId)){

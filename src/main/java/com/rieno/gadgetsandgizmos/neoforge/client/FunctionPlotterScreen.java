@@ -192,6 +192,7 @@ public final class FunctionPlotterScreen extends Screen {
     // Initialize the function plotter
     @Override
     protected void init() {
+        font = AccFonts.ui(minecraft.font);
         if (!viewInitialized) initView();
         inlineEditor = new EditBox(font, 0, 0, 32, 16, Component.translatable("createthrusters.text.function_expression"));
         inlineEditor.setBordered(false);

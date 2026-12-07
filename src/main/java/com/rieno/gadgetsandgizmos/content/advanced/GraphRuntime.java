@@ -33,6 +33,7 @@ import com.rieno.gadgetsandgizmos.lib.chat.ServerTitleApi;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphComparison;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphCounters;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphTransitions;
+import com.rieno.gadgetsandgizmos.lib.graph.CurveGraphNode;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphSaveState;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphBoundedLoop;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphDataDependencies;
@@ -51,6 +52,8 @@ import com.rieno.gadgetsandgizmos.lib.graph.GraphVariableTypes;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValueMirrors;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphEvaluationState;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphEvaluationCache;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphIncrementalCache;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphInputSnapshot;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphPreviewPlan;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerFailureReason;
@@ -113,6 +116,8 @@ public final class GraphRuntime {
     private final AdvancedContraptionControllerBlockEntity controller;
     // Tracks whether simulation only is set
     private final boolean simulationOnly;
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphSoundPlayback soundPlayback =
+            new com.rieno.gadgetsandgizmos.lib.graph.GraphSoundPlayback();
     private String localGravityCommandNode;
     private final Map<String, com.rieno.gadgetsandgizmos.lib.control.WirelessSignalReceiver> simulationReceivers = new HashMap<>();
     private final Map<String, Double> simulationInputValues = new HashMap<>();
@@ -168,10 +173,17 @@ public final class GraphRuntime {
     private final Map<String, Long> executionPulses = new LinkedHashMap<>();
     // Keep value changes and repeated execution pulses in their original order
     private final com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal<AdvancedGraphDocument.Value>
-            runtimeJournal = new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal<>(32768);
+            runtimeJournal = new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal<>(32768, 8L * 1024 * 1024,
+                    value -> value.payload().sizeInBytes());
     // Retain execution history only while a menu actually observes this engine
     private boolean runtimeJournalObserved;
     private int runtimeObservers;
+    private final Object directObservationReader = new Object();
+    private boolean samplingRuntimePorts;
+    private final Map<UUID, RuntimeObservation> runtimeObservations = new LinkedHashMap<>();
+    private boolean observationStructureChanged;
+    private long observationRefreshes;
+    private long explicitObservationTick = Long.MIN_VALUE;
     private int profileObservers;
     private com.rieno.gadgetsandgizmos.lib.graph.GraphProfiler graphProfiler;
     private boolean profilingTick;
@@ -215,6 +227,12 @@ public final class GraphRuntime {
     // Current preview frame
     private Frame previewFrame;
     private GraphDataDependencies dataDependencies = GraphDataDependencies.empty();
+    private final GraphIncrementalCache<OutputPort, AdvancedGraphDocument.Value> retainedOutputs =
+            new GraphIncrementalCache<>(() -> currentEventPlayerId,
+                    value -> new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder()), false, true);
+    private final GraphIncrementalCache<OutputPort, AdvancedGraphDocument.Value> presentationOutputs =
+            new GraphIncrementalCache<>(() -> currentEventPlayerId,
+                    value -> new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder()), false, true);
     // Current preview frame program
     private CompiledProgram previewFrameProgram;
     // Compile observer graphs independently of the running graph
@@ -270,9 +288,14 @@ public final class GraphRuntime {
 
     // Initialize the graph
     public GraphRuntime(AdvancedContraptionControllerBlockEntity controller, boolean simulationOnly) {
+        this(controller, simulationOnly, false);
+    }
+
+    // Draft sessions replace documents through ordered revisions, so their topology needs no tick-time hashing.
+    GraphRuntime(AdvancedContraptionControllerBlockEntity controller, boolean simulationOnly, boolean revisionManaged) {
         this.controller = controller;
         this.simulationOnly = simulationOnly;
-        this.lifecycleManagedGraph = controller != null && !simulationOnly;
+        this.lifecycleManagedGraph = controller != null && (!simulationOnly || revisionManaged);
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -290,6 +313,7 @@ public final class GraphRuntime {
         if(runtimeObservers > 0 && --runtimeObservers == 0){
             runtimeJournalObserved = false;
             runtimeJournal.clear();
+            runtimeObservations.clear(); observationEncoding.clear();
         }
     }
 
@@ -301,8 +325,31 @@ public final class GraphRuntime {
     // Read execution changes independently of the legacy presentation maps
     public com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value>
     runtimeChanges(UUID streamId, long sequence){
+        return runtimeChanges(streamId, sequence, Integer.MAX_VALUE);
+    }
+
+    public com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value>
+    runtimeChanges(UUID streamId, long sequence, int maxEvents){
+        return runtimeChanges(streamId, sequence, maxEvents, event -> true);
+    }
+
+    public com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value>
+    runtimeChanges(UUID streamId, long sequence, int maxEvents,
+            java.util.function.Predicate<com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Event<AdvancedGraphDocument.Value>> include){
+        return runtimeChanges(streamId, sequence, maxEvents, include, false);
+    }
+
+    public com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value>
+    runtimePublicationChanges(UUID streamId, long sequence, int maxEvents,
+            java.util.function.Predicate<com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Event<AdvancedGraphDocument.Value>> include){
+        return runtimeChanges(streamId, sequence, maxEvents, include, true);
+    }
+
+    private com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Update<AdvancedGraphDocument.Value>
+    runtimeChanges(UUID streamId, long sequence, int maxEvents,
+            java.util.function.Predicate<com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Event<AdvancedGraphDocument.Value>> include, boolean coalesced){
         runtimeJournalObserved = true;
-        var update = runtimeJournal.read(streamId, sequence);
+        var update = coalesced ? runtimeJournal.readCoalesced(streamId, sequence, maxEvents, include) : runtimeJournal.read(streamId, sequence, maxEvents, include);
         if(update.reset()){
             liveInputs.forEach((key, val) -> publishRuntimeValue(
                     com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Channel.INPUT,
@@ -314,7 +361,7 @@ public final class GraphRuntime {
                     com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Channel.VARIABLE,
                     key, variableValue(compiledProgram, key), currentGameTime, compiledRevision, currentEventPlayerId));
             publishDraftStatuses();
-            return runtimeJournal.read(null, 0);
+            return runtimeJournal.read(null, 0, Integer.MAX_VALUE, include);
         }
         return update;
     }
@@ -444,6 +491,14 @@ public final class GraphRuntime {
 
     // Evaluate every draft port on the server after executing its real event scheduler
     public void tickSimulation(AdvancedGraphDocument graph, UUID playerId){
+        tickSimulation(graph, playerId, null);
+    }
+
+    public void tickSimulation(AdvancedGraphDocument graph, UUID playerId, @Nullable Set<String> observedNodes){
+        tickSimulation(graph, playerId, observedNodes, directObservationReader);
+    }
+
+    public void tickSimulation(AdvancedGraphDocument graph, UUID playerId, @Nullable Set<String> observedNodes, Object reader){
         if(!simulationOnly) throw new IllegalStateException("Only draft sessions use simulation ticks");
         withInteractionPlayer(null, () -> {
             CompiledProgram program = programFor(graph);
@@ -471,46 +526,169 @@ public final class GraphRuntime {
             tick(graph, false);
             return null;
         });
-        sampleRuntimePorts(playerId);
+        sampleRuntimePorts(reader, playerId, observedNodes);
     }
 
     // Sample unconnected ports through an isolated evaluation without stepping the applied scheduler
     public void sampleRuntimePorts(UUID playerId){
+        sampleRuntimePorts(playerId, null);
+    }
+
+    // Explicit callers retain fresh external reads; menu subscriptions use a shared game tick.
+    public void sampleRuntimePorts(UUID playerId, @Nullable Set<String> observedNodes){
+        sampleRuntimePorts(directObservationReader, playerId, observedNodes);
+    }
+
+    // Share producer-driven previews between subscribers without stepping execution.
+    public void sampleRuntimePorts(Object reader, UUID playerId, @Nullable Set<String> observedNodes){
+        if(observationStructureChanged){ runtimeObservations.clear(); observationStructureChanged = false; }
+        RuntimeObservation observation = runtimeObservations.computeIfAbsent(playerId, RuntimeObservation::new);
+        observation.subscribe(reader, observedNodes == null ? observation.nodes.keySet() : observedNodes);
         previewFrame = null; previewFrameProgram = null; functionPreviewFrame = null;
-        AdvancedGraphDocument graph = compiledProgram.graph();
-        publishDraftStatuses();
+        long tick = reader == directObservationReader ? ++explicitObservationTick : gameTime();
+        observation.prepare(tick);
         withInteractionPlayer(playerId, () -> {
-            Frame frame = new Frame(compiledProgram, false);
-            for(NodeInstruction node : compiledProgram.nodes().values()){
-                int[] operations = frame.resetOperations();
-                try{
-                    for(String port : node.inputTypes().keySet()){
-                        if(!"exec".equals(node.inputTypes().get(port))) putLiveInput(node.portKey(port), frame.value(node, port, operations));
-                    }
-                    for(String port : node.outputTypes().keySet()){
-                        if(!"exec".equals(node.outputTypes().get(port))) putLiveOutput(node.portKey(port), frame.output(node, port, operations));
-                    }
-                }catch(RuntimeException err){
-                    diagnostics.add(new AdvancedGraphValidator.Diagnostic("warning", "draft_sample",
-                            String.valueOf(err.getMessage()), node.id()));
-                }
-            }
-            for(var function : graph.functions()){
-                for(var node : function.nodes()){
-                    String prefix = "function:" + function.id() + "/" + node.id() + ":";
-                    for(var port : AdvancedGraphCatalog.inputs(node).entrySet()){
-                        if(!"exec".equals(port.getValue())) putLiveInput(prefix + port.getKey(),
-                                previewFunctionInput(graph, function.id(), node, port.getKey()));
-                    }
-                    for(var port : AdvancedGraphCatalog.outputs(node).entrySet()){
-                        if(!"exec".equals(port.getValue())) putLiveOutput(prefix + port.getKey(),
-                                previewFunctionOutput(graph, function.id(), node, port.getKey()));
-                    }
-                }
-            }
-            return null;
+            samplingRuntimePorts = true;
+            try{ observation.plan.flush(tick); return null; }
+            finally{ samplingRuntimePorts = false; }
         });
     }
+
+    public void releaseRuntimePorts(Object reader){
+        runtimeObservations.values().removeIf(observation -> {
+            observation.selections.remove(reader); observation.plan.unsubscribe(reader);
+            return observation.plan.isEmpty();
+        });
+    }
+
+    private boolean documentLuaDefinitions;
+    public void documentLuaDefinitions(boolean enabled){ documentLuaDefinitions = enabled; }
+    public void updateLuaDefinition(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction function){
+        for(var node : compiledProgram.luaNodes) if(function.id().equals(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE))
+                && function.applyRuntime(node.data())) refreshLuaPorts(node, compiledProgram);
+    }
+
+    public long observationRefreshes(){ return observationRefreshes; }
+    private final com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.EncodingCache<AdvancedGraphDocument.Value> observationEncoding =
+            new com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeValueStream.EncodingCache<>(AdvancedGraphDocument.Value::toTag, 2 * 1024 * 1024);
+    public CompoundTag encodeObservedValue(AdvancedGraphDocument.Value value){ return observationEncoding.encode(value, gameTime()); }
+
+
+    // Compile port ownership and data dependencies once for this execution context.
+    private final class RuntimeObservation{
+        private final Map<String, ObservationNode> nodes = new LinkedHashMap<>();
+        private final Map<String, ObservationPort> ports = new LinkedHashMap<>();
+        private final Map<String, Set<String>> nodePorts = new HashMap<>();
+        private final Map<Object, Set<String>> selections = new HashMap<>();
+        private final Set<String> refreshedNodes = new HashSet<>();
+        private final com.rieno.gadgetsandgizmos.lib.graph.GraphObservation<String> plan;
+        private boolean refreshing;
+        private final UUID playerId;
+
+        private RuntimeObservation(UUID playerId){
+            this.playerId = playerId;
+            for(NodeInstruction node : compiledProgram.nodes().values()) nodes.put(node.id(), new ObservationNode(compiledProgram, node, node.id(), ""));
+            for(var function : compiledProgram.graph().functions()){
+                CompiledProgram local = null;
+                for(var source : function.nodes()){
+                    NodeInstruction instruction = compiledProgram.functionNode(function.id(), source.id());
+                    String prefix = "function:" + function.id() + "/";
+                    if(instruction != null) nodes.put(prefix + source.id(), new ObservationNode(compiledProgram, instruction, prefix + source.id(), ""));
+                    else{
+                        if(local == null){
+                            var scoped = functionPreviewScope(compiledProgram.graph(), function);
+                            local = CompiledProgram.compile(compiledProgram.graph(), AdvancedGraphFunctions.expandForRuntime(scoped));
+                        }
+                        instruction = local.node(source.id());
+                        if(instruction != null) nodes.put(prefix + source.id(), new ObservationNode(local, instruction, prefix + source.id(), prefix));
+                    }
+                }
+            }
+            Map<String, Set<String>> dependencies = new LinkedHashMap<>(); Set<String> polled = new HashSet<>();
+            for(var sample : nodes.values()){
+                var node = sample.node(); Set<String> inputs = new HashSet<>();
+                for(var port : node.inputTypes().entrySet()){
+                    if("exec".equals(port.getValue())) continue;
+                    String key = "I" + sample.id() + ":" + port.getKey(); inputs.add(key);
+                    ports.put(key, new ObservationPort(sample, port.getKey(), false));
+                    Set<String> upstream = new HashSet<>();
+                    if(node.input(port.getKey()) instanceof EdgeExpression edge) upstream.add("O" + sample.prefix() + edge.from.id() + ":" + edge.fromPort);
+                    dependencies.put(key, upstream);
+                }
+                boolean external = switch(node.type()){
+                    case "controller_channel_input", "gamepad_input", "local_redstone_input", "wireless_frequency_input",
+                            "discovered_target_input", "linker_face_input", "variable_get" -> true;
+                    default -> false;
+                };
+                for(var port : node.outputTypes().entrySet()){
+                    if("exec".equals(port.getValue())) continue;
+                    String key = "O" + sample.id() + ":" + port.getKey();
+                    ports.put(key, new ObservationPort(sample, port.getKey(), true));
+                    Set<String> upstream = new HashSet<>();
+                    if(sample.program() == compiledProgram && !sample.id().equals(node.id())) upstream.add("O" + node.id() + ":" + port.getKey());
+                    else if(!snapshotPreviewOutput(node, port.getKey()) && !("createthrusters:gradient".equals(node.type()) && "gradient".equals(port.getKey()))) upstream.addAll(inputs);
+                    dependencies.put(key, upstream);
+                    if(external || !node.retainsOutputs && !snapshotPreviewOutput(node, port.getKey())) polled.add(key);
+                }
+                if(sample.id().startsWith("function:") && (AdvancedGraphFunctions.INPUT_TYPE.equals(node.type()) || AdvancedGraphFunctions.OUTPUT_TYPE.equals(node.type()))){
+                    var call = compiledProgram.functionCall(sample.id().substring(9, sample.id().indexOf('/')));
+                    if(call != null) for(var key : ports.keySet()) if(key.substring(1).startsWith(sample.id() + ":")){
+                        for(String port : call.inputTypes().keySet()) if(!"exec".equals(call.inputTypes().get(port))) dependencies.get(key).add("I" + call.id() + ":" + port);
+                    }
+                }
+            }
+            for(var entry : ports.entrySet()) nodePorts.computeIfAbsent(entry.getValue().node().id(), ignored -> new HashSet<>()).add(entry.getKey());
+            plan = new com.rieno.gadgetsandgizmos.lib.graph.GraphObservation<>(dependencies, polled, this::refresh);
+        }
+
+        private void subscribe(Object reader, Set<String> selected){
+            var previous = selections.get(reader);
+            if(Objects.equals(previous, selected)) return;
+            selections.put(reader, Set.copyOf(selected)); Set<String> roots = new HashSet<>();
+            for(String node : selected) roots.addAll(nodePorts.getOrDefault(node, Set.of()));
+            plan.subscribe(reader, roots);
+        }
+
+        private void prepare(long tick){ refreshedNodes.clear(); }
+
+        private void refresh(String key){
+            var requested = ports.get(key); if(requested == null) return;
+            var sample = requested.node(); var node = sample.node();
+            if(!refreshedNodes.add(sample.id())) return;
+            observationRefreshes++; refreshing = true;
+            try{
+                Frame frame = new Frame(sample.program(), false, true);
+                int[] operations = frame.resetOperations(); NodeInstruction call = null;
+                if(sample.id().startsWith("function:") && (AdvancedGraphFunctions.INPUT_TYPE.equals(node.type()) || AdvancedGraphFunctions.OUTPUT_TYPE.equals(node.type())))
+                    call = compiledProgram.functionCall(sample.id().substring(9, sample.id().indexOf('/')));
+                Frame callFrame = call == null ? null : new Frame(compiledProgram, false, true);
+                // Multi-output executors seed sibling values; retain their established input/output evaluation order.
+                for(var port : node.inputTypes().entrySet()){
+                    if("exec".equals(port.getValue())) continue;
+                    String valueKey = sample.id() + ":" + port.getKey();
+                    putLiveInput(valueKey, call != null && AdvancedGraphFunctions.OUTPUT_TYPE.equals(node.type())
+                            ? callFrame.value(call, AdvancedGraphFunctions.returnPort(port.getKey()), operations) : frame.value(node, port.getKey(), operations));
+                    plan.produced("I" + valueKey, currentGameTime);
+                }
+                for(var port : node.outputTypes().entrySet()){
+                    if("exec".equals(port.getValue())) continue;
+                    String valueKey = sample.id() + ":" + port.getKey();
+                    putLiveOutput(valueKey, call != null && AdvancedGraphFunctions.INPUT_TYPE.equals(node.type())
+                            ? callFrame.output(call, AdvancedGraphFunctions.argumentPort(port.getKey()), operations) : frame.output(node, port.getKey(), operations));
+                    plan.produced("O" + valueKey, currentGameTime);
+                }
+            }catch(RuntimeException err){
+                diagnostics.add(new AdvancedGraphValidator.Diagnostic("warning", "draft_sample", String.valueOf(err.getMessage()), sample.id()));
+            }finally{ refreshing = false; }
+        }
+
+        private void produced(String key){ if(!refreshing && !samplingRuntimePorts && (playerId == null && currentEventPlayerId == null || Objects.equals(playerId, currentEventPlayerId))) plan.produced(key, currentGameTime); }
+        private void changed(String key){ plan.changed(key); }
+    }
+
+    private record ObservationPort(ObservationNode node, String port, boolean output){}
+
+    private record ObservationNode(CompiledProgram program, NodeInstruction node, String id, String prefix){}
 
     // Route editor-only inputs without changing the applied controller's bindings
     public void simulationBinding(String id, boolean active){
@@ -848,12 +1026,18 @@ public final class GraphRuntime {
     // Check if this has pending work
     public boolean hasPendingWork() {
         return graphReadyPending || eventScheduler.hasWork() || !activeCurveSweeps.isEmpty() || luaScripts != null
-                || textInputResets.hasRunning();
+                || textInputResets.hasRunning() || !soundPlayback.isEmpty();
     }
 
     // Check if this needs regular tick
     public boolean needsRegularTick(AdvancedGraphDocument graph) {
         return needsRegularTick(graph, true);
+    }
+
+    // Widget displays consume their wired HUD inputs; graph views explicitly subscribe to passive ports.
+    public void observePresentation(Object observer, boolean attached){
+        if(attached && compiledProgram.hasGraphPresentation) compiledProgram.telemetryDemand.subscribe(observer, compiledProgram.passivePortKeys);
+        else compiledProgram.telemetryDemand.unsubscribe(observer);
     }
 
     // Check if this needs regular tick
@@ -863,7 +1047,8 @@ public final class GraphRuntime {
     ) {
         CompiledProgram program = programFor(graph);
         return program.needsRegularTick(samplePassiveOutputs)
-                || program.nodes().values().stream().anyMatch(node -> "createthrusters:lua".equals(node.type()));
+                || !soundPlayback.isEmpty()
+                || program.luaNodes.length > 0;
     }
 
     // Check if this needs simulation tick
@@ -997,10 +1182,8 @@ public final class GraphRuntime {
                 AdvancedGraphDocument.Value.bool(true), null))) {
             graphReadyPending = false;
         }
-        if (!eventScheduler.hasImmediate()) {
-            for (String nodeId : activeCurveSweeps) {
-                enqueue("curve:" + nodeId);
-            }
+        for (String nodeId : activeCurveSweeps) {
+            enqueue("curve:" + nodeId);
         }
         if (program.hasAutomaticEventNodes()) {
             enqueue("tick");
@@ -1020,6 +1203,7 @@ public final class GraphRuntime {
         }
         updateTextInputResets(program);
         pollShipControlCommands(program);
+        updateSoundPlayback(program);
         Frame samplingFrame = null;
         if(!program.mouseNodes.isEmpty() && !simulationOnly){
             samplingFrame = new Frame(program);
@@ -1029,9 +1213,9 @@ public final class GraphRuntime {
             samplingFrame = new Frame(program);
             updateCameraConfigurations(program, samplingFrame);
         }
-        if (sampleUnconnectedPassiveOutputs) {
+        if (sampleUnconnectedPassiveOutputs || !program.telemetryDemand.ports().isEmpty()) {
             if(samplingFrame == null) samplingFrame = new Frame(program);
-            updatePassiveOutputs(program, true, samplingFrame);
+            updatePassiveOutputs(program, sampleUnconnectedPassiveOutputs, samplingFrame);
         }
         if (program.profilerNodes().length > 0) {
             if (samplingFrame == null) samplingFrame = new Frame(program);
@@ -1053,6 +1237,53 @@ public final class GraphRuntime {
                     key, null, currentGameTime, compiledRevision, currentEventPlayerId);
             return true;
         });
+    }
+
+    // Sample controls for execution-started sounds even when nobody is observing the graph
+    private void updateSoundPlayback(CompiledProgram program){
+        if(simulationOnly || soundPlayback.isEmpty()) return;
+        var frame = new Frame(program);
+        for(String id : soundPlayback.ids()){
+            var node = program.node(id);
+            if(node == null || !"play_sound".equals(node.type())){ stopGraphSound(id); continue; }
+            var changed = soundPlayback.update(id, soundSettings(frame, node, new int[]{0}));
+            if(changed != null) sendGraphSound(id, changed, true);
+            else if(controller != null && controller.getLevel() != null && controller.getLevel().getServer() != null)
+                audioRouting.send(controller.getLevel().getServer(), controller.wirelessIdentity(), id, node.data(), soundPlayback.settings(id), true);
+        }
+    }
+
+    private com.rieno.gadgetsandgizmos.lib.graph.GraphSoundPlayback.Settings soundSettings(
+            Frame frame, NodeInstruction node, int[] operations){
+        return new com.rieno.gadgetsandgizmos.lib.graph.GraphSoundPlayback.Settings(
+                frame.value(node, "sound", operations).asString(), frame.value(node, "world", operations).asBoolean(),
+                frame.value(node, "x", operations).asNumber(), frame.value(node, "y", operations).asNumber(),
+                frame.value(node, "z", operations).asNumber(), (float)frame.value(node, "volume", operations).asNumber(),
+                (float)frame.value(node, "pitch", operations).asNumber(), frame.value(node, "loop", operations).asBoolean());
+    }
+
+    private final com.rieno.gadgetsandgizmos.lib.sound.GraphAudioRouting audioRouting = new com.rieno.gadgetsandgizmos.lib.sound.GraphAudioRouting();
+
+    private void sendGraphSound(String id, com.rieno.gadgetsandgizmos.lib.graph.GraphSoundPlayback.Settings settings, boolean updateOnly){
+        if(controller == null) return;
+        var node = compiledProgram == null ? null : compiledProgram.node(id);
+        if(node == null) return;
+        if(controller.getLevel() != null && controller.getLevel().getServer() != null)
+            audioRouting.send(controller.getLevel().getServer(), controller.wirelessIdentity(), id, node.data(), settings, updateOnly);
+        if(com.rieno.gadgetsandgizmos.lib.sound.GraphAudioRouting.includesHost(node.data()))
+            controller.playGraphSound(id, settings.sound(), settings.world(), settings.x(), settings.y(), settings.z(),
+                    settings.volume(), settings.pitch(), settings.loop(), false, updateOnly);
+    }
+
+    private void stopGraphSound(String id){
+        if(controller != null) audioRouting.stop(controller.wirelessIdentity(), id);
+        soundPlayback.stop(id);
+        if(!simulationOnly && controller != null)
+            controller.playGraphSound(id, "", false, 0, 0, 0, 0, 1, false, true);
+    }
+
+    private void stopSoundPlayback(){
+        for(String id : soundPlayback.ids()) stopGraphSound(id);
     }
 
     // Compile the graph
@@ -1108,7 +1339,12 @@ public final class GraphRuntime {
 
     // Clear the graph
     public void clear() {
+        runtimeObservations.clear();
+        observationStructureChanged = false;
+        presentationOutputs.clear();
+        retainedOutputs.clear();
         computeHardwareBlocked = false;
+        stopSoundPlayback();
         if(luaScripts != null){ luaScripts.close(); luaScripts = null; }
         if(!simulationOnly && controller != null && compiledProgram != null){
             for(var node : compiledProgram.shipCommandNodes()){
@@ -1240,6 +1476,9 @@ public final class GraphRuntime {
 
     // Restore the shutdown snapshot
     public void restoreShutdownSnapshot(CompoundTag snapshot) {
+        runtimeObservations.clear();
+        presentationOutputs.clear();
+        retainedOutputs.clear();
         if (snapshot == null || snapshot.isEmpty()) {
             return;
         }
@@ -1335,6 +1574,7 @@ public final class GraphRuntime {
 
     // Prepare the server shutdown
     public void prepareForServerShutdown() {
+        stopSoundPlayback();
         if(luaScripts != null){ luaScripts.close(); luaScripts = null; }
         shutdownPrepared = true;
         eventScheduler.clear();
@@ -1659,10 +1899,12 @@ public final class GraphRuntime {
     // Put the live input
     private boolean putLiveInput(String key, AdvancedGraphDocument.Value val) {
         AdvancedGraphDocument.Value prev = liveInputs.put(key, val);
+        for(var observation : runtimeObservations.values()) observation.produced("I" + key);
         if (Objects.equals(prev, val)) {
             return false;
         }
         inputChanges.record(key);
+        for(var observation : runtimeObservations.values()) observation.changed("I" + key);
         publishRuntimeValue(com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Channel.INPUT,
                 key, val, currentGameTime, compiledRevision, currentEventPlayerId);
         liveValueRevision++;
@@ -1672,10 +1914,12 @@ public final class GraphRuntime {
     // Put the live output
     private boolean putLiveOutput(String key, AdvancedGraphDocument.Value val) {
         AdvancedGraphDocument.Value prev = liveOutputs.put(key, val);
+        for(var observation : runtimeObservations.values()) observation.produced("O" + key);
         if (Objects.equals(prev, val)) {
             return false;
         }
         outputChanges.record(key);
+        for(var observation : runtimeObservations.values()) observation.changed("O" + key);
         publishRuntimeValue(com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal.Channel.OUTPUT,
                 key, val, currentGameTime, compiledRevision, currentEventPlayerId);
         liveValueRevision++;
@@ -1713,6 +1957,13 @@ public final class GraphRuntime {
         invalidatePreviewFrame();
         AdvancedGraphDocument expanded = AdvancedGraphFunctions.expandForRuntime(graph);
         compiledProgram = CompiledProgram.compile(graph, expanded);
+        runtimeObservations.clear();
+        presentationOutputs.clear();
+        retainedOutputs.clear();
+        for(String id : soundPlayback.ids()){
+            var node = compiledProgram.node(id);
+            if(node == null || !"play_sound".equals(node.type())) stopGraphSound(id);
+        }
         cacheSimulatedWork(expanded);
         resetGraphProfiler();
         // Measure a changed graph again; recompiling the same graph keeps a blocked load until the budget grows
@@ -1737,6 +1988,7 @@ public final class GraphRuntime {
         });
         seedPersistentPortState(compiledProgram);
         reconcileInteractionOutputs();
+        publishDraftStatuses();
         return compiledProgram;
     }
 
@@ -1868,14 +2120,7 @@ public final class GraphRuntime {
             if(functionPreviewFrame == null) functionPreviewFrame = new Frame(functionPreviewProgram, false);
             return functionPreviewProgram;
         }
-        AdvancedGraphDocument scoped = graph.copy();
-        AdvancedGraphDocument.FunctionGraph function = scoped.function(functionId);
-        scoped.nodes().clear();
-        scoped.edges().clear();
-        if (function != null) {
-            scoped.nodes().addAll(function.nodes());
-            scoped.edges().addAll(function.edges());
-        }
+        AdvancedGraphDocument scoped = functionPreviewScope(graph, graph.function(functionId));
         functionPreviewSource = graph;
         functionPreviewId = functionId;
         functionPreviewFingerprint = fingerprint;
@@ -1883,6 +2128,17 @@ public final class GraphRuntime {
                 graph, AdvancedGraphFunctions.expandForRuntime(scoped));
         functionPreviewFrame = new Frame(functionPreviewProgram, false);
         return functionPreviewProgram;
+    }
+
+    private static AdvancedGraphDocument functionPreviewScope(AdvancedGraphDocument graph, AdvancedGraphDocument.FunctionGraph function){
+        var scoped = new AdvancedGraphDocument();
+        scoped.setRevision(graph.revision());
+        scoped.variables().putAll(graph.variables());
+        scoped.functions().addAll(graph.functions());
+        scoped.luaFunctions().addAll(graph.luaFunctions());
+        scoped.scmActionFunctions().putAll(graph.scmActionFunctions());
+        if(function != null){ scoped.nodes().addAll(function.nodes()); scoped.edges().addAll(function.edges()); }
+        return scoped;
     }
 
     // Invalidate the preview frame
@@ -1987,7 +2243,7 @@ public final class GraphRuntime {
             int idx = (start + offset) % passiveNodes.length;
             NodeInstruction node = passiveNodes[idx];
             if ("variable_get".equals(node.type())) {
-                if (sampleUnconnectedOutputs || node.hasConnectedOutput("value")) {
+                if (sampleUnconnectedOutputs || program.telemetryDemand.requested(node.portKey("value"))) {
                     putLiveOutput(node.id() + ":value",
                             variableValue(program, node.variable()));
                 }
@@ -1997,7 +2253,7 @@ public final class GraphRuntime {
                 if ("exec".equals(output.getValue())) {
                     continue;
                 }
-                if (!sampleUnconnectedOutputs && !node.hasConnectedOutput(output.getKey())) {
+                if (!sampleUnconnectedOutputs && !program.telemetryDemand.requested(node.portKey(output.getKey()))) {
                     continue;
                 }
                 try {
@@ -2180,9 +2436,7 @@ public final class GraphRuntime {
                     currentEventPlayerId = prevPlayer;
                 }
                 for (NodeInstruction node : program.periodicNodes()) {
-                    if (controller == null || controller.getLevel() == null
-                            || controller.getLevel().getGameTime() % Math.max(1,
-                            (int) frame.value(node, "period", operations).asNumber()) == 0) {
+                    if (com.rieno.gadgetsandgizmos.lib.graph.GraphIntervals.due(currentGameTime, frame.value(node, "period", operations).asNumber())) {
                         followExec(frame, node, "exec", operations);
                     }
                 }
@@ -2688,6 +2942,8 @@ public final class GraphRuntime {
                         AdvancedGraphDocument.Value.bool(false)).asBoolean()) {
                     return;
                 }
+                boolean previouslySucceeded = state.getOrDefault(shipCommandSuccessKey(node),
+                        AdvancedGraphDocument.Value.bool(false)).asBoolean();
                 boolean retained = "ship_follow".equals(node.type());
                 boolean stoppingFollow = retained && "stop_following".equals(incomingPort);
                 boolean success = stoppingFollow ? !simulationOnly && controller != null && controller.stopShipControlFollowing(node.id())
@@ -2704,7 +2960,8 @@ public final class GraphRuntime {
                     return;
                 }
                 followExec(frame, node, "exec", operations);
-                if (complete && node.hasExecOutput("complete")) {
+                if (complete && (!previouslySucceeded || !com.rieno.gadgetsandgizmos.lib.scm.ScmCommandRouting
+                        .completesIntoHover(node.type())) && node.hasExecOutput("complete")) {
                     followExec(frame, node, "complete", operations);
                 }
                 return;
@@ -2723,8 +2980,12 @@ public final class GraphRuntime {
             }
             case "control_camera" -> {
                 if(!simulationOnly && controller != null){
+                    var camera = controller.graphCamera(node.source(), frame.value(node, "target", operations));
+                    if(camera != null) com.rieno.gadgetsandgizmos.lib.view.GraphViewControls.apply(camera, node.data(),
+                            key -> GraphRuntime.toLibraryValue(frame.value(node, key, operations)));
                     controller.controlGraphCamera(node.source(), frame.value(node, "target", operations), currentEventPlayerId);
                 }
+                followExec(frame, node, "exec", operations);
             }
             case "reroute" -> followExec(frame, node, "value", operations);
             case "desmos_plot_point" -> {
@@ -2886,23 +3147,14 @@ public final class GraphRuntime {
             }
             case "play_sound" -> {
                 if ("stop".equals(incomingPort)) {
-                    if (!simulationOnly) {
-                        controller.playGraphSound(node.id(), "", false,
-                                0.0D, 0.0D, 0.0D, 0.0D, 1.0D, false, true);
-                    }
+                    stopGraphSound(node.id());
                     followExec(frame, node, "exec", operations);
                     return;
                 }
-                String sound = frame.value(node, "sound", operations).asString();
-                boolean world = frame.value(node, "world", operations).asBoolean();
-                double x = frame.value(node, "x", operations).asNumber();
-                double y = frame.value(node, "y", operations).asNumber();
-                double z = frame.value(node, "z", operations).asNumber();
-                double volume = frame.value(node, "volume", operations).asNumber();
-                double pitch = frame.value(node, "pitch", operations).asNumber();
-                boolean loop = frame.value(node, "loop", operations).asBoolean();
                 if (!simulationOnly) {
-                    controller.playGraphSound(node.id(), sound, world, x, y, z, volume, pitch, loop, false);
+                    var settings = soundSettings(frame, node, operations);
+                    soundPlayback.start(node.id(), settings);
+                    sendGraphSound(node.id(), settings, false);
                 }
                 followExec(frame, node, "exec", operations);
             }
@@ -3313,8 +3565,11 @@ public final class GraphRuntime {
                         (int)Math.round(color.asNumber())).get(port));
             }
             case "image_reference" -> AdvancedGraphImageAssets.imageValue(node.data());
-            case "createthrusters:gradient" -> fromLibraryValue(com.rieno.gadgetsandgizmos.lib.graph.GradientGraphNode.execute(
-                    node.data(), frame.value(node, "value", operations).asNumber()).get(port));
+            case "createthrusters:gradient" -> {
+                double position = frame.value(node, "value", operations).asNumber();
+                yield "gradient".equals(port) ? node.gradientValue : "color".equals(port)
+                        ? AdvancedGraphDocument.Value.number(node.gradient.color(position)) : fromLibraryValue(null);
+            }
             case "variable_get", "variable_set" -> variableValue(frame.program(), node.variable());
             case "controller_channel_input", "gamepad_input" -> graphBindingValue(node.bindingId(), port, false);
             case "discovered_target_input" -> {
@@ -3414,6 +3669,9 @@ public final class GraphRuntime {
                     : controller.getShipTrackingValue(node.id(),
                             frame.value(node, "filter", operations).asString(),
                             frame.value(node, "tracking_distance", operations).asNumber(), port);
+            case "control_camera" -> AdvancedGraphDocument.Value.target(
+                    com.rieno.gadgetsandgizmos.content.BoundGlassesCamera.selection(node.source(),
+                            frame.value(node, "target", operations)).copy());
             case "camera" -> CameraGraphNodes.value(controller, node.source(), port,
                     key -> frame.value(node, key, operations), simulationOnly);
             case "portable_tracker" -> controller == null
@@ -3736,29 +3994,7 @@ public final class GraphRuntime {
             case "ramp" -> {
                 yield state.getOrDefault(node.id() + ":ramp", AdvancedGraphDocument.Value.number(0));
             }
-            case "curve" -> {
-                boolean useSweepInputs = state.getOrDefault(node.id() + ":curve_input_driven",
-                        AdvancedGraphDocument.Value.bool(false)).asBoolean()
-                        && state.containsKey(node.id() + ":curve_value")
-                        && state.containsKey(node.id() + ":curve_min")
-                        && state.containsKey(node.id() + ":curve_max");
-                double minimum = useSweepInputs
-                        ? state.get(node.id() + ":curve_min").asNumber()
-                        : numberInput(frame, node, "min",
-                        AdvancedGraphCurve.DEFAULT_MINIMUM, operations);
-                double maximum = useSweepInputs
-                        ? state.get(node.id() + ":curve_max").asNumber()
-                        : numberInput(frame, node, "max",
-                        AdvancedGraphCurve.DEFAULT_MAXIMUM, operations);
-                double val = useSweepInputs
-                        ? state.get(node.id() + ":curve_value").asNumber()
-                        : numberInput(frame, node, "value",
-                        AdvancedGraphCurve.DEFAULT_MAXIMUM, operations);
-                yield AdvancedGraphDocument.Value.number(AdvancedGraphCurve.mapValue(node.data(),
-                        state.getOrDefault(node.id() + ":curve_progress",
-                                AdvancedGraphDocument.Value.number(0)).asNumber(),
-                        val, minimum, maximum));
-            }
+            case "curve" -> curveOutput(frame, node, operations);
             case "sr_latch" -> state.getOrDefault(node.id() + ":state",
                     persistentOutputOr(node, "state", AdvancedGraphDocument.Value.bool(false)));
             case "flip_flop", "latch" -> state.getOrDefault(node.id() + ":value",
@@ -3837,11 +4073,9 @@ public final class GraphRuntime {
 
     // Submit immutable port snapshots and return completions through the graph event queue
     private void tickLuaScripts(CompiledProgram program){
-        Set<String> retained = new HashSet<>();
+        Set<String> retained = program.luaNodeIds;
         Frame frame = null;
-        for(NodeInstruction node : program.nodes().values()){
-            if(!"createthrusters:lua".equals(node.type())) continue;
-            retained.add(node.id());
+        for(NodeInstruction node : program.luaNodes){
             if(frame == null) frame = new Frame(program);
             submitLuaScript(frame, node, false);
         }
@@ -3903,6 +4137,8 @@ public final class GraphRuntime {
         if(inputs.equals(node.inputTypes) && outputs.equals(node.outputTypes)) return;
         node.inputTypes = inputs; node.outputTypes = outputs;
         node.scriptSchema = com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.runtimeSchema(inputs, outputs);
+        node.scriptInputPorts = inputs.entrySet().stream().filter(entry -> !"exec".equals(entry.getValue())).map(Map.Entry::getKey).toList();
+        for(var script : program.luaNodes){ script.scriptInputs.clear(); script.scriptColorInputs.clear(); }
         node.inputPorts = inputs.keySet().toArray(String[]::new);
         node.inputs.clear(); node.defaults.clear(); node.connectedPorts.clear();
         CompiledProgram.compileInputs(node, program.nodes, node.scriptEdges.stream().filter(edge -> node.id().equals(edge.toNode())).toList());
@@ -3910,6 +4146,9 @@ public final class GraphRuntime {
         Map<PortKey, List<AdvancedGraphDocument.Edge>> outgoing = new HashMap<>();
         for(var edge : node.scriptEdges) if(node.id().equals(edge.fromNode())) outgoing.computeIfAbsent(new PortKey(node.id(), edge.fromPort()), ignored -> new ArrayList<>()).add(edge);
         CompiledProgram.compileExecOutputs(node, program.nodes, outgoing);
+        observationStructureChanged = true;
+        presentationOutputs.clear(); retainedOutputs.clear();
+        reconcileLivePorts(program);
     }
 
     // Keep color semantics when a generic script input is wired through reroutes
@@ -3930,23 +4169,20 @@ public final class GraphRuntime {
                 com.rieno.gadgetsandgizmos.lib.config.LuaRuntimeConfig.useComputerCraft()
                         ? new com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftLuaComputer(controller, id)
                         : AccLuaHost.create(controller, id));
-        if(controller.isLuaFunctionDeleted(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE))){ luaScripts.remove(node.id()); return; }
+        if(!documentLuaDefinitions && controller.isLuaFunctionDeleted(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE))){ luaScripts.remove(node.id()); return; }
         try{
-            if(controller.synchronizeLuaFunction(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE), node.data())){
+            if(!documentLuaDefinitions && controller.synchronizeLuaFunction(node.data().getString(com.rieno.gadgetsandgizmos.lib.script.ScriptFunction.REFERENCE), node.data())){
                 refreshLuaPorts(node, frame.program);
             }
             String error = node.scriptValidation.validate(node.data());
             if(!error.isEmpty()) throw new IllegalArgumentException(error);
-            Map<String, GraphValue> inputs = new LinkedHashMap<>();
             int[] operations = new int[]{0};
-            node.inputTypes().forEach((port, type) -> {
-                if(!"exec".equals(type)){
-                    var val = frame.value(node, port, operations);
-                    inputs.put(port, luaColorInput(node, port, new HashSet<>()) ? new GraphValue("color", val.asNumber()) : "frequency".equals(val.type())
+            Map<String, GraphValue> inputs = node.scriptInputs.refresh(node.scriptInputPorts,
+                    port -> frame.value(node, port, operations), (port, val) ->
+                    node.scriptColorInputs.computeIfAbsent(port, key -> luaColorInput(node, key, new HashSet<>()))
+                            ? new GraphValue("color", val.asNumber()) : "frequency".equals(val.type())
                             ? new GraphValue("frequency", com.rieno.gadgetsandgizmos.lib.graph.GraphDataNbt.fromCompound(val.payload()))
                             : toLibraryValue(val));
-                }
-            });
             String source = node.data().getString(LuaGraphNode.SOURCE);
             var prev = luaScripts.request(node.id());
             boolean changed = prev == null || !prev.source().equals(source);
@@ -3995,10 +4231,8 @@ public final class GraphRuntime {
                 : state.getOrDefault(node.id() + ":" + requestedPort,
                 persistentOutputOr(node, requestedPort, AdvancedGraphDocument.Value.number(0)));
         if (executor == null) return fallback;
-        Map<String, GraphValue> inputs = new LinkedHashMap<>();
-        AdvancedGraphCatalog.inputs(node.source()).forEach((name, type) -> {
-            if (!"exec".equals(type)) inputs.put(name, toLibraryValue(frame.value(node, name, operations)));
-        });
+        Map<String, GraphValue> inputs = node.libraryInputs.refresh(node.libraryInputPorts,
+                name -> frame.value(node, name, operations), (name, value) -> toLibraryValue(value));
         String statePrefix = node.id() + ":library:";
         GraphExecutionContext ctx = new GraphExecutionContext() {
             // Update the graph
@@ -4326,7 +4560,7 @@ public final class GraphRuntime {
         NodeInstruction live = compiledProgram.node(node.id());
         if(live == null || !live.type().equals(node.type()) || !live.variable().equals(node.variable())
                 || "exec".equals(node.outputTypes().get(port)) || "variable_get".equals(node.type())) return false;
-        return samePreviewNode(live.source(), node.source())
+        return (live == node || samePreviewNode(live.source(), node.source()))
                 && (previewPlan == null || previewPlan.unchanged(node.id())) && snapshotPreviewOutput(node, port);
     }
 
@@ -4685,26 +4919,24 @@ public final class GraphRuntime {
         schedule(node.id(), waiting ? (int)Math.min(Integer.MAX_VALUE, fallStart - now) : 1, "response:");
     }
 
-    // Run the curve pulse
+    // Latch a new target on real pulses and continue playback once per tick
     private void executeCurvePulse(Frame frame, NodeInstruction node, int[] operations) {
         String continuationEvent = "curve:" + node.id();
-        boolean continuingInputSweep = continuationEvent.equals(currentEventId);
-        boolean inputPulse = AdvancedGraphCurve.isInputPulse(currentEventId);
-        boolean inputDriven = continuingInputSweep || inputPulse;
-        boolean forward = continuingInputSweep
-                ? state.getOrDefault(node.id() + ":curve_direction",
-                AdvancedGraphDocument.Value.number(1)).asNumber() >= 0.0D
-                : !inputPulse || AdvancedGraphCurve.isActiveInputPulse(currentEventId);
-        if (inputPulse) {
-            state.put(node.id() + ":curve_direction",
-                    AdvancedGraphDocument.Value.number(forward ? 1.0D : -1.0D));
-        }
-        state.put(node.id() + ":curve_input_driven",
-                AdvancedGraphDocument.Value.bool(inputDriven));
-        if (inputDriven && forward) {
-            state.put(node.id() + ":curve_value", AdvancedGraphDocument.Value.number(
-                    numberInput(frame, node, "value",
-                            AdvancedGraphCurve.DEFAULT_MAXIMUM, operations)));
+        boolean continuation = continuationEvent.equals(currentEventId);
+        if(continuation && !activeCurveSweeps.contains(node.id())) return;
+        boolean continuing = continuation && state.containsKey(node.id() + ":curve_target");
+        boolean restarting = false;
+        var playback = new CurveGraphNode.Playback(
+                state.getOrDefault(node.id() + ":curve_progress", AdvancedGraphDocument.Value.number(0)).asNumber(),
+                state.getOrDefault(node.id() + ":curve_target", AdvancedGraphDocument.Value.number(0)).asNumber(),
+                state.getOrDefault(node.id() + ":curve_reverse_mode", AdvancedGraphDocument.Value.bool(false)).asBoolean(),
+                state.getOrDefault(node.id() + ":curve_direction", AdvancedGraphDocument.Value.number(-1)).asNumber() > 0);
+        if(!continuing){
+            boolean reverse = frame.value(node, CurveGraphNode.REVERSE, operations).asBoolean();
+            boolean reset = !reverse && frame.value(node, CurveGraphNode.RESET_ON_PULSE, operations).asBoolean();
+            restarting = reset;
+            playback = CurveGraphNode.pulse(playback, numberInput(frame, node, "value", 1, operations), reset, reverse);
+            eventScheduler.removeImmediateIf(evt -> continuationEvent.equals(evt.id()));
             state.put(node.id() + ":curve_min", AdvancedGraphDocument.Value.number(
                     numberInput(frame, node, "min",
                             AdvancedGraphCurve.DEFAULT_MINIMUM, operations)));
@@ -4713,20 +4945,35 @@ public final class GraphRuntime {
                             AdvancedGraphCurve.DEFAULT_MAXIMUM, operations)));
         }
 
-        double progress = state.getOrDefault(node.id() + ":curve_progress",
-                AdvancedGraphDocument.Value.number(0)).asNumber();
-        double speed = Math.abs(numberInput(frame, node, "speed",
-                AdvancedGraphCurve.DEFAULT_SPEED, operations));
-        double nextProgress = AdvancedGraphCurve.advance(progress, speed, forward);
-        state.put(node.id() + ":curve_progress", AdvancedGraphDocument.Value.number(nextProgress));
-
-        if (inputDriven && speed > 0.0D
-                && nextProgress > 0.0D && nextProgress < 1.0D) {
+        double speed = numberInput(frame, node, "speed", AdvancedGraphCurve.DEFAULT_SPEED, operations);
+        long previousTick = (long)state.getOrDefault(node.id() + ":curve_tick",
+                AdvancedGraphDocument.Value.number(Long.MIN_VALUE)).asNumber();
+        if(restarting || previousTick != currentGameTime){
+            if(!restarting) playback = CurveGraphNode.advance(playback, speed);
+            state.put(node.id() + ":curve_tick", AdvancedGraphDocument.Value.number(currentGameTime));
+        }
+        state.put(node.id() + ":curve_progress", AdvancedGraphDocument.Value.number(playback.progress()));
+        state.put(node.id() + ":curve_target", AdvancedGraphDocument.Value.number(playback.target()));
+        state.put(node.id() + ":curve_reverse_mode", AdvancedGraphDocument.Value.bool(playback.reverse()));
+        state.put(node.id() + ":curve_direction", AdvancedGraphDocument.Value.number(playback.forward() ? 1 : -1));
+        frame.seedStateOutput(node, "value", curveOutput(frame, node, operations));
+        if(playback.moving() && Double.isFinite(speed) && speed != 0){
             activeCurveSweeps.add(node.id());
-        } else if (inputDriven) {
+        }else{
             activeCurveSweeps.remove(node.id());
         }
         followExec(frame, node, "exec", operations);
+    }
+
+    // Keep the output range independent of the requested progress percentage
+    private AdvancedGraphDocument.Value curveOutput(Frame frame, NodeInstruction node, int[] operations){
+        double minimum = state.containsKey(node.id() + ":curve_min") ? state.get(node.id() + ":curve_min").asNumber()
+                : numberInput(frame, node, "min", AdvancedGraphCurve.DEFAULT_MINIMUM, operations);
+        double maximum = state.containsKey(node.id() + ":curve_max") ? state.get(node.id() + ":curve_max").asNumber()
+                : numberInput(frame, node, "max", AdvancedGraphCurve.DEFAULT_MAXIMUM, operations);
+        return AdvancedGraphDocument.Value.number(CurveGraphNode.sample(node.data(),
+                state.getOrDefault(node.id() + ":curve_progress", AdvancedGraphDocument.Value.number(0)).asNumber(),
+                minimum, maximum));
     }
 
     // Read a numeric input or use its fallback when no default is stored
@@ -4983,14 +5230,8 @@ public final class GraphRuntime {
     private static AdvancedGraphDocument.Value inlineMapOutput(
             Frame frame, NodeInstruction node, String port, int[] operations
     ) {
-        CompoundTag mapping = node.data().getCompound(AdvancedGraphCatalog.INLINE_MAP_OUTPUTS_TAG)
-                .getCompound(port);
-        String source = mapping.getString(AdvancedGraphCatalog.INLINE_MAP_SOURCE_TAG);
-        String key = mapping.getString(AdvancedGraphCatalog.INLINE_MAP_KEY_TAG);
-        if (source.isBlank() || key.isBlank() || source.equals(port)) {
-            return null;
-        }
-        return structuredValue(frame.output(node, source, operations), key);
+        InlineField field = node.inlineFields.get(port);
+        return field == null ? null : structuredValue(frame.output(node, field.source(), operations), field.key());
     }
 
     public static AdvancedGraphDocument.Value structuredValue(AdvancedGraphDocument.Value val, String key){
@@ -5319,6 +5560,8 @@ public final class GraphRuntime {
         // Tracks whether live values are being recorded
         private final boolean recordLiveValues;
         private final Map<String, AdvancedGraphDocument.Value> previewState;
+        private final boolean presentationSample;
+        private Object cacheFrame = new Object();
 
         // Initialize the frame
         private Frame(CompiledProgram program) {
@@ -5327,7 +5570,12 @@ public final class GraphRuntime {
 
         // Initialize the frame
         private Frame(CompiledProgram program, boolean recordLiveValues) {
+            this(program, recordLiveValues, false);
+        }
+
+        private Frame(CompiledProgram program, boolean recordLiveValues, boolean presentationSample) {
             this.program = program;
+            this.presentationSample = presentationSample;
             this.executingNodes = new boolean[program.nodeCount()];
             this.recordLiveValues = recordLiveValues;
             if(recordLiveValues){
@@ -5348,6 +5596,7 @@ public final class GraphRuntime {
 
         // Reset the frame
         private void reset() {
+            cacheFrame = new Object();
             outputs.clear();
             evaluatingOutputs.clear();
             java.util.Arrays.fill(executingNodes, false);
@@ -5413,12 +5662,18 @@ public final class GraphRuntime {
                 // Keep active port iterators valid while a wired target changes its schema
                 node.inputTypes = inputTypes;
                 node.outputTypes = outputTypes;
+                node.compileInlineFields();
+                node.compileLibraryInputs();
                 node.inputPorts = node.inputTypes.keySet().toArray(String[]::new);
                 node.inputs.clear();node.defaults.clear();node.connectedPorts.clear();
                 List<AdvancedGraphDocument.Edge> incoming = edges.stream().filter(edge -> node.id().equals(edge.toNode())).toList();
                 CompiledProgram.compileInputs(node, program.nodes, incoming);
                 node.compileConnectedInputPorts();node.targetWritePorts.clear();
                 CompiledProgram.compileTargetWrites(node, incoming);
+                retainedOutputs.clear();
+                presentationOutputs.clear();
+                observationStructureChanged = true;
+                for(var script : program.luaNodes){ script.scriptInputs.clear(); script.scriptColorInputs.clear(); }
                 outputs.keySet().removeIf(key -> key.startsWith(node.id() + ":"));
             }finally{
                 node.resolvingTarget = false;
@@ -5488,20 +5743,35 @@ public final class GraphRuntime {
 
         // Get the output
         private AdvancedGraphDocument.Value output(NodeInstruction node, String port, int[] operations) {
-            if(AdvancedGraphCatalog.isNodeDisabled(node.type())) return defaultValue(node.outputTypes().get(port));
-            if("createthrusters:lua".equals(node.type())) return outputFor(this, node, port, operations);
-            bindTarget(node, operations);
+            if(!AdvancedGraphCatalog.isNodeDisabled(node.type())) bindTarget(node, operations);
             if(!recordLiveValues){
-                return state.evaluate(previewState, () -> {
+                if(presentationSample && program == compiledProgram){
+                    var result = presentationOutputs.read(node.outputPort(port), cacheFrame,
+                            output -> output.node.retainsOutputs || output.node.inlineFields.containsKey(output.port),
+                            output -> previewOutput(output.node, output.port, operations));
+                    outputs.put(node.portKey(port), result);
+                    return result;
+                }
+                return previewOutput(node, port, operations);
+            }
+            if(simulationOnly || program != compiledProgram) return outputFor(this, node, port, operations);
+            var value = retainedOutputs.read(node.outputPort(port), cacheFrame,
+                    output -> output.node.retainsOutputs || output.node.inlineFields.containsKey(output.port),
+                    output -> outputFor(this, output.node, output.port, operations),
+                    (output, result) -> publishOutput(output.node, output.port, result));
+            outputs.put(node.portKey(port), value);
+            return value;
+        }
+
+        private AdvancedGraphDocument.Value previewOutput(NodeInstruction node, String port, int[] operations){
+            return state.evaluate(previewState, () -> {
                     java.util.function.Supplier<AdvancedGraphDocument.Value> evaluate = () ->
                             GraphValueMirrors.sample(liveOutputs, node.portKey(port),
                                     key -> retainedPreviewOutput(node, port),
                                     () -> outputFor(this, node, port, operations));
                     return GraphValueMirrors.sample(previewOutputs, node.portKey(port),
                             key -> previewPlan != null && previewPlan.unchanged(node.id()) && snapshotPreviewOutput(node, port), evaluate);
-                });
-            }
-            return outputFor(this, node, port, operations);
+            });
         }
 
         // Record the live input
@@ -5518,6 +5788,7 @@ public final class GraphRuntime {
 
         // Refresh derived values between state changes in the same execution frame
         private void seedStateOutput(NodeInstruction node, String port, AdvancedGraphDocument.Value val){
+            if(recordLiveValues && !simulationOnly) retainedOutputs.invalidate(node.outputPort(port));
             Set<String> affected = dataDependencies.affectedNodes(node.id(), port);
             for(String id : affected){
                 var dependent = program.node(id);
@@ -5528,6 +5799,17 @@ public final class GraphRuntime {
 
         // Seed the output
         private void seedOutput(NodeInstruction node, String port, AdvancedGraphDocument.Value val) {
+            String key = node.portKey(port);
+            outputs.put(key, val);
+            if(recordLiveValues && !simulationOnly && program == compiledProgram){
+                retainedOutputs.seed(node.outputPort(port), cacheFrame, val,
+                        (output, result) -> publishOutput(output.node, output.port, result));
+                return;
+            }
+            publishOutput(node, port, val);
+        }
+
+        private void publishOutput(NodeInstruction node, String port, AdvancedGraphDocument.Value val){
             String key = node.portKey(port);
             outputs.put(key, val);
             if (recordLiveValues) {
@@ -5609,6 +5891,36 @@ public final class GraphRuntime {
     }
 
     // Handle the node instruction
+    private record OutputPort(NodeInstruction node, String port){}
+    private record InlineField(String source, String key){}
+
+    // Retain only deterministic transforms; stateful, world and extension sources keep frame sampling.
+    private static boolean retainsOutputs(String type){
+        if(AdvancedGraphCatalog.collectionNode(type) != null) return true;
+        var math = AdvancedGraphCatalog.mathNode(type);
+        if(math != null) return !math.definition().stateful();
+        return switch(type){
+            case "constant_number", "constant_boolean", "constant_string", "constant_color", "image_reference", "createthrusters:gradient",
+                    "not", "and", "or", "xor", "nor", "nand", "xnor", "compare",
+                    "add", "subtract", "multiply", "divide", "modulo", "min", "max", "average",
+                    "absolute", "sin", "cos", "math_sqrt", "math_tan", "math_acos", "math_asin",
+                    "math_atan", "math_atan2", "math_power", "math_exp", "math_ln", "math_log",
+                    "round", "floor", "ceil", "-x", "data_branch", "switch", "reroute",
+                    "list_create", "list_get", "arr_get", "arr_sort", "arr_slice", "arr_append_arr",
+                    "collection_merge", "arr_add", "arr_add_unique", "arr_insert", "arr_remove", "arr_clear",
+                    "arr_find", "arr_contains", "arr_length", "arr_last_index", "arr_sort_desc", "arr_filter",
+                    "map_create", "map_get", "split_list", "json_split", "break_out", "string_concat",
+                    "split_string", "str_split", "str_reverse", "str_append", "str_prepend", "str_trim", "str_replace",
+                    "str_length", "str_contains", "str_starts_with", "str_ends_with", "str_upper", "str_lower",
+                    "str_parse_array", "str_join_array", "str_regex", "substring", "find_in_string", "convert_type",
+                    "validate_number", "clamp", "map_range", "deadzone", "lqr_controller",
+                    "vector_multiply", "vector_subtract", "vector_add", "vector_invert", "vector_magnitude",
+                    "vector_difference", "vector_distance", "quaternion_to_euler", "quaternion_to_tait_bryan",
+                    "euler_to_quaternion", "tait_bryan_to_quaternion", "euler_to_tait_bryan", "tait_bryan_to_euler" -> true;
+            default -> false;
+        };
+    }
+
     private static final class NodeInstruction {
         private static final ValueExpression ZERO = new ConstantExpression(AdvancedGraphDocument.Value.number(0));
         private static final ExecEdge[] NO_EXEC_EDGES = new ExecEdge[0];
@@ -5648,13 +5960,25 @@ public final class GraphRuntime {
         private final Map<String, Set<String>> inactiveBranchOutputs = new HashMap<>();
         // Tracked port keys
         private final Map<String, String> portKeys = new HashMap<>();
+        private final Map<String, OutputPort> outputPorts = new HashMap<>();
+        private final Map<String, InlineField> inlineFields = new HashMap<>();
+        private final GraphInputSnapshot<String, AdvancedGraphDocument.Value, GraphValue> libraryInputs = new GraphInputSnapshot<>(
+                value -> new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder()));
+        private List<String> libraryInputPorts;
+        private final boolean retainsOutputs;
+        private final GraphInputSnapshot<String, AdvancedGraphDocument.Value, GraphValue> scriptInputs = new GraphInputSnapshot<>(
+                value -> new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder()));
+        private final Map<String, Boolean> scriptColorInputs = new HashMap<>();
         // Input ports
         private String[] inputPorts;
         // Prepared text input order
         private final GraphTextInputs.CompiledJoin textJoin;
+        private final com.rieno.gadgetsandgizmos.lib.graph.GradientGraphNode.Compiled gradient;
+        private final AdvancedGraphDocument.Value gradientValue;
         private final CompoundTag scriptData;
         private final LuaGraphNode.ValidationCache scriptValidation;
         private com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.RuntimeSchema scriptSchema;
+        private List<String> scriptInputPorts;
         private List<AdvancedGraphDocument.Edge> scriptEdges = List.of();
         // Current connected input ports
         private String[] connectedInputPorts = NO_PORTS;
@@ -5665,16 +5989,23 @@ public final class GraphRuntime {
                                 Map<String, String> outputTypes) {
             this.index = idx;
             this.source = src;
+            this.retainsOutputs = retainsOutputs(src.type());
+            this.gradient = "createthrusters:gradient".equals(src.type()) ? com.rieno.gadgetsandgizmos.lib.graph.GradientGraphNode.compile(src.data()) : null;
+            this.gradientValue = gradient == null ? null : fromLibraryValue(gradient.gradient());
             this.scriptData = "createthrusters:lua".equals(src.type()) ? src.data().copy() : null;
             this.scriptValidation = scriptData == null ? null : new LuaGraphNode.ValidationCache();
             this.scriptSchema = scriptData == null ? null : com.rieno.gadgetsandgizmos.lib.script.ScriptPorts.runtimeSchema(inputTypes, outputTypes);
+            this.scriptInputPorts = scriptData == null ? List.of() : inputTypes.entrySet().stream()
+                    .filter(entry -> !"exec".equals(entry.getValue())).map(Map.Entry::getKey).toList();
             this.bindingId = bindingId;
             this.variable = variable;
             this.triggerEvent = triggerEvent;
             this.inputTypes = GraphPortOrder.copy(inputTypes);
             this.outputTypes = GraphPortOrder.copy(outputTypes);
             this.inputPorts = this.inputTypes.keySet().toArray(String[]::new);
+            compileLibraryInputs();
             this.textJoin = "string_concat".equals(src.type()) ? GraphTextInputs.compileJoin(src.data()) : null;
+            compileInlineFields();
             for (String port : this.inputTypes.keySet()) {
                 portKeys.put(port, src.id() + ":" + port);
             }
@@ -5763,6 +6094,26 @@ public final class GraphRuntime {
             return portKeys.computeIfAbsent(port, key -> id() + ":" + key);
         }
 
+        private OutputPort outputPort(String port){
+            return outputPorts.computeIfAbsent(port, key -> new OutputPort(this, key));
+        }
+
+        private void compileInlineFields(){
+            inlineFields.clear();
+            var mappings = data().getCompound(AdvancedGraphCatalog.INLINE_MAP_OUTPUTS_TAG);
+            for(String port : mappings.getAllKeys()){
+                var mapping = mappings.getCompound(port);
+                String source = mapping.getString(AdvancedGraphCatalog.INLINE_MAP_SOURCE_TAG);
+                String key = mapping.getString(AdvancedGraphCatalog.INLINE_MAP_KEY_TAG);
+                if(!source.isBlank() && !key.isBlank() && !source.equals(port)) inlineFields.put(port, new InlineField(source, key));
+            }
+        }
+
+        private void compileLibraryInputs(){
+            libraryInputs.clear();
+            libraryInputPorts = inputTypes.entrySet().stream().filter(entry -> !"exec".equals(entry.getValue())).map(Map.Entry::getKey).toList();
+        }
+
         // Get the input
         private ValueExpression input(String port) {
             return inputs.getOrDefault(port, ZERO);
@@ -5829,6 +6180,14 @@ public final class GraphRuntime {
         private final AdvancedGraphDocument graph;
         // Tracked nodes
         private final Map<String, NodeInstruction> nodes;
+        private final Map<String, NodeInstruction> functionNodeIndex = new HashMap<>();
+        private final Map<String, NodeInstruction> functionCallIndex = new HashMap<>();
+        private final NodeInstruction[] luaNodes;
+        private final Set<String> luaNodeIds;
+        private final com.rieno.gadgetsandgizmos.lib.graph.GraphTelemetryDemand<String> telemetryDemand =
+                new com.rieno.gadgetsandgizmos.lib.graph.GraphTelemetryDemand<>();
+        private final Set<String> passivePortKeys;
+        private final boolean hasGraphPresentation;
         // Tick nodes
         private final NodeInstruction[] tickNodes;
         private final NodeInstruction[] chatNodes;
@@ -5902,6 +6261,13 @@ public final class GraphRuntime {
                                 Set<String> graphOwnedBindings) {
             this.graph = graph;
             this.nodes = Map.copyOf(nodes);
+            for(NodeInstruction node : this.nodes.values()){
+                String function = node.data().getString(AdvancedGraphFunctions.RUNTIME_FUNCTION_ID);
+                if(!function.isBlank()) functionNodeIndex.putIfAbsent(function + "/" + node.data().getString(AdvancedGraphFunctions.RUNTIME_SOURCE_NODE_ID), node);
+                if(AdvancedGraphFunctions.CALL_TYPE.equals(node.type())) functionCallIndex.putIfAbsent(node.data().getString(AdvancedGraphFunctions.FUNCTION_ID), node);
+            }
+            this.luaNodes = nodes.values().stream().filter(node -> "createthrusters:lua".equals(node.type())).toArray(NodeInstruction[]::new);
+            this.luaNodeIds = java.util.Arrays.stream(luaNodes).map(NodeInstruction::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
             this.chatNodes = nodes.values().stream().filter(node -> "watch_chat".equals(node.type()))
                     .toArray(NodeInstruction[]::new);
             this.tickNodes = tickNodes;
@@ -5913,6 +6279,10 @@ public final class GraphRuntime {
             this.profilerNodes = profilerNodes;
             this.hudNodes = hudNodes;
             this.passiveNodes = passiveNodes;
+            Set<String> passivePorts = new HashSet<>();
+            for(var node : passiveNodes) node.outputTypes().forEach((port, type) -> { if(!"exec".equals(type)) passivePorts.add(node.portKey(port)); });
+            this.passivePortKeys = Set.copyOf(passivePorts);
+            this.hasGraphPresentation = java.util.Arrays.stream(hudNodes).anyMatch(node -> "acc_display_graph".equals(node.type()));
             this.cameraNodes = java.util.Arrays.stream(passiveNodes)
                     .filter(node -> "camera".equals(node.type())).toArray(NodeInstruction[]::new);
             this.shipCommandNodes = shipCommandNodes;
@@ -6010,6 +6380,7 @@ public final class GraphRuntime {
                     case "event_tick", "pulse_if" -> tickNodes.add(node);
                     case "event_graph_ready" -> graphReadyNodes.add(node);
                     case "event_periodic" -> periodicNodes.add(node);
+                    case "createthrusters:generate_pulse" -> add(triggerNodes, com.rieno.gadgetsandgizmos.lib.graph.ManualPulseNode.event(node.id()), node);
                     case "event_trigger" -> add(triggerNodes, node.triggerEvent(), node);
                     case "event_named_controller" -> add(triggerNodes, "named:" + node.triggerEvent().trim(), node);
                     case "event_key" -> add(keyNodes, binding, node);
@@ -6241,25 +6612,12 @@ public final class GraphRuntime {
 
         // Get the function node
         private NodeInstruction functionNode(String functionId, String sourceNodeId) {
-            for (NodeInstruction node : nodes.values()) {
-                if (functionId.equals(node.data().getString(AdvancedGraphFunctions.RUNTIME_FUNCTION_ID))
-                        && sourceNodeId.equals(node.data().getString(
-                        AdvancedGraphFunctions.RUNTIME_SOURCE_NODE_ID))) {
-                    return node;
-                }
-            }
-            return null;
+            return functionNodeIndex.get(functionId + "/" + sourceNodeId);
         }
 
         // Get the function call
         private NodeInstruction functionCall(String functionId) {
-            for (NodeInstruction node : nodes.values()) {
-                if (AdvancedGraphFunctions.CALL_TYPE.equals(node.type())
-                        && functionId.equals(node.data().getString(AdvancedGraphFunctions.FUNCTION_ID))) {
-                    return node;
-                }
-            }
-            return null;
+            return functionCallIndex.get(functionId);
         }
 
         // Update the nodes
@@ -6335,6 +6693,7 @@ public final class GraphRuntime {
                     || !mouseNodes.isEmpty()
                     || needsHudInputSampling()
                     || samplePassiveOutputs && passiveNodes.length > 0
+                    || !telemetryDemand.ports().isEmpty()
                     || cameraNodes.length > 0
                     || shipCommandNodes.length > 0;
         }

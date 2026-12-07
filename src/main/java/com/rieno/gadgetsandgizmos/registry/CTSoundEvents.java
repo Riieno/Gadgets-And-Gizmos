@@ -30,6 +30,10 @@ public final class CTSoundEvents {
 
     public static final DeferredHolder<SoundEvent, SoundEvent> THRUSTER_IDLE =
             register("block.thruster.idle");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THRUSTER_BEAM =
+            register("block.thruster.beam");
+    public static final DeferredHolder<SoundEvent, SoundEvent> COMPUTE_CLUSTER =
+            register("block.compute_module.cluster");
     public static final DeferredHolder<SoundEvent, SoundEvent> THRUSTER_HEAT =
             register("block.thruster.heat");
     public static final DeferredHolder<SoundEvent, SoundEvent> RATCHET_GEAR_CLICK =

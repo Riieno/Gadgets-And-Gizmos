@@ -418,6 +418,14 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
         graphics.drawString(font, clock, bar.left(), y, 0xFFF3F7FC, true);
         graphics.drawString(font, mode, modeLeft, y, 0xFFF3F7FC, true);
         int infoLeft = bar.left() + font.width(clock) + 14;
+        var playback = titlebarPlayback();
+        if(playback.discId() != null && (!playback.finished(minecraft.level.getGameTime()))){
+            var track = com.rieno.gadgetsandgizmos.lib.media.MusicDiscCatalog.resolve(minecraft.level.registryAccess(), playback.discId());
+            var layout = com.rieno.gadgetsandgizmos.lib.client.tablet.MediaTitlebar.layout(infoLeft, bar.top(), Math.max(1, modeLeft - infoLeft - 12), bar.height());
+            com.rieno.gadgetsandgizmos.lib.client.tablet.MediaTitlebar.draw(graphics, font, layout,
+                    track == null ? Component.literal(playback.discId().getPath()) : track.title(), playback.playing());
+            return;
+        }
         String info = worldStatus();
         if(!placed){
             String prompt = com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.DIGISABLE.id().equals(state.app())
@@ -427,6 +435,38 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
         }
         graphics.drawString(font, font.plainSubstrByWidth(info, Math.max(0, modeLeft - infoLeft - 12)),
                 infoLeft, y, 0xFFF3F7FC, true);
+    }
+
+    private com.rieno.gadgetsandgizmos.lib.media.MediaPlaybackState titlebarPlayback(){
+        if(smartContainer || minecraft == null || minecraft.level == null || minecraft.player == null)
+            return com.rieno.gadgetsandgizmos.lib.media.MediaPlaybackState.EMPTY;
+        if(placed){
+            if(SimulatedHelper.findLoadedBlockEntityExact(minecraft.level, tabletSubLevelId, tabletPos) instanceof DiagnosticTabletBlockEntity tablet
+                    && java.util.Objects.equals(sourceTabletId, tablet.state().tabletId())) return tablet.playback();
+        }else{
+            var stack = minecraft.player.getItemInHand(hand);
+            if(stack.getItem() instanceof DiagnosticTabletItem && java.util.Objects.equals(sourceTabletId, DiagnosticTabletData.read(stack).tabletId()))
+                return com.rieno.gadgetsandgizmos.content.DiagnosticTabletMediaApp.readPlayback(stack);
+        }
+        return com.rieno.gadgetsandgizmos.lib.media.MediaPlaybackState.EMPTY;
+    }
+
+    private boolean titlebarClick(double x, double y){
+        var playback = titlebarPlayback();
+        if(playback.discId() == null || playback.finished(minecraft.level.getGameTime())) return false;
+        var bar = TabletLauncherLayout.statusBar(launcherBounds());
+        String mode = placed ? "PLACED" : state.mode().name();
+        int notifications = notificationCount();
+        if(notifications > 0) mode += " \u00b7 ! " + notifications;
+        int start = bar.left() + font.width(minecraftTime()) + 14;
+        int end = bar.left() + bar.width() - font.width(mode) - 12;
+        String action = com.rieno.gadgetsandgizmos.lib.client.tablet.MediaTitlebar.layout(start, bar.top(), Math.max(1, end - start), bar.height()).action(x, y);
+        if(action.isBlank()) return false;
+        var app = DiagnosticTabletData.appId("media");
+        if(action.equals("open")) select(app, "player");
+        else PacketDistributor.sendToServer(new DiagnosticTabletActionPayload(placed, hand, tabletPos, tabletSubLevelId,
+                sourceTabletId, app, "player", "background_" + action, ""));
+        return true;
     }
 
     // Draw the home
@@ -1874,6 +1914,7 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int btn) {
         if(frequencyItemPicker != null) return frequencyItemPicker.mouseClicked(width, height, mouseX, mouseY, btn);
+        if(!appDialogOpen && editingAction.isBlank() && (btn == 0 || btn == 1 && surfaceProjection()) && titlebarClick(mouseX, mouseY)) return true;
         if(btn == 1 && menu instanceof SmartContainerMenu){
             TabletAppDefinition app = selectedApp();
             TabletAppClientRenderer renderer = app == null ? null : TabletAppClientRegistry.renderer(app.id());
@@ -3530,6 +3571,12 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override public boolean keyReleased(int key, int scan, int modifiers){
+        var app = selectedApp(); var renderer = app == null ? null : TabletAppClientRegistry.renderer(app.id());
+        if(renderer != null && renderer.keyReleased(clientAppContext(app, null, 0, 0), appClientSession.stateFor(app.id(), renderer), key, scan, modifiers)) return true;
+        return super.keyReleased(key, scan, modifiers);
     }
 
     // Check if this is a pause screen

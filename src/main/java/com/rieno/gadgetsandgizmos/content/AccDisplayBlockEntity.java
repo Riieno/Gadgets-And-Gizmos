@@ -37,7 +37,9 @@ import com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagCopies;
 import com.rieno.gadgetsandgizmos.lib.probe.BlockEntityLookupApi;
 import com.rieno.gadgetsandgizmos.neoforge.network.AccDisplayTextInputOpenPayload;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
+import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import com.rieno.gadgetsandgizmos.lib.blockentity.SyncedBlockEntity;
+import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -182,6 +184,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     private int cachedNetworkHeight = 1;
     // Display refresh queued
     private final AtomicBoolean displayRefreshQueued = new AtomicBoolean();
+    private final AtomicBoolean topologyRefreshQueued = new AtomicBoolean();
     // Current source discovery tick
     private int sourceDiscoveryTicks;
     // Active widget interaction pulse expiry
@@ -316,6 +319,76 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         return level.getGameTime() - pulses.getLong(edgeKey) <= 4L;
     }
 
+    private String portableNodeId;
+    private int portableWidth, portableHeight;
+
+    // Build one selected graph output through the same frame and interaction paths as a placed display.
+    private static AccDisplayBlockEntity portable(ControlComputer source, String nodeId, int width, int height){
+        if(CTBlocks.ACC_DISPLAY == null || source.getLevel() == null) return null;
+        var display = new AccDisplayBlockEntity(source.getBlockPos(), CTBlocks.ACC_DISPLAY.get().defaultBlockState());
+        display.setLevel(source.getLevel()); display.controller = source;
+        display.portableNodeId = nodeId; display.portableWidth = Math.clamp(width, 1, 1600); display.portableHeight = Math.clamp(height, 1, 1200);
+        var runtime = display.endpointRuntime(source);
+        var node = runtime.presentationNodes().stream().filter(candidate -> nodeId.equals(candidate.id()) && portableOutput(candidate)).findFirst().orElse(null);
+        if(node == null) return null;
+        var inputs = runtime.liveInputsView(); var outputs = runtime.liveOutputsView();
+        CompoundTag values = new CompoundTag(); outputs.forEach((key, val) -> values.put(key, val.toTag())); inputs.forEach((key, val) -> values.put(key, val.toTag()));
+        display.displayFrame = display.createControllerFrame(source, inputs, outputs, "acc_display_widget".equals(node.type()) ? null : node, values);
+        display.displayFrame.putString(DisplayFrameEnvelope.PREVIEW_NODE_KEY, nodeId);
+        if(!contentNodeVisible(node, inputs, outputs)) display.displayFrame = new CompoundTag();
+        return display;
+    }
+    public static CompoundTag portableControl(ControlComputer source, String nodeId, double x, double y){
+        var display = portable(source, nodeId, 320, 180); var result = new CompoundTag();
+        if(display == null || !Double.isFinite(x) || !Double.isFinite(y) || x < 0 || x >= 1 || y < 0 || y >= 1) return result;
+        var hit = display.surfaceWidgetAt(display.endpointRuntime(source).presentationNodes(), new ScreenPoint(x, y));
+        if(hit == null) return result;
+        var element = hit.element(); String type = element.getString("Type");
+        if(!"text_input".equals(type) && !"dropdown".equals(type)) return result;
+        result.putString("Label", element.getString("Text").isBlank() ? "Enter text" : element.getString("Text"));
+        result.putString("Value", display.value(hit.node().id(), element.getString("ValuePort")).asString());
+        if("dropdown".equals(type)) result.put("Options", AdvancedHudDropdown.popup(element, port -> display.value(hit.node().id(), port)).getList("DropdownEntries", Tag.TAG_COMPOUND));
+        return result;
+    }
+    public static boolean portableText(ControlComputer source, ServerPlayer player, String nodeId, double x, double y, String text){
+        var display = portable(source, nodeId, 320, 180);
+        if(display == null || text == null || text.length() > 1024 || !Double.isFinite(x) || !Double.isFinite(y) || x < 0 || x >= 1 || y < 0 || y >= 1) return false;
+        var hit = display.surfaceWidgetAt(display.endpointRuntime(source).presentationNodes(), new ScreenPoint(x, y));
+        if(hit == null) return false;
+        var element = hit.element(); String type = element.getString("Type");
+        if("dropdown".equals(type)){
+            if(DropdownOptions.find(AdvancedHudDropdown.options(element, port -> display.value(hit.node().id(), port)), text) == null) return false;
+        }else if(!"text_input".equals(type)) return false;
+        else if(text.length() > 64) text = text.substring(0, 64);
+        return endpointInteraction(source, player, hit.node().id(), element.getString("InteractionId"), AdvancedGraphDocument.Value.string(text));
+    }
+
+    private static boolean portableOutput(AdvancedGraphDocument.Node node){
+        return node != null && node.type().startsWith("acc_display_");
+    }
+    public static ListTag portableOutputs(ControlComputer source){
+        var outputs = new ListTag();
+        for(var raw : source.controlPresentationNodes()){
+            var tag = (CompoundTag)raw;
+            if(!tag.getString("Type").startsWith("acc_display_")) continue;
+            var row = new CompoundTag(); row.putString("Id", tag.getString("Id"));
+            String label = tag.getString("Label"); row.putString("Name", label.isBlank() ? AdvancedGraphCatalog.displayName(tag.getString("Type")) : label); outputs.add(row);
+        }
+        return outputs;
+    }
+    public static CompoundTag portableFrame(ControlComputer source, String nodeId, int width, int height){
+        var display = portable(source, nodeId, width, height);
+        return display == null ? new CompoundTag() : display.previewFrame();
+    }
+    public static boolean portableInput(ControlComputer source, ServerPlayer player, String nodeId, String action, double x, double y, int value){
+        if(!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || x >= 1 || y < 0 || y >= 1) return false;
+        var display = portable(source, nodeId, 320, 180);
+        if(display == null) return false;
+        try{ new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(action, x, y, value); }
+        catch(IllegalArgumentException ignored){ return false; }
+        return display.submitPreviewInput(player, action, x, y, value);
+    }
+
     // Get the display frame
     public CompoundTag displayFrame() {
         return displayFrame;
@@ -408,7 +481,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             for (int x = 0; x < cachedNetworkWidth; x++) {
                 BlockPos pos = worldPosition.below(y).relative(screenRight(), x);
                 LevelChunk chunk = loadedChunk(pos);
-                BlockEntity blockEntity = chunk == null ? null : AccDisplayBlock.findDisplay(level, pos);
+                BlockEntity blockEntity = chunk == null ? null : loadedDisplay(pos);
                 if (blockEntity instanceof AccDisplayBlockEntity display) {
                     display.shipInformationDisplayMode = mode;
                     display.shipInformationModeConfigured = configured;
@@ -460,6 +533,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
 
         }
         if(display.displayRefreshQueued.getAndSet(false)) display.requestDisplayRefresh();
+        if(display.topologyRefreshQueued.getAndSet(false)) display.notifyAdjacentAdvDataLinks();
     }
 
 
@@ -903,16 +977,27 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         java.util.Set<AccDisplayBlockEntity> roots =
                 java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Direction dir : Direction.values()) {
-            collectAffectedRoot(level.getBlockEntity(changedPos.relative(dir)), roots);
+            collectAffectedRoot(loadedDisplayHost(level, changedPos.relative(dir)), roots);
         }
-        collectAffectedRoot(level.getBlockEntity(changedPos), roots);
+        collectAffectedRoot(loadedDisplayHost(level, changedPos), roots);
         for (AccDisplayBlockEntity root : roots) {
             root.networkGeometryDirty = true;
             if(level.isClientSide) continue;
-            root.rebuildAndPublishFrame();
-            root.notifyAdjacentAdvDataLinks();
+            root.queueDisplayRefresh();
+            root.topologyRefreshQueued.set(true);
         }
         if(!level.isClientSide) AccDisplayControllerRegistry.markDisplayTargetsDirty(level);
+    }
+
+    // Inspect only installed block entities while placement and removal are changing the host
+    private static @Nullable BlockEntity loadedDisplayHost(Level level, BlockPos pos){
+        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.loadedBlockEntity(level,
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(level, pos), pos);
+    }
+
+    private @Nullable AccDisplayBlockEntity loadedDisplay(BlockPos pos){
+        return com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(
+                loadedDisplayHost(level, pos), AccDisplayBlockEntity.class);
     }
 
     // Collect the affected root
@@ -937,7 +1022,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             for (int x = 0; x < cachedNetworkWidth; x++) {
                 BlockPos displayPos = worldPosition.below(y).relative(screenRight(), x);
                 for (Direction dir : Direction.values()) {
-                    BlockEntity candidate = level.getBlockEntity(displayPos.relative(dir));
+                    BlockEntity candidate = loadedDisplayHost(level, displayPos.relative(dir));
 // Consumer integration: display_AccDisplayBlockEntity_1
                     if (candidate instanceof GyroscopeLinkBlockEntity link) {
                         link.refreshDisplayRelayTarget();
@@ -955,6 +1040,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
 
     // Get the network root
     public @Nullable AccDisplayBlockEntity networkRoot() {
+        if(portableNodeId != null) return this;
         if (level == null || !(getBlockState().getBlock() instanceof AccDisplayBlock)) {
             return null;
         }
@@ -967,7 +1053,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             root = root.relative(screenLeft());
         }
         LevelChunk chunk = loadedChunk(root);
-        BlockEntity blockEntity = chunk == null ? null : AccDisplayBlock.findDisplay(level, root);
+        BlockEntity blockEntity = chunk == null ? null : loadedDisplay(root);
         return blockEntity instanceof AccDisplayBlockEntity display ? display : null;
     }
 
@@ -1050,9 +1136,10 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             return false;
         }
         AdvancedGraphDocument graph = endpointGraph(activeController);
+        var nodes = portableNodeId == null ? graph.nodes() : endpointRuntime(activeController).presentationNodes();
         String contentNodeId = root.displayFrame.getString("ContentNode");
         AdvancedGraphDocument.Node contentNode = contentNodeId.isBlank() ? null
-                : graph.nodes().stream()
+                : nodes.stream()
                 .filter(node -> node.id().equals(contentNodeId))
                 .findFirst().orElse(null);
         if (contentNode != null && "acc_display_external".equals(contentNode.type())) {
@@ -1065,7 +1152,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
                 || ("acc_display_compute_temperature".equals(contentNode.type()) || "acc_display_scm_information".equals(contentNode.type())))) {
             return false;
         }
-        var widget = root.surfaceWidgetAt(graph.nodes(), point);
+        var widget = root.surfaceWidgetAt(nodes, point);
         if(widget == null || sliderOnly && !"slider".equals(widget.element().getString("Type"))) return false;
         return root.runInteraction(activeController, serverPlayer, widget.node(), widget.element(), widget.fraction());
     }
@@ -1265,7 +1352,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         ControlComputer activeController = root.boundController();
         if (activeController == null) return false;
         String contentNodeId = root.displayFrame.getString("ContentNode");
-        AdvancedGraphDocument.Node contentNode = endpointGraph(activeController).nodes().stream()
+        AdvancedGraphDocument.Node contentNode = (portableNodeId == null ? endpointGraph(activeController).nodes() : endpointRuntime(activeController).presentationNodes()).stream()
                 .filter(node -> node.id().equals(contentNodeId)
                         && "acc_display_external".equals(node.type()))
                 .findFirst().orElse(null);
@@ -1457,6 +1544,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
 
     // Check if the player is near the display
     private boolean playerIsNear(ServerPlayer player) {
+        if(portableNodeId != null) return player.getServer() == level.getServer();
         var cursor = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.cursor(player);
         if(cursor != null){
             var ref = cursor.target().reference();
@@ -1542,11 +1630,13 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
 
     // Get the surface pixel width
     public int surfacePixelWidth() {
+        if(portableNodeId != null) return portableWidth;
         return Math.max(1, networkWidth() * PIXELS_PER_BLOCK - BORDER_PIXELS * 2);
     }
 
     // Get the surface pixel height
     public int surfacePixelHeight() {
+        if(portableNodeId != null) return portableHeight;
         return AccDisplaySurfaceLayout.visibleSurfaceHeight(getBlockState(), networkHeight());
         //return Math.max(1, networkHeight() * PIXELS_PER_BLOCK - BORDER_PIXELS * 2);
     }
@@ -1566,7 +1656,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         if (chunk == null) {
             return false;
         }
-        var display = AccDisplayBlock.findDisplay(level, pos);
+        var display = loadedDisplay(pos);
         if(display == null) return false;
         BlockState other = display.getBlockState();
         return own.getBlock() == other.getBlock()
@@ -2659,6 +2749,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     }
 
     private boolean targetsThisDisplay(AdvancedGraphDocument.Node node, @Nullable AdvancedGraphDocument.Value runtimeTarget){
+        String previewNode = portableNodeId == null ? displayFrame.getString(DisplayFrameEnvelope.PREVIEW_NODE_KEY) : portableNodeId;
+        if(!previewNode.isBlank()) return node != null && previewNode.equals(node.id()) && portableOutput(node);
         if(node != null && "acc_hologram_widget".equals(node.type())) return false;
         if (node == null) {
             return false;

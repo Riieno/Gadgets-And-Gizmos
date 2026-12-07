@@ -181,6 +181,17 @@ public final class DiagnosticTabletAppStorage {
         });
     }
 
+    public static void removeSelection(MinecraftServer server, UUID tabletId, ResourceLocation appId, String key){
+        TabletStorageApi.storage().updateApp(tabletId, appId, data -> {
+            var selections = data.getList("Selections", Tag.TAG_COMPOUND);
+            selections.removeIf(raw -> {
+                var binding = DiagnosticTabletData.Binding.fromTag((CompoundTag)raw);
+                return binding != null && key(binding).equals(key);
+            });
+            data.put("Selections", selections); return data;
+        });
+    }
+
     // Clear the selections
     public static void clearSelections(MinecraftServer server, UUID tabletId, ResourceLocation appId) {
         TabletStorageApi.storage().updateApp(tabletId, appId, data -> {

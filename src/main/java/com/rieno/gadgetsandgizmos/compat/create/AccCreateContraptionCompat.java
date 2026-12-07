@@ -31,6 +31,8 @@ public final class AccCreateContraptionCompat{
                 : BlockMovementChecks.CheckResult.PASS);
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(),
                 AccCreateContraptionCompat::transform);
+        if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null) MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(
+                CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get(), AccCreateContraptionCompat::transform);
     }
     public static BlockState transform(BlockState state, StructureTransform transform){
         Direction normal = state.getValue(AnalogueContraptionControllerBlock.FACING);

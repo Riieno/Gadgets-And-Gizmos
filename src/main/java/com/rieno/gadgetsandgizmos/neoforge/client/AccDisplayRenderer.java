@@ -450,7 +450,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             renderExternal(display, externalPayload, width, Math.max(1, height - 26),
                     poseStack, buffer, "crn".equals(externalPayload.getString("Format")) ? 1.0D : textScale);
             poseStack.popPose();
-            crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
+            crnFooter(eta + "  \u2022  " + status, width, height, poseStack, buffer);
             return;
         }
 
@@ -458,7 +458,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         switch (mode) {
             case "passenger_information/running_text" -> {
                 crnHeader(ship, "PASSENGER INFORMATION", width, poseStack, buffer);
-                drawCentered(trim(status + "  â€¢  Next: " + target,
+                drawCentered(trim(status + "  \u2022  Next: " + target,
                                 Math.max(12, width / 5)),
                         width, Math.max(18, height / 2), 0xFFFFFFFF, poseStack, buffer);
             }
@@ -478,11 +478,11 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                 crnRow("FROM", current, 18, width, height - 16, poseStack, buffer);
                 crnRow("TO", target, 31, width, height - 16, poseStack, buffer);
                 crnRow("NEXT", next, 44, width, height - 16, poseStack, buffer);
-                crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
+                crnFooter(eta + "  \u2022  " + status, width, height, poseStack, buffer);
             }
             case "platform/running_text" -> {
                 crnHeader(ship, "PLATFORM INFORMATION", width, poseStack, buffer);
-                drawCentered(trim(target + "  â€¢  " + eta,
+                drawCentered(trim(target + "  \u2022  " + eta,
                                 Math.max(12, width / 5)),
                         width, Math.max(18, height / 2), 0xFFFFFFFF, poseStack, buffer);
             }
@@ -496,7 +496,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             case "platform/focus" -> {
                 crnHeader(ship, "NEXT SERVICE", width, poseStack, buffer);
                 drawCrnHeadline(target, width, height - 18, 0xFFFFFFFF, poseStack, buffer);
-                crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
+                crnFooter(eta + "  \u2022  " + status, width, height, poseStack, buffer);
             }
             case "departure_board/table" -> {
                 crnHeader(usable(data.getString("ScheduleTitle"), ship),
@@ -565,7 +565,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
             crnProgress(data.getDouble("ProgressPercent") / 100.0D,
                     6, Math.max(48, height - 22), width - 6, poseStack, buffer);
         }
-        crnFooter(eta + "  â€¢  " + status, width, height, poseStack, buffer);
+        crnFooter(eta + "  \u2022  " + status, width, height, poseStack, buffer);
     }
 
     // Handle the CRN header
@@ -1006,6 +1006,7 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
                     if (elm.contains("Visible", Tag.TAG_BYTE) && !elm.getBoolean("Visible")) {
                         continue;
                     }
+                    AdvancedHudWidgetRenderer.growTextElement(font, elm, port -> blockEntity.value(node.id(), port));
                     var element = WidgetElementLayout.resolve(elm, canvas.canvasWidth(), canvas.canvasHeight(), "acc_display_widget".equals(node.type()));
                     int elementWidth = element.bounds().width();
                     int elementHeight = element.bounds().height();

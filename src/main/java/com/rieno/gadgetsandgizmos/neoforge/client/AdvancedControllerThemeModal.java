@@ -19,6 +19,8 @@ final class AdvancedControllerThemeModal{
     private static final GuiTextureRegion RENAME = sprite("theme_editor_rename", 9, 9);
     private static final GuiTextureRegion RENAME_HOVER = sprite("theme_editor_rename_hover", 9, 9);
     private static final GuiTextureRegion MARKER = sprite("theme_editor_marker", 3, 9);
+    private static final GuiTextureRegion REMOVE = new GuiTextureRegion(ResourceLocation.fromNamespaceAndPath(
+            "createthrusters", "textures/gui/modals/target_modal_tick_cross.png"), 32, 15, 0, 0, 15, 15);
 
     private AdvancedControllerThemeModal(){}
 
@@ -28,19 +30,22 @@ final class AdvancedControllerThemeModal{
     static UiRect name(){ return new UiRect(151, 34, 132, 11); }
     static UiRect rename(){ return new UiRect(293, 34, 9, 9); }
     static UiRect create(){ return new UiRect(13, 165, 88, 16); }
+    static UiRect header(){ return new UiRect(0, 0, WIDTH, 20); }
     static UiRect confirm(){ return new UiRect(307, 196, 18, 18); }
     static UiRect preset(int offset){ return new UiRect(9, 31 + offset, ROW_WIDTH, ROW_PAINT_HEIGHT); }
+    static UiRect remove(UiRect row){ return new UiRect(row.x() + 2, row.y() + 1, 15, 15); }
     static UiRect color(int index, int offset){ return new UiRect(120 + index % 2 * 102, 59 + offset, ROW_WIDTH, ROW_PAINT_HEIGHT); }
     static UiRect swatch(UiRect row){ return new UiRect(row.right() - 15, row.y() + 6, 9, 5); }
     static UiRect presetTrack(){ return new UiRect(109, 31, 3, 126); }
     static UiRect colorTrack(){ return new UiRect(322, 59, 3, 114); }
 
-    static void draw(GuiGraphics graphics, Font font, int mouseX, int mouseY, boolean editable, boolean editing){
+    static void draw(GuiGraphics graphics, Font font, int mouseX, int mouseY, boolean editable, boolean editing, boolean custom){
         BACKGROUND.draw(graphics, 0, 0);
         text(graphics, font, label("title"), new UiRect(4, 2, 324, 11), 1.2F, 0xFFFFFFFF);
         if(create().contains(mouseX, mouseY)) highlight(graphics, create());
         text(graphics, font, label("new"), create(), 1, 0xFFFFFFFF);
         if(confirm().contains(mouseX, mouseY)) highlight(graphics, confirm());
+        if(!custom) text(graphics, font, label("template_hint"), new UiRect(120, 177, 202, 14), 0.8F, 0xFFC7C4B7);
         if(editable){
             (editing || rename().contains(mouseX, mouseY) ? RENAME_HOVER : RENAME).draw(graphics, rename().x(), rename().y());
         }else{
@@ -48,10 +53,15 @@ final class AdvancedControllerThemeModal{
         }
     }
 
-    static void drawPreset(GuiGraphics graphics, Font font, UiRect row, String name, boolean selected, boolean hovered){
+    static void drawPreset(GuiGraphics graphics, Font font, UiRect row, String name, boolean selected, boolean removable, int mouseX, int mouseY){
         PRESET.draw(graphics, row.x(), row.y());
-        if(hovered) highlight(graphics, row);
-        text(graphics, font, name, new UiRect(row.x() + 4, row.y() + 3, 83, 11), 1, 0xFFFFFFFF, false);
+        if(row.contains(mouseX, mouseY)) highlight(graphics, row);
+        if(removable){
+            UiRect remove = remove(row);
+            REMOVE.draw(graphics, remove.x(), remove.y());
+            if(remove.contains(mouseX, mouseY)) highlight(graphics, remove);
+        }
+        text(graphics, font, name, new UiRect(row.x() + (removable ? 20 : 4), row.y() + 3, removable ? 67 : 83, 11), 1, 0xFFFFFFFF, false);
         if(selected) MARKER.draw(graphics, row.x() + 91, row.y() + 4);
     }
 

@@ -28,7 +28,6 @@ import com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.Settings;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import com.rieno.gadgetsandgizmos.registry.CTItems;
 import com.rieno.gadgetsandgizmos.registry.CTSoundEvents;
-import com.rieno.gadgetsandgizmos.ponder.CTPonderPlugin;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerGraphSnapshotPayload;
 import com.simibubi.create.foundation.block.render.ReducedDestroyEffects;
 import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
@@ -39,7 +38,6 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import com.simibubi.create.content.decoration.copycat.CopycatBlock;
-import net.createmod.ponder.foundation.PonderIndex;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -53,20 +51,9 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import com.mojang.logging.LogUtils;
-import org.slf4j.Logger;
 
 // Register the client screens, renderers, input handlers and overlays
 public final class CTClientBootstrap {
-    /*--------------------------------------------------------##---------------------------------------------------------
-
-    =======================================================================================================================
-                                                           Constants
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    private static final Logger CT_LOGGER = LogUtils.getLogger();
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -81,6 +68,10 @@ public final class CTClientBootstrap {
 
     // Register the CT client bootstrap
     public static void register(IEventBus modEventBus, ModContainer modContainer) {
+        AccTutorials.register();
+        com.rieno.gadgetsandgizmos.lib.client.tutorial.VersionedPopups.register(
+                ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "popup/changes.json"),
+                modContainer.getModInfo().getVersion().toString());
         GravitationalAttunementClient.register();
         com.rieno.gadgetsandgizmos.lib.client.input.ClientBlockInteractions.registerAttack(
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.rieno.gadgetsandgizmos.CreateThrusters.MOD_ID, "display"),
@@ -239,6 +230,8 @@ public final class CTClientBootstrap {
                 new ReducedDestroyEffects(),
                 CTBlocks.ANALOGUE_CONTRAPTION_CONTROLLER.get(),
                 CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get());
+        if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null) evt.registerBlock(
+                new ReducedDestroyEffects(), CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get());
         evt.registerItem(
                 SimpleCustomRenderer.create(
                         CTItems.PORTABLE_CONTRAPTION_CONTROLLER.get(),
@@ -266,7 +259,6 @@ public final class CTClientBootstrap {
     // Run the late client bootstrap
     private static void ct$runLateClientBootstrap() {
 
-        ct$ensurePonderPluginRegistered();
         FtbLibraryScreenCompat.registerAdvancedControllerScreenBlacklist();
 
         NeoForge.EVENT_BUS.addListener(CTClientCommands::registerClientCommands);
@@ -330,33 +322,4 @@ public final class CTClientBootstrap {
         NeoForge.EVENT_BUS.addListener(CTClientEvents::onClientLogout);
     }
 
-    // Ensure the ponder plugin registered
-    private static void ct$ensurePonderPluginRegistered() {
-        try {
-            if (CTItems.THRUSTER == null) {
-                return;
-            }
-            long pluginCount = PonderIndex.streamPlugins()
-                    .filter(plugin -> "createthrusters".equals(plugin.getModId()))
-                    .count();
-            boolean hasThrusterScenes = PonderIndex.getSceneAccess().doScenesExistForId(CTItems.THRUSTER.getId());
-
-            if (!hasThrusterScenes) {
-                if (pluginCount == 0) {
-                    PonderIndex.addPlugin(new CTPonderPlugin());
-                    CT_LOGGER.warn("[CT][Ponder] Injected fallback CTPonderPlugin because no CT scenes were discoverable");
-                }
-                PonderIndex.reload();
-                pluginCount = PonderIndex.streamPlugins()
-                    .filter(plugin -> "createthrusters".equals(plugin.getModId()))
-                    .count();
-                hasThrusterScenes = PonderIndex.getSceneAccess().doScenesExistForId(CTItems.THRUSTER.getId());
-            }
-
-            CT_LOGGER.info("[CT][Ponder] Registered plugins for mod id createthrusters={}, thruster scenes discoverable={}", pluginCount,
-                    hasThrusterScenes);
-        } catch (Throwable throwable) {
-            CT_LOGGER.error("[CT][Ponder] Failed to ensure ponder registration state", throwable);
-        }
-    }
 }

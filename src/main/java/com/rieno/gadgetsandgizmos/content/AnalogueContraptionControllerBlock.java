@@ -69,16 +69,13 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     public static final BooleanProperty EMBEDDED_SLAB = BooleanProperty.create("embedded_slab");
     public static final IntegerProperty MOUNT_OFFSET = IntegerProperty.create("mount_offset", 0, 15);
     private static final VoxelShape SHAPE_NORTH = Shapes.or(
-            box(0.0D, 0.0D, 0.0D, 16.0D, 3.0D, 8.0D),
-            box(0.0D, 0.0D, 8.0D, 16.0D, 10.0D, 16.0D),
-            box(0.0D, 1.5201D, 6.9343D, 16.0D, 10.0192D, 15.4334D),
-            box(9.0D, 3.0D, 4.0D, 13.0D, 8.0D, 13.0D),
-            box(0.5D, 5.0D, 5.0D, 5.5D, 7.0D, 7.0D),
-            box(9.5858D, 6.5858D, 3.0D, 12.4142D, 9.4142D, 14.0D),
-            box(9.0D, 4.3806D, 0.2388D, 13.0D, 10.6892D, 4.3827D),
-            box(8.0D, 4.11D, 0.5094D, 14.0D, 6.3404D, 2.1987D),
-            box(14.0D, 4.11D, 0.5094D, 16.0D, 10.036D, 3.7294D),
-            box(6.0D, 4.11D, 0.5094D, 8.0D, 10.036D, 3.7294D));
+            box(2.5D, 6.0D, 5.0D, 13.5D, 14.0D, 10.0D),
+            box(2.5D, 0.0D, 5.0D, 13.5D, 4.0D, 16.0D),
+            box(2.5D, 6.0D, 10.0D, 13.5D, 13.0D, 16.0D),
+            box(3.5D, 4.0D, 6.0D, 12.5D, 6.0D, 15.0D),
+            box(1.0D, 0.0D, 0.0D, 5.0D, 2.0D, 4.0D),
+            box(2.0D, 4.0D, 1.0D, 4.0D, 6.0D, 3.0D),
+            box(2.5D, 2.0D, 1.5D, 3.5D, 4.0D, 2.5D));
     private static final Map<Direction, Map<Direction, VoxelShape>> SHAPES_BY_ORIENTATION =
             ControllerShapeRotation.createOrientations(SHAPE_NORTH);
     // Cache each mounted collision shape for embedded slabs

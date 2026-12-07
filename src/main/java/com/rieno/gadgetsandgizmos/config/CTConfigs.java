@@ -159,8 +159,6 @@ public final class CTConfigs {
             catch(IllegalStateException err){ localServerFeatureConfig = false; }
             ScmBuiltinControlModes.setGroundSeaEnabled(Boolean.TRUE.equals(SERVER.enableScmGroundSea.get()));
             ScmBuiltinControlModes.setPlaneEnabled(Boolean.TRUE.equals(SERVER.enableScmPlane.get()));
-        }else if(config.getSpec() == COMMON_SPEC){
-            ScmBuiltinControlModes.setIkEnabled(Boolean.TRUE.equals(COMMON.enableScmIk.get()));
         }else return;
         if(!SERVER_SPEC.isLoaded() || !localServerFeatureConfig) return;
 
@@ -209,8 +207,6 @@ public final class CTConfigs {
         public final ModConfigSpec.BooleanValue cameraFeedLods;
         // Surface detail of miniature world and ship projections
         public final ModConfigSpec.EnumValue<HologramResolution> worldHologramProjectorResolution;
-        // Show detailed goggle tooltips
-        public final ModConfigSpec.BooleanValue showDetailedGoggleTooltips;
         // Show shipping manifest goggle tooltip
         public final ModConfigSpec.BooleanValue showShippingManifestGoggleTooltip;
         // Render shipping manifest contents
@@ -235,8 +231,6 @@ public final class CTConfigs {
         public final ModConfigSpec.EnumValue<SeasonalPlumeEffects.PrideEffect> pridePlumeEffect;
         // Select the Pride Month plume colors
         public final ModConfigSpec.EnumValue<SeasonalPlumeEffects.PridePalette> prideColorPalette;
-        // Claw marker render mode
-        public final ModConfigSpec.EnumValue<ClawMarkerRenderMode> clawMarkerRenderMode;
 
         // Initialize the client
         private Client(ModConfigSpec.Builder builder) {
@@ -259,9 +253,6 @@ public final class CTConfigs {
                     .comment("World Hologram Projector Resolution. FULL keeps original textured models. HIGH simplifies small projected blocks. MEDIUM always averages eligible solid faces; LOW also groups their colors, including nearby and layered terrain such as grass. Glass, thin blocks and block entity partials retain their models. Distant surfaces simplify further. Changes apply to active holograms.")
                     .translation("createthrusters.configuration.worldHologramProjectorResolution")
                     .defineEnum("worldHologramProjectorResolution", HologramResolution.FULL);
-            showDetailedGoggleTooltips = builder
-                    .comment("Legacy option; addon goggle tooltip details now follow Create's Sneak detail behavior")
-                    .define("showDetailedGoggleTooltips", false);
             showShippingManifestGoggleTooltip = builder
                     .comment("Show the attached inventory preview when looking at a Shipping Manifest while wearing Create goggles")
                     .define("showShippingManifestGoggleTooltip", true);
@@ -284,14 +275,11 @@ public final class CTConfigs {
                     .comment("Local thruster particle multiplier (0 disables local thruster particles)")
                     .defineInRange("thrusterParticleScale", 1.0D, 0.0D, 1.0D);
             useThrusterPlumeV2Renderer = builder
-                    .comment("Use Thruster Plume V2 Renderer with blue, orange/yellow, and burnt sienna exhaust")
+                    .comment("Use volumetric afterburner plumes for fuel thrusters and volumetric ion plumes for focused thrusters")
                     .define("useThrusterPlumeV2Renderer", true);
             usePlumeMetaballRendering = builder
-                    .comment("Use Plume metaball rendering for the active V2 exhaust")
+                    .comment("Use Plume metaball rendering for the active V2 exhaust, including focused ion haze; disabled uses a smooth plume")
                     .define("usePlumeMetaballRendering", true);
-            clawMarkerRenderMode = builder
-                    .comment("Claw marker render mode is disabled; OFF is enforced")
-                    .defineEnum("clawMarkerRenderMode", ClawMarkerRenderMode.OFF);
             builder.comment("Seasonal visual effects").push("seasonal");
             forceSeasonalEffects = builder
                     .comment("Default uses the current season; Off disables seasonal effects; the other values force a season")
@@ -410,8 +398,6 @@ public final class CTConfigs {
         public final ModConfigSpec.BooleanValue computeModuleTopBlockDisplay;
         // Advanced controller max nodes
         public final ModConfigSpec.IntValue advancedControllerMaxNodes;
-        // Enable experimental SCM IK
-        public final ModConfigSpec.BooleanValue enableScmIk;
         // Allow Flight Control graph nodes without their dedicated blocks
         public final ModConfigSpec.BooleanValue easyFlightControlIntegration;
         public final ModConfigSpec.IntValue scmTrafficStandoffTicks;
@@ -658,15 +644,12 @@ public final class CTConfigs {
             // ------------------------------------CONTROLLERS / TABLETS------------------------------------
             builder.comment("Advanced Contraption Controller graph limits").push("advanced_controller");
             computeModuleTopBlockDisplay = builder
-                    .comment("[Experimental] Render an automatic, non-interactive ACC Display Slab on exposed Compute Modules. Shows installed cluster hardware usage; placing a block above hides it without affecting placement.")
+                    .comment("Render an automatic, non-interactive ACC Display Slab on exposed Compute Modules. Shows installed cluster hardware usage; placing a block above hides it without affecting placement.")
                     .translation("createthrusters.configuration.computeModuleTopBlockDisplay")
-                    .define("computeModuleTopBlockDisplay", false);
+                    .define("computeModuleTopBlockDisplay", true);
             advancedControllerMaxNodes = builder
                     .comment("Maximum number of nodes allowed across an Advanced Contraption Controller graph and its functions. Ignored while Requires RAM is enabled; the RAM budget limits nodes instead.")
                     .defineInRange("maxNodes", 512, 32, 4096);
-            enableScmIk = builder
-                    .comment("Enable experimental inverse-kinematics locomotion in the Advanced Contraption Controller")
-                    .define("enableIk", false);
             builder.pop();
 
             builder.comment("App Ownership and persistance").push("diagnostic_tablet");
@@ -679,6 +662,7 @@ public final class CTConfigs {
 
     // Keep world rules and feature gates on the server
     public static final class Server {
+        public final ModConfigSpec.DoubleValue rcsThrusterMaxSuPerNozzle;
         public final ModConfigSpec.BooleanValue requiresCpu, requiresRam, requiresSsd, moduleOverclocking;
         public final ModConfigSpec.DoubleValue simulatedWorkMultiplier;
         public final ModConfigSpec.IntValue overclockFePerQuantum, overclockTemperatureFeAtSeething, overclockLoadFeAtLimit, boilerDefaultsVersion;
@@ -697,12 +681,15 @@ public final class CTConfigs {
 
         // Gate optional compiled graph profiling on the server
         public final ModConfigSpec.BooleanValue nodeGraphProfiler;
+        public final ModConfigSpec.BooleanValue accMultiplayerEditing;
         // Gate saved command execution and new command instances on this server
         public final ModConfigSpec.BooleanValue enableCommandNodes;
         // Hide buried ores in server-generated world hologram data
         public final ModConfigSpec.BooleanValue worldHologramObfuscateOres;
         // Enable thruster particles
         public final ModConfigSpec.BooleanValue enableThrusterParticles;
+        // Allow experimental shared thruster multiblocks
+        public final ModConfigSpec.BooleanValue thrusterMultiblocksEnabled;
         // Thruster particle intensity
         public final ModConfigSpec.DoubleValue thrusterParticleIntensity;
         // Enable thruster bulk processing
@@ -769,13 +756,19 @@ public final class CTConfigs {
         // Initialize the server
         private Server(ModConfigSpec.Builder builder) {
             builder.comment("Authoritative server-side behavior").push("server");
+            builder.comment("RCS Thruster kinetic load").push("rcs_thruster");
+            rcsThrusterMaxSuPerNozzle = builder
+                    .comment("Maximum SU per nozzle at full throttle and 256 RPM. Each nozzle scales independently with throttle and absolute shaft speed, up to this maximum. Self-powered RCS thrusters do not consume shaft stress.")
+                    .translation("createthrusters.configuration.rcsThrusterMaxSuPerNozzle")
+                    .defineInRange("maxSuPerNozzle", 32.0D, 0.0D, 1000000.0D);
+            builder.pop();
             builder.comment("Compute module and cluster operating rules").push("compute_module");
             simulatedWorkMultiplier = builder.comment("Gameplay cost multiplier for cached graph, Lua and SCM work after baseline balancing. Simple graphs fit the built-in CPU; normal upgrades add capacity; overclocking is an optional boost. Does not scale cooling, FE tariffs or RAM/SSD capacity.").defineInRange("simulatedWorkMultiplier", 24D, .01D, 1000D);
-            requiresCpu = builder.comment("Require enough CPU capacity for ACC workloads.").translation("createthrusters.configuration.requiresCpu").define("requiresCpu", false);
-            requiresRam = builder.comment("Require enough installed RAM for ACC graphs.").translation("createthrusters.configuration.requiresRam").define("requiresRam", false);
-            requiresSsd = builder.comment("Require enough fixed SSD capacity to save ACC graphs.").translation("createthrusters.configuration.requiresSsd").define("requiresSsd", false);
-            moduleOverclocking = builder.comment("[Experimental] Enable FE-powered module overclocking, cooling and thermal shutdown.")
-                    .translation("createthrusters.configuration.moduleOverclocking").define("moduleOverclocking", false);
+            requiresCpu = builder.comment("Require enough CPU capacity for ACC workloads.").translation("createthrusters.configuration.requiresCpu").define("requiresCpu", true);
+            requiresRam = builder.comment("Require enough installed RAM for ACC graphs.").translation("createthrusters.configuration.requiresRam").define("requiresRam", true);
+            requiresSsd = builder.comment("Require enough fixed SSD capacity to save ACC graphs.").translation("createthrusters.configuration.requiresSsd").define("requiresSsd", true);
+            moduleOverclocking = builder.comment("Enable FE-powered module overclocking, cooling and thermal shutdown.")
+                    .translation("createthrusters.configuration.moduleOverclocking").define("moduleOverclocking", true);
             overclockFePerQuantum = builder.comment("FE consumed per normalized CPU load quantum each server tick. One fully used cluster represents one reference CPU, regardless of installed clock speeds.").defineInRange("fePerLoadQuantum", 10, 0, 1000000);
             overclockLoadQuantumMicros = builder.comment("Normalized reference CPU work in microseconds per energy quantum.").defineInRange("loadQuantumMicros", 5D, .001D, 1000000D);
             overclockMultiplier = builder.comment("Multiplier for installed CPU and RAM capacity while fully powered and below thermal shutdown. SSD capacity is unchanged.").defineInRange("overclockMultiplier", 1.25D, 1D, 16D);
@@ -842,6 +835,10 @@ public final class CTConfigs {
             entityFeatures = defineFeatureGroup(builder, "entities", CTFeatureToggles.entityDefaults());
             builder.pop();
             builder.comment("Advanced Contraption Controller settings").push("advanced_controller");
+            accMultiplayerEditing = builder
+                    .comment("Experimental: share one draft and live collaborator cursors between players editing the same ACC. Apply remains manual.")
+                    .translation("createthrusters.configuration.accMultiplayerEditing")
+                    .define("accMultiplayerEditing", false);
             nodeGraphProfiler = builder
                     .comment("Experimental diagnostic feature. Not intended to be enabled. Collects graph and node timings only while a profiler sidebar is open; measurements add overhead while active.")
                     .translation("createthrusters.configuration.nodeGraphProfiler")
@@ -853,6 +850,12 @@ public final class CTConfigs {
                     .comment("Allow Send Chat Message nodes to broadcast nearby: the same sub-level, or a centered 3x3 chunk area in the main world. Private messages remain available when disabled. The legacy config key is retained so existing opt-outs keep working.")
                     .define("allowGlobalChatBroadcast", true);
             allowGlobalChatBroadcast = allowNearbyChatBroadcast;
+            builder.pop();
+            builder.comment("Thruster multiblock settings").translation("createthrusters.configuration.thrusters").push("thrusters");
+            thrusterMultiblocksEnabled = builder
+                    .comment("[EXPERIMENTAL] Allow matching thrusters to form filled multiblocks up to 3x3x3 with shared controls and resources. Disabled groups return to individual thrusters. Plume merging remains enabled independently.")
+                    .translation("createthrusters.configuration.thrusterMultiblocksEnabled")
+                    .define("multiblockEnabled", false);
             builder.pop();
             enableThrusterParticles = builder
                     .comment("Spawn thruster exhaust particles while active")

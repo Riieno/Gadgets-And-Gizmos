@@ -1,0 +1,58 @@
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+sourceSets {
+    thrusterPlumeClientChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/ThrusterPlumeSeedChecks.java'
+        java.include 'com/rieno/gadgetsandgizmos/content/ThrusterPlumeClientChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.thrusterPlumeClientChecks } }
+    runs {
+        thrusterPlumeSeed {
+            server()
+            gameDirectory = layout.buildDirectory.dir('thruster-plume-seed').get().asFile
+            systemProperty 'gadgetsngizmos.thrusterPlumeSeed', 'true'
+            programArgument '--nogui'
+        }
+        thrusterPlumeClientChecks {
+            client()
+            gameDirectory = layout.buildDirectory.dir('thruster-plume-client').get().asFile
+            systemProperty 'gadgetsngizmos.thrusterPlumeClientChecks', 'true'
+            programArgument '--quickPlaySingleplayer'
+            programArgument 'PlumeChecks'
+        }
+    }
+}
+tasks.named('prepareThrusterPlumeSeedRun') {
+    doLast {
+        def directory = layout.buildDirectory.dir('thruster-plume-seed').get().asFile
+        directory.mkdirs()
+        new File(directory,'eula.txt').text = 'eula=true\n'
+        new File(directory,'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=3\nsimulation-distance=3\n'
+    }
+}
+tasks.named('prepareThrusterPlumeClientChecksRun') {
+    dependsOn tasks.named('runThrusterPlumeSeed')
+    doLast {
+        def directory = layout.buildDirectory.dir('thruster-plume-client').get().asFile
+        directory.mkdirs()
+        copy {
+            from layout.buildDirectory.dir('thruster-plume-seed/world')
+            into new File(directory,'saves/PlumeChecks')
+            exclude 'session.lock'
+        }
+        new File(directory,'options.txt').text = 'pauseOnLostFocus:false\nrenderDistance:3\nsimulationDistance:3\nmaxFps:60\n'
+    }
+}
+tasks.named('runThrusterPlumeClientChecks') {
+    doLast {
+        if(!layout.buildDirectory.file('thruster-plume-client/logs/latest.log').get().asFile.text.contains('THRUSTER PLUME CLIENT CHECKS PASSED')){
+            throw new GradleException('The integrated-client plume checks failed; inspect the isolated client log.')
+        }
+    }
+}

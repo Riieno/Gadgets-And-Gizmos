@@ -50,7 +50,6 @@ import dev.ryanhcode.sable.api.schematic.SubLevelSchematicSerializationContext;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity;
 import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.ChatFormatting;
@@ -243,6 +242,7 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
         double signedStep = getSignedAngularStep();
         double availableStep = Math.abs(signedStep);
         HeadMode mode = getHeadMode();
+        double servoAngle = activeControlMode == ControlMode.SERVO ? sampleShaftAngleDeg() : 0.0D;
         for (BearingHead head : BearingHead.values()) {
             HeadState state = state(head);
             if (!state.renderedAngleInitialized) {
@@ -260,6 +260,11 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
             } else if (mode == HeadMode.FREE_OPPOSED) {
                 double step = head == BearingHead.PRIMARY ? signedStep : -signedStep;
                 state.renderedAngleDeg = wrapDeg0To360(state.renderedAngleDeg + step);
+            } else if(activeControlMode == ControlMode.SERVO && (mode != HeadMode.SINGLE || head == BearingHead.PRIMARY)){
+                BearingHead input = mode == HeadMode.MIRRORED || mode == HeadMode.OPPOSED ? BearingHead.PRIMARY : head;
+                double target = resolveRequestedAngle(input, ControlMode.SERVO, servoAngle);
+                if(mode == HeadMode.OPPOSED && head == BearingHead.SECONDARY) target = -target;
+                state.renderedAngleDeg = clampToHeadRange(head, target);
             } else {
                 state.renderedAngleDeg = moveToward(state.renderedAngleDeg, state.targetAngleDeg, availableStep);
             }
@@ -503,7 +508,8 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
         for (BearingHead head : BearingHead.values()) {
             HeadState state = state(head);
             state.previousRenderedAngleDeg = state.currentAngleDeg;
-            state.currentAngleDeg = moveToward(state.currentAngleDeg, state.targetAngleDeg, availableStep);
+            state.currentAngleDeg = activeControlMode == ControlMode.SERVO ? state.targetAngleDeg
+                    : moveToward(state.currentAngleDeg, state.targetAngleDeg, availableStep);
             state.renderedAngleDeg = state.currentAngleDeg;
         }
     }
@@ -677,7 +683,7 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
 
     // Get the signed angular step
     private double getSignedAngularStep() {
-        return SwivelBearingBlockEntity.convertToAngular(getSpeed());
+        return KineticAngleHelper.rotationStepDegrees(getSpeed());
     }
 
     // Clamp the head range

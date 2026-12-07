@@ -1,0 +1,10 @@
+{
+  "title": "Gadgets & Gizmos 2.2.0",
+  "body": [
+    "# Gadgets & Gizmos 2.2.0 changed a lot",
+    "",
+    "The Compute Module is now enabled by default which fundamentally changes how the Advanced Control Computer works.",
+    "It's recommended to back up your world, before playing, alot of existing graphs will not function without the compute module. small graphs will still work as long as they're under the built in budget."
+  ],
+  "button": "Continue"
+}

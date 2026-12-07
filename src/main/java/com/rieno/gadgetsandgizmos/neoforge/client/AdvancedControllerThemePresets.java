@@ -14,6 +14,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.logging.LogUtils;
+import com.rieno.gadgetsandgizmos.lib.storage.JsonFileOperations;
 import com.rieno.gadgetsandgizmos.neoforge.GraphV2ThemeData;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 // Load and save the client-local Advanced Contraption Controller theme presets.
 final class AdvancedControllerThemePresets {
@@ -42,8 +44,11 @@ final class AdvancedControllerThemePresets {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    static final String DEFAULT_ID = "default";
+    static final String DEFAULT_ID = "neumorphic_soft";
     private static final String DIRECTORY_NAME = "acc_theme";
+    private static final String PREFERENCES_ID = "acc_theme_preferences";
+    private static final Set<String> BUILTIN_IDS = Set.of("default", "original", "soft2_light", DEFAULT_ID, "neumorphic_soft_light", "urban_slate",
+            "hacker", "high_contrast", "mocha");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -67,11 +72,23 @@ final class AdvancedControllerThemePresets {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Load Default followed by every readable user theme.
+    // Keep the built-in dark and light palettes ahead of every readable user theme.
     static List<Preset> load() {
         List<Preset> presets = new ArrayList<>();
-        presets.add(new Preset(DEFAULT_ID, "Default", GraphV2ThemeData.current(), true));
-        Path directory = directory();
+        presets.add(builtin(DEFAULT_ID, "Default", GraphV2ThemeData.DEFAULT));
+        presets.add(builtin("neumorphic_soft_light", "Default Light", GraphV2ThemeData.DEFAULT));
+        presets.add(builtin("default", "Slate", GraphV2ThemeData.SLATE));
+        presets.add(builtin("soft2_light", "Slate (Light)", GraphV2ThemeData.SLATE));
+        presets.add(builtin("urban_slate", "Urban Slate", GraphV2ThemeData.SLATE));
+        presets.add(builtin("hacker", "Hacker", GraphV2ThemeData.SLATE));
+        presets.add(builtin("high_contrast", "High Contrast", GraphV2ThemeData.SLATE));
+        presets.add(builtin("mocha", "Mocha", GraphV2ThemeData.SLATE));
+        presets.add(builtin("original", "Original", GraphV2ThemeData.ORIGINAL));
+        return load(directory(), presets);
+    }
+
+    static List<Preset> load(Path directory, List<Preset> builtins){
+        List<Preset> presets = new ArrayList<>(builtins);
         if (directory == null || !Files.isDirectory(directory)) return List.copyOf(presets);
         try (var files = Files.list(directory)) {
             files.filter(path -> Files.isRegularFile(path)
@@ -79,11 +96,90 @@ final class AdvancedControllerThemePresets {
                     .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
                     .map(AdvancedControllerThemePresets::read)
                     .filter(preset -> preset != null)
+                    .filter(preset -> promotedPreset(preset, builtins) == null)
                     .forEach(presets::add);
         } catch (Exception err) {
             LOGGER.warn("Could not list ACC theme presets in {}", directory, err);
         }
         return List.copyOf(presets);
+    }
+
+    // Resolve a missing or removed selection to the built-in default.
+    static Preset selected(List<Preset> presets, String id){
+        return presets.stream().filter(preset -> preset.id().equals(id)).findFirst()
+                .orElseGet(() -> presets.stream().filter(preset -> DEFAULT_ID.equals(preset.id())).findFirst().orElseThrow());
+    }
+
+    // Account identity remains stable when joining another world or server.
+    static String selection(){
+        return selection(load());
+    }
+
+    static String selection(List<Preset> presets){
+        var minecraft = Minecraft.getInstance();
+        Path themes = directory();
+        return minecraft == null || themes == null ? DEFAULT_ID
+                : selection(themes.getParent(), minecraft.getUser().getProfileId(), presets);
+    }
+
+    // Keep a selected custom palette when an identical built-in replaces its catalogue entry.
+    static String selection(Path directory, UUID player, List<Preset> presets){
+        String id = selection(directory, player);
+        if(directory == null || player == null || presets.stream().anyMatch(preset -> preset.id().equals(id))) return id;
+        Path file = directory.resolve(DIRECTORY_NAME).resolve(id + ".json");
+        if(!Files.isRegularFile(file)) return id;
+        Preset custom = read(file);
+        Preset promoted = custom == null ? null : promotedPreset(custom, presets);
+        if(promoted == null) return id;
+        remember(directory, player, promoted.id());
+        return promoted.id();
+    }
+
+    private static Preset promotedPreset(Preset custom, List<Preset> presets){
+        return presets.stream().filter(preset -> preset.locked() && preset.name().equalsIgnoreCase(custom.name())
+                && preset.palette().equals(custom.palette())).findFirst().orElse(null);
+    }
+
+    static String selection(Path directory, UUID player){
+        if(directory == null || player == null) return DEFAULT_ID;
+        try{
+            JsonObject document = JsonFileOperations.read(directory, PREFERENCES_ID);
+            if(document == null || !document.has("players") || !document.get("players").isJsonObject()) return DEFAULT_ID;
+            JsonElement value = document.getAsJsonObject("players").get(player.toString());
+            if(value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) return DEFAULT_ID;
+            String id = value.getAsString();
+            return validSelection(id) ? id : DEFAULT_ID;
+        }catch(Exception err){
+            LOGGER.warn("Could not load ACC theme selection from {}", directory, err);
+            return DEFAULT_ID;
+        }
+    }
+
+    // Remember only built-ins and saved custom files, never an unsaved template copy.
+    static boolean remember(Preset preset){
+        Path themes = directory();
+        if(preset == null || themes == null || !validSelection(preset.id())) return false;
+        if(!preset.locked() && !Files.isRegularFile(themes.resolve(preset.id() + ".json"))) return false;
+        return remember(themes.getParent(), Minecraft.getInstance().getUser().getProfileId(), preset.id());
+    }
+
+    static boolean remember(Path directory, UUID player, String id){
+        if(directory == null || player == null || !validSelection(id)) return false;
+        try{
+            return JsonFileOperations.upsert(directory, PREFERENCES_ID, document -> {
+                JsonObject players = document.has("players") && document.get("players").isJsonObject()
+                        ? document.getAsJsonObject("players") : new JsonObject();
+                players.addProperty(player.toString(), id);
+                document.add("players", players);
+            });
+        }catch(Exception err){
+            LOGGER.warn("Could not save ACC theme selection to {}", directory, err);
+            return false;
+        }
+    }
+
+    private static boolean validSelection(String id){
+        return id != null && id.matches("[a-z0-9_-]{1,48}");
     }
 
     // Create an unsaved preset with a unique stable file identifier.
@@ -99,8 +195,11 @@ final class AdvancedControllerThemePresets {
 
     // Save one custom preset to its own JSON file.
     static Preset save(Preset preset, String name, GraphV2ThemeData.Palette palette) {
+        return save(directory(), preset, name, palette);
+    }
+
+    static Preset save(Path directory, Preset preset, String name, GraphV2ThemeData.Palette palette){
         if (preset == null || preset.locked()) return null;
-        Path directory = directory();
         if (directory == null) return null;
         String id = idFor(preset.id());
         String displayName = displayName(name);
@@ -130,6 +229,26 @@ final class AdvancedControllerThemePresets {
         }
     }
 
+    // Delete only custom preset files from this client's theme directory
+    static boolean delete(Preset preset){
+        return delete(directory(), preset);
+    }
+
+    static boolean delete(Path directory, Preset preset){
+        if(preset == null || preset.locked() || BUILTIN_IDS.contains(preset.id())) return false;
+        if(directory == null || !preset.id().equals(idFor(preset.id()))) return false;
+        directory = directory.toAbsolutePath().normalize();
+        Path path = directory.resolve(preset.id() + ".json").normalize();
+        if(!directory.equals(path.getParent()) || Files.isDirectory(path)) return false;
+        try{
+            Files.deleteIfExists(path);
+            return true;
+        }catch(Exception err){
+            LOGGER.warn("Could not delete ACC theme preset {}", path, err);
+            return false;
+        }
+    }
+
     // Get the user-visible directory used by this client.
     static Path directory() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -145,6 +264,20 @@ final class AdvancedControllerThemePresets {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
+    // Let resource packs override a built-in palette without exposing addon types through the library
+    private static Preset builtin(String id, String name, GraphV2ThemeData.Palette fallback){
+        var minecraft = Minecraft.getInstance();
+        if(minecraft != null){
+            var location = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "themes/" + id + ".json");
+            try(Reader reader = minecraft.getResourceManager().getResourceOrThrow(location).openAsReader()){
+                return new Preset(id, name, readPalette(JsonParser.parseReader(reader).getAsJsonObject()), true);
+            }catch(Exception err){
+                LOGGER.warn("Could not load built-in ACC theme {}", location, err);
+            }
+        }
+        return new Preset(id, name, fallback, true);
+    }
+
     // Read one saved theme file.
     private static Preset read(Path path) {
         try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
@@ -152,7 +285,9 @@ final class AdvancedControllerThemePresets {
             if (!element.isJsonObject()) return null;
             JsonObject root = element.getAsJsonObject();
             String fileName = path.getFileName().toString();
-            String id = idFor(fileName.substring(0, fileName.length() - 5));
+            String stem = fileName.substring(0, fileName.length() - 5);
+            if(BUILTIN_IDS.contains(stem.toLowerCase(Locale.ROOT))) return null;
+            String id = idFor(stem);
             if (DEFAULT_ID.equals(id)) return null;
             String name = root.has("name") ? displayName(root.get("name").getAsString()) : displayName(id);
             return new Preset(id, name, readPalette(root), false);
@@ -244,7 +379,7 @@ final class AdvancedControllerThemePresets {
     private static String displayName(String name) {
         String value = name == null ? "" : name.strip().replaceAll("\\s+", " ");
         if (value.isBlank()) return "New Theme";
-        if (DEFAULT_ID.equalsIgnoreCase(value)) return "Custom Theme";
+        if ("Default".equalsIgnoreCase(value)) return "Custom Theme";
         return value.substring(0, Math.min(48, value.length()));
     }
 
@@ -253,7 +388,7 @@ final class AdvancedControllerThemePresets {
         String id = value == null ? "" : value.strip().toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9_-]+", "_")
                 .replaceAll("^_+|_+$", "");
-        return id.isBlank() || DEFAULT_ID.equals(id) ? "theme" : id.substring(0, Math.min(48, id.length()));
+        return id.isBlank() || BUILTIN_IDS.contains(id) ? "theme" : id.substring(0, Math.min(48, id.length()));
     }
 
     // Store one loadable theme preset.

@@ -139,6 +139,17 @@ public class DiagnosticTabletBlock extends CTDirectionalBlock implements IBE<Dia
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
                                               BlockPos pos, Player player, InteractionHand hand,
                                               BlockHitResult hit){
+        if(stack.getItem() instanceof SpeakerItem && level.getBlockEntity(pos) instanceof DiagnosticTabletBlockEntity tablet){
+            if(!level.isClientSide && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer
+                    && ShipPermissions.allows(serverPlayer, level, pos, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.INTERACT)
+                    && com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(serverPlayer, serverPlayer.serverLevel(),
+                    com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(tablet), pos)){
+                var id = tablet.state().tabletId();
+                if(id == null){ id = java.util.UUID.randomUUID(); tablet.setState(tablet.state().withTabletId(id)); }
+                SpeakerItem.bind(player, com.rieno.gadgetsandgizmos.lib.sound.WirelessSpeakerBlockEntity.ensureItemId(stack), id);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if(stack.getItem() instanceof WrenchItem) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         return super.useItemOn(stack, state, level, pos, player, hand, hit);
     }

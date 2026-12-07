@@ -8,8 +8,6 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.config.ClawMarkerRenderMode;
-import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -91,8 +89,7 @@ public final class ClawDepthDebugHud {
         int y = 10;
         int x = 10;
 
-        ClawMarkerRenderMode mode = CTConfigs.CLIENT.clawMarkerRenderMode.get();
-        drawString(guiGraphics, "Marker Mode: " + mode.name(), x, y);
+        drawString(guiGraphics, "Marker Mode: OFF", x, y);
         y += 12;
 
         drawString(guiGraphics, "Render Hits: " + ClawDepthHighlightRenderer.getCallbackHits(), x, y);

@@ -1,0 +1,183 @@
+{
+  "version": 2,
+  "title": "Advanced Data Link",
+  "screen": "gadgetsngizmos:screen/com/rieno/gadgetsandgizmos/neoforge/client/gyroscopelinkconfigscreen",
+  "block": "createthrusters:gyroscope_link",
+  "trigger": "first_open",
+  "priority": 0,
+  "revision": 1,
+  "sandbox": {},
+  "overlay": {},
+  "steps": [
+    {
+      "id": "step_1",
+      "title": "Advanced Data Link",
+      "body": "Welcome to the Advanced Data Link tutorial.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_23e6ba4b",
+      "title": "Advanced Data Link",
+      "body": "The Advanced Data Link or \"ADL\" is used to route data from one component to another. for example:\n- Gimbal Sensor -> Smart Gearbox\n- Camera -> ACC Display\n- Joystick -> Bearing",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4990234375,
+        "y": 0.5316139971101502,
+        "width": 0.34,
+        "gui_width": 324,
+        "gui_height": 132
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_40f0bed1",
+      "title": "Frequencies",
+      "body": "When Redstone Output in \"ON\" the ADL can output redstone signal strength on Redstone Link Frequencies.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.005649717514124294,
+            "y": 0.06007067137809187,
+            "width": 0.3474576271186441,
+            "height": 0.5123674911660777
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/wljqv"
+        },
+        {
+          "target": "",
+          "region": {
+            "x": 0.556497175141243,
+            "y": 0.18374558303886926,
+            "width": 0.4011299435028249,
+            "height": 0.0989399293286219
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/wljqv"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.494921875,
+        "y": 0.6195949944815599,
+        "width": 0.34,
+        "gui_width": 327,
+        "gui_height": 105
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_06e4e5d6",
+      "title": "ADL Setup",
+      "body": "You need to set up each cardinal direction manually.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.384180790960452,
+            "y": 0.13780918727915195,
+            "width": 0.1327683615819209,
+            "height": 0.2508833922261484
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/wljqv"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.505859375,
+        "y": 0.6968110347475114,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_4d57a08f",
+      "title": "ADL Setup",
+      "body": "Here you can define the \"Source Range\" to match the angle range of the bound source. \n\nYou can configure the Output range for the bearing/block the ADL is placed adjacent to.\n\nAnd if the ranges don't match, you can set up a clamp - Example: \n- Joystic (0.0 - 1.0) -> Bearing (-90 - 90)",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.5225988700564972,
+            "y": 0.1413427561837456,
+            "width": 0.4689265536723164,
+            "height": 0.4275618374558304
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/wljqv"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.50234375,
+        "y": 0.69676678059002,
+        "width": 0.34,
+        "gui_width": 382,
+        "gui_height": 163
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_2d5ac0db",
+      "title": "ADL Setup",
+      "body": "The ADL can also be linked to a \"Steering Wheel\" to transmit it's angle wirelessly, and output a signal strength based on the angle. Useful for thrust based turning on air ships.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.005649717514124294,
+            "y": 0.06713780918727916,
+            "width": 0.9858757062146892,
+            "height": 0.5017667844522968
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/wljqv"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.49765625,
+        "y": 0.6274013212265334,
+        "width": 0.34,
+        "gui_width": 350,
+        "gui_height": 110
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    }
+  ],
+  "next": []
+}

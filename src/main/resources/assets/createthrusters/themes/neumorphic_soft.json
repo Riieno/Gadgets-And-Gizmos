@@ -1,0 +1,25 @@
+{
+  "name": "Default",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#15191D",
+    "canvas_dot": "#333E4A",
+    "title_background": "#2B323B",
+    "panel_background": "#20272F",
+    "panel_raised": "#2B3440",
+    "panel_hovered": "#414B59",
+    "panel_selected": "#3A3A4F",
+    "border": "#374C58",
+    "border_strong": "#08FFFFFF",
+    "border_soft": "#00000000",
+    "primary": "#E2E8F0",
+    "secondary": "#B1BECE",
+    "muted": "#99A7BA",
+    "accent": "#A78BFA",
+    "accent_light": "#B9A2FB",
+    "accent_dark": "#7767B1",
+    "accent_overlay": "#33A78BFA",
+    "primary_action_text": "#101018",
+    "danger": "#E57373"
+  }
+}

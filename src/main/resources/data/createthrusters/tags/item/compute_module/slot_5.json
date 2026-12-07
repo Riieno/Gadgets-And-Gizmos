@@ -2,6 +2,10 @@
   "replace": false,
   "values": [
     {
+      "id": "computercraft:disk",
+      "required": false
+    },
+    {
       "id": "createthrusters:minidisk_white",
       "required": false
     },

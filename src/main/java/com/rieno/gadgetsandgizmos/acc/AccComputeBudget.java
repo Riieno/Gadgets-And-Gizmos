@@ -73,6 +73,10 @@ public final class AccComputeBudget{
         return new ComputeBudget.Requirements(loaded && config.requiresCpu.get(), loaded && config.requiresRam.get(), loaded && config.requiresSsd.get());
     }
 
+    public static ComputeBudget.Requirements requirements(AdvancedContraptionControllerBlockEntity controller){
+        return ComputeBudget.requirements(controller.getBlockState().getBlock(), requirements());
+    }
+
     // Add the measured Ship Control Module load to a runtime's measured graph load
     public long load(long graphNanos){ return graphNanos + controller.shipControlLoadNanos(); }
 
@@ -96,7 +100,7 @@ public final class AccComputeBudget{
     // Publish this ACC's demand to the shared cluster pool and cache the budget left for it
     public void refresh(MinecraftServer server){
         if(detached) return;
-        var required = requirements();
+        var required = requirements(controller);
         var modules = controller.getComputeModules();
         var installed = com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.capacity(modules);
         var baseInstalled = ComputeBudget.capacity(ComputeResources.hardware(modules));
@@ -126,8 +130,9 @@ public final class AccComputeBudget{
                 builtIn.ssdBytes() + installed.ssdBytes(), files + shared.ssdBytes(),
                 Math.max(0, builtIn.cpuNanos() + baseInstalled.cpuNanos() - shared.cpuNanos()),
                 Math.max(0, builtIn.ramBytes() + baseInstalled.ramBytes() - shared.ramBytes()));
-        ComputeResourcePool.publish(server, controller, modules, new ComputeBudget.Resources(load,
+        if(required.any()) ComputeResourcePool.publish(server, controller, modules, new ComputeBudget.Resources(load,
                 ComputeBudget.ramBytes(nodes, wires, ramReserved), ComputeBudget.storageBytes(draftNodes) + internalFiles), builtIn);
+        else ComputeResourcePool.remove(controller);
         statistics = com.rieno.gadgetsandgizmos.lib.control.ComputeClusterStats.capture(server, controller.getComputeClusters());
     }
 
@@ -160,7 +165,7 @@ public final class AccComputeBudget{
 
     // Mount the built-in drive ahead of connected SSDs and reserve the saved graph inside the shared quota
     public List<ComputeResources.Volume> volumes(MinecraftServer server, List<ComputeResources.Volume> connected) throws IOException{
-        boolean requiresSsd = requirements().ssd();
+        boolean requiresSsd = requirements(controller).ssd();
         if(volumeServer == server && connectedVolumes == connected && pooledVolumes != null && pooledRequiresSsd == requiresSsd
                 && (!requiresSsd || builtInVolume != null && builtInVolume.id().equals(internalStorageId()))) return pooledVolumes;
         List<ComputeResources.Volume> next;

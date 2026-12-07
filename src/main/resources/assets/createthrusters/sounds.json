@@ -1,4 +1,22 @@
 {
+  "block.compute_module.cluster": {
+    "sounds": [
+      {
+        "name": "createthrusters:block/compute_module/cluster",
+        "stream": true
+      }
+    ],
+    "subtitle": "createthrusters.subtitle.block.compute_module.cluster"
+  },
+  "block.thruster.beam": {
+    "sounds": [
+      {
+        "attenuation_distance": 24,
+        "name": "createthrusters:block/thruster/beam_loop"
+      }
+    ],
+    "subtitle": "createthrusters.subtitle.block.thruster.beam"
+  },
   "block.thruster.idle": {
     "sounds": [
       {

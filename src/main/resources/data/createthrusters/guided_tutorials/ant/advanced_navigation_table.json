@@ -1,0 +1,137 @@
+{
+  "version": 2,
+  "title": "Advanced Navigation Table",
+  "screen": "gadgetsngizmos:screen/com/rieno/gadgetsandgizmos/neoforge/client/navigationtablescreen",
+  "block": "createthrusters:advanced_navigation_table",
+  "trigger": "first_open",
+  "priority": 0,
+  "revision": 1,
+  "sandbox": {},
+  "overlay": {},
+  "steps": [
+    {
+      "id": "step_1",
+      "title": "Advanced Navigation Table",
+      "body": "The \"Advanced Navigation Table\" or \"ANT\" is an upgraded version of the standard \"Navigation Table\"",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "screen/container",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.5060546875,
+        "y": 0.7889993761763342,
+        "width": 0.34,
+        "gui_width": 344,
+        "gui_height": 101
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_890429e6",
+      "title": "Advanced Navigation Table",
+      "body": "It has an internal inventory to store up to 15 navigation items, such as:\n- Compass\n- Magnet\n- Map",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.03286384976525822,
+            "y": 0.09747292418772563,
+            "width": 0.3051643192488263,
+            "height": 0.4187725631768953
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/1w6f7ez"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.5046875,
+        "y": 0.6047474580518574,
+        "width": 0.34,
+        "gui_width": 355,
+        "gui_height": 126
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_9e648d46",
+      "title": "Advanced Navigation Table",
+      "body": "This is where you select which item to use for navigation.\n\nYou can also select the item by feeding a redstone signal strength (0-15) into the bottom of the table.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.38028169014084506,
+            "y": 0.09025270758122744,
+            "width": 0.596244131455399,
+            "height": 0.516245487364621
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/1w6f7ez"
+        }
+      ],
+      "bubble": {
+        "side": "below",
+        "x": 0.526953125,
+        "y": 0.6529599633170357,
+        "width": 0.34,
+        "gui_width": 365,
+        "gui_height": 126
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_e10061dd",
+      "title": "Advanced Navigation Table",
+      "body": "These are your controls, where you can start, stop, and pause the tables navigation.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.41484375,
+            "y": 0.5416058394160584,
+            "width": 0.10703125,
+            "height": 0.032116788321167884,
+            "reference": {
+              "width": 1280,
+              "height": 685,
+              "horizontal": 0.5,
+              "vertical": 0.5
+            }
+          },
+          "style": "both",
+          "anchor": "draw/stable/gradient/zk6zjd"
+        }
+      ],
+      "bubble": {
+        "side": "above",
+        "x": 0.4779296875,
+        "y": 0.47720857570926617,
+        "width": 0.34,
+        "gui_width": 352,
+        "gui_height": 110
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    }
+  ],
+  "next": []
+}

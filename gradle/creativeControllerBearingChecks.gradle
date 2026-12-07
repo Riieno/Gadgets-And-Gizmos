@@ -1,0 +1,44 @@
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+def checksDirectory = layout.buildDirectory.dir('creative-controller-bearing-server')
+sourceSets {
+    creativeControllerBearingServerChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/CreativeControllerBearingServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.creativeControllerBearingServerChecks } }
+    runs {
+        creativeControllerBearingServerChecks {
+            server()
+            gameDirectory = checksDirectory.get().asFile
+            systemProperty 'createthrusters.creativeControllerBearingChecks', 'true'
+            def socket = new java.net.ServerSocket(0)
+            systemProperty 'createthrusters.graphEditorPort', socket.localPort.toString()
+            socket.close()
+            programArgument '--nogui'
+        }
+    }
+}
+tasks.named('prepareCreativeControllerBearingServerChecksRun') {
+    doLast {
+        def runDir = checksDirectory.get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+tasks.named('runCreativeControllerBearingServerChecks') {
+    timeout = java.time.Duration.ofMinutes(3)
+    doLast {
+        def log = new File(checksDirectory.get().asFile, 'logs/latest.log').text
+        if(!log.contains('CREATIVE CONTROLLER BEARING CHECKS PASSED') || log.contains('CREATIVE CONTROLLER BEARING CHECKS FAILED'))
+            throw new GradleException('Creative controller and bearing checks failed; inspect the isolated server log.')
+        if(!log.contains('All dimensions are saved') || log.contains('Exception stopping the server'))
+            throw new GradleException('The isolated server did not finish shutdown cleanly.')
+    }
+}

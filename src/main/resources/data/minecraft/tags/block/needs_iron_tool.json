@@ -24,6 +24,7 @@
     { "id": "createthrusters:analogue_joystick", "required": false },
     { "id": "createthrusters:analogue_contraption_controller", "required": false },
     { "id": "createthrusters:advanced_contraption_controller", "required": false },
+    { "id": "createthrusters:creative_advanced_contraption_controller", "required": false },
     { "id": "createthrusters:ship_control_module", "required": false },
     { "id": "createthrusters:ship_coupler", "required": false },
     { "id": "createthrusters:acc_display", "required": false },

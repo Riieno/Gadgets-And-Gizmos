@@ -21,14 +21,18 @@ public final class AccComputeStorage{
     public static Map<String, ScriptFileService.Root> roots(AdvancedContraptionControllerBlockEntity controller, ServerPlayer player) throws IOException{
         var level = controller.getLevel();
         if(level == null || level.getServer() == null) return Map.of();
-        var volumes = ComputeResources.volumes(level.getServer(), () -> controller.getComputeModules().stream().filter(module ->
+        Map<String, ScriptFileService.Root> roots = new LinkedHashMap<>();
+        for(var volume : controller.getComputeBudget().volumes(level.getServer(), volumes(controller, player))) roots.put("compute:" + volume.id(), new ScriptFileService.Root(volume.label(), volume.storage(),
+                List.of(new ScriptFileService.Folder(volume.label(), ""))));
+        return roots;
+    }
+    public static List<ComputeResources.Volume> volumes(AdvancedContraptionControllerBlockEntity controller, ServerPlayer player) throws IOException{
+        var level = controller.getLevel();
+        if(level == null || level.getServer() == null) return List.of();
+        return ComputeResources.volumes(level.getServer(), () -> controller.getComputeModules().stream().filter(module ->
                 module instanceof BlockEntity entity && entity.getLevel() != null
                         && WorldAccessPolicy.canAccessLocal(player, player.serverLevel(), WorldSpaces.containingId(entity), entity.getBlockPos())
                         && ShipPermissions.allows(player, entity.getLevel(), entity.getBlockPos(), ShipPermission.INTERACT)).toList());
-        Map<String, ScriptFileService.Root> roots = new LinkedHashMap<>();
-        for(var volume : controller.getComputeBudget().volumes(level.getServer(), volumes)) roots.put("compute:" + volume.id(), new ScriptFileService.Root(volume.label(), volume.storage(),
-                List.of(new ScriptFileService.Folder(volume.label(), ""))));
-        return roots;
     }
     public static CompoundTag handle(AdvancedContraptionControllerBlockEntity controller, ServerPlayer player, CompoundTag request){
         try{

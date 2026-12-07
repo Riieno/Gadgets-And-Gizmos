@@ -10,6 +10,7 @@ package com.rieno.gadgetsandgizmos.content.advanced;
 
 import com.rieno.gadgetsandgizmos.lib.graph.GraphStringOperations;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValue;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphNbtCollections;
 import net.minecraft.nbt.CompoundTag;
 
 import java.util.ArrayList;
@@ -110,10 +111,11 @@ final class AdvancedGraphNodeOperations {
 
     // Get the advanced graph node operations value
     static AdvancedGraphDocument.Value get(AdvancedGraphDocument.Value list, double requestedIndex) {
-        List<AdvancedGraphDocument.Value> values = listValues(list);
+        var payload = listPayload(list);
+        List<String> keys = GraphNbtCollections.listKeys(payload);
         int idx = finiteIndex(requestedIndex, 0);
-        return idx >= 0 && idx < values.size()
-                ? values.get(idx) : AdvancedGraphDocument.Value.number(0);
+        return idx >= 0 && idx < keys.size()
+                ? AdvancedGraphDocument.Value.fromTag(payload.getCompound(keys.get(idx))) : AdvancedGraphDocument.Value.number(0);
     }
 
     // Get the shuffle
@@ -134,19 +136,13 @@ final class AdvancedGraphNodeOperations {
     // Get the slice
     static AdvancedGraphDocument.Value slice(AdvancedGraphDocument.Value list,
                                              double requestedStart, double requestedEnd) {
-        List<AdvancedGraphDocument.Value> values = listValues(list);
-        int start = sliceIndex(requestedStart, values.size());
-        int end = sliceIndex(requestedEnd, values.size());
-        if (end < start) end = start;
-        return list(values.subList(start, end));
+        return GraphNbtCollections.slice(listPayload(list), requestedStart, requestedEnd, AdvancedGraphDocument.Value::list);
     }
 
     // Add the advanced graph node operations
     static AdvancedGraphDocument.Value append(AdvancedGraphDocument.Value src,
                                               AdvancedGraphDocument.Value appended) {
-        List<AdvancedGraphDocument.Value> values = listValues(src);
-        values.addAll(listValues(appended));
-        return list(values);
+        return GraphNbtCollections.append(listPayload(src), listPayload(appended), AdvancedGraphDocument.Value::list);
     }
 
     // Merge the advanced graph node operations
@@ -156,11 +152,7 @@ final class AdvancedGraphNodeOperations {
             return append(first, second);
         }
         if (first != null && second != null && "map".equals(first.type()) && "map".equals(second.type())) {
-            CompoundTag values = first.payload().copy();
-            for (String key : second.payload().getAllKeys()) {
-                values.put(key, second.payload().get(key).copy());
-            }
-            return AdvancedGraphDocument.Value.map(values);
+            return GraphNbtCollections.merge(first.payload(), second.payload(), AdvancedGraphDocument.Value::map);
         }
         return second == null ? AdvancedGraphDocument.Value.number(0) : second;
     }
@@ -168,29 +160,18 @@ final class AdvancedGraphNodeOperations {
     // Add the advanced graph node operations
     static AdvancedGraphDocument.Value add(AdvancedGraphDocument.Value list,
                                            AdvancedGraphDocument.Value item, boolean unique) {
-        List<AdvancedGraphDocument.Value> values = listValues(list);
-        if (!unique || values.stream().noneMatch(val -> sameValue(val, item))) values.add(item);
-        return list(values);
+        return GraphNbtCollections.add(listPayload(list), item.toTag(), unique, AdvancedGraphDocument.Value::list);
     }
 
     // Insert the advanced graph node operations
     static AdvancedGraphDocument.Value insert(AdvancedGraphDocument.Value list,
                                               AdvancedGraphDocument.Value item, double requestedIndex) {
-        List<AdvancedGraphDocument.Value> values = listValues(list);
-        int idx = finiteIndex(requestedIndex, 0);
-        if (idx < 0) idx = Math.max(0, values.size() + idx);
-        idx = Math.min(idx, values.size());
-        values.add(idx, item);
-        return list(values);
+        return GraphNbtCollections.insert(listPayload(list), item.toTag(), requestedIndex, AdvancedGraphDocument.Value::list);
     }
 
     // Remove the advanced graph node operations
     static AdvancedGraphDocument.Value remove(AdvancedGraphDocument.Value list, double requestedIndex) {
-        List<AdvancedGraphDocument.Value> values = listValues(list);
-        int idx = finiteIndex(requestedIndex, 0);
-        if (idx < 0) idx += values.size();
-        if (idx >= 0 && idx < values.size()) values.remove(idx);
-        return list(values);
+        return GraphNbtCollections.remove(listPayload(list), requestedIndex, AdvancedGraphDocument.Value::list);
     }
 
     // Find the advanced graph node operations
@@ -227,7 +208,11 @@ final class AdvancedGraphNodeOperations {
 
     // Get the length
     static int length(AdvancedGraphDocument.Value list) {
-        return listValues(list).size();
+        return GraphNbtCollections.length(listPayload(list));
+    }
+
+    private static CompoundTag listPayload(AdvancedGraphDocument.Value value){
+        return value != null && "list".equals(value.type()) ? value.payload() : new CompoundTag();
     }
 
     // Map the value

@@ -1,0 +1,25 @@
+{
+  "name": "Hacker",
+  "color_format": "#RRGGBB or #AARRGGBB",
+  "colors": {
+    "canvas_background": "#011500",
+    "canvas_dot": "#32722F",
+    "title_background": "#182F17",
+    "panel_background": "#112313",
+    "panel_raised": "#043500",
+    "panel_hovered": "#043500",
+    "panel_selected": "#086500",
+    "border": "#068400",
+    "border_strong": "#08068400",
+    "border_soft": "#00000000",
+    "primary": "#14FF00",
+    "secondary": "#04FF00",
+    "muted": "#56B157",
+    "accent": "#14FF00",
+    "accent_light": "#ACFBA2",
+    "accent_dark": "#00FF1B",
+    "accent_overlay": "#3300FF13",
+    "primary_action_text": "#101018",
+    "danger": "#E57373"
+  }
+}

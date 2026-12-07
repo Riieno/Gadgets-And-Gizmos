@@ -184,6 +184,10 @@ public final class CTCreateContraptionCompat {
         MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(),
                 CTCreateContraptionCompat::transformCtrlState);
         }
+        if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null){
+        MovedBlockTransformerRegistries.BLOCK_TRANSFORMERS.register(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get(),
+                CTCreateContraptionCompat::transformCtrlState);
+        }
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------

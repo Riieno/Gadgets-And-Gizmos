@@ -136,6 +136,7 @@ public final class AdvancedControllerV2Theme {
     static void drawNodeFrame(GuiGraphics graphics, int x, int y, int width, int height,
                               int titleHeight, int accentColor, boolean selected) {
         int border = selected ? ACCENT : BORDER;
+        if(BORDER >>> 24 == 0) drawSoftRelief(graphics, x, y, width, height, 6, 2, 4);
         if (selected) {
             drawRoundedRect(graphics, x + 4, y + 4, width, height, 7, withAlpha(ACCENT_DARK, 0x33));
             drawRoundedRect(graphics, x - 1, y - 1, width + 2, height + 2, 7, withAlpha(ACCENT, 0x66));
@@ -144,7 +145,7 @@ public final class AdvancedControllerV2Theme {
         drawRoundedRect(graphics, x + 1, y + 1, width - 2, height - 2, 5, PANEL_RAISED);
 
         int headerBottom = Math.min(y + height - 1, y + Math.max(1, titleHeight));
-        int headerColor = mix(PANEL_RAISED, accentColor, 0.14D);
+        int headerColor = com.rieno.gadgetsandgizmos.lib.color.ColorPaint.saturate(mix(PANEL_RAISED, accentColor, 0.14D), 1.25D);
         drawTopRoundedRect(graphics, x + 1, y + 1, width - 2,
                 Math.max(1, headerBottom - y - 1), 5, headerColor);
         if (headerBottom < y + height - 1) {
@@ -213,10 +214,10 @@ public final class AdvancedControllerV2Theme {
     // Draw the browser node
     static void drawBrowserNode(GuiGraphics graphics, int x, int y, int width, int height,
                                 int col, boolean hovered) {
-        if (hovered) {
-            drawRoundedRect(graphics, x, y, width, height, 3, PANEL_HOVERED);
-        }
-        fill(graphics, x + 7, y + 5, x + 10, y + height - 5, col);
+        int background = hovered ? mix(PANEL_HOVERED, PRIMARY, 0.08D) : mix(PANEL_RAISED, PRIMARY, 0.04D);
+        if(BORDER >>> 24 == 0) drawSoftRelief(graphics, x, y, width, height, 5, 1, 2);
+        drawRoundedRect(graphics, x, y, width, height, 5, background);
+        drawRoundedRect(graphics, x + 7, y + 5, 3, Math.max(1, height - 10), 1, col);
     }
 
     // Draw the document node
@@ -235,66 +236,31 @@ public final class AdvancedControllerV2Theme {
         drawRoundedRect(graphics, x + 1, y + 1, width - 2, height - 2, 3, fill);
     }
 
-    // Draw the rounded rect
-    static void drawRoundedRect(GuiGraphics graphics, int x, int y, int width, int height,
-                                int radius, int col) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        int r = Mth.clamp(radius, 0, Math.min(width, height) / 2);
-        if (r == 0) {
-            fill(graphics, x, y, x + width, y + height, col);
-            return;
-        }
-        fill(graphics, x + r, y, x + width - r, y + height, col);
-        fill(graphics, x, y + r, x + width, y + height - r, col);
-        for (int offset = 0; offset < r; offset++) {
-            int inset = roundedInset(r, offset);
-            fill(graphics, x + inset, y + offset, x + width - inset, y + offset + 1, col);
-            fill(graphics, x + inset, y + height - offset - 1,
-                    x + width - inset, y + height - offset, col);
-        }
+    // Match transparent-border palettes with paired soft highlights and raised shadows
+    private static void drawSoftRelief(GuiGraphics graphics, int x, int y, int width, int height, int radius, int offset, int blur){
+        int red = CANVAS_BACKGROUND >>> 16 & 255, green = CANVAS_BACKGROUND >>> 8 & 255, blue = CANVAS_BACKGROUND & 255;
+        boolean light = red * 299 + green * 587 + blue * 114 > 128000;
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.roundedShadow(graphics,
+                x + offset, y + offset, width, height, radius, blur, light ? 0xB3A3B1C6 : 0x66000000);
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.roundedShadow(graphics,
+                x - offset, y - offset, width, height, radius, blur, light ? 0xCCFFFFFF : 0x05FFFFFF);
     }
 
-    // Draw the top rounded rect
-    private static void drawTopRoundedRect(GuiGraphics graphics, int x, int y, int width, int height,
-                                           int radius, int col) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        int r = Mth.clamp(radius, 0, Math.min(width, height));
-        fill(graphics, x, y + r, x + width, y + height, col);
-        for (int offset = 0; offset < r; offset++) {
-            int inset = roundedInset(r, offset);
-            fill(graphics, x + inset, y + offset, x + width - inset, y + offset + 1, col);
-        }
+    // Evaluate curves at physical pixel density while retaining the current GUI scale
+    static void drawRoundedRect(GuiGraphics graphics, int x, int y, int width, int height, int radius, int col){
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.roundedRect(graphics, x, y, width, height, radius, col);
     }
 
-    // Get the rounded inset
-    private static int roundedInset(int radius, int offset) {
-        double y = radius - offset - 0.5D;
-        return Math.max(0, radius - (int) Math.floor(Math.sqrt(
-                Math.max(0.0D, radius * radius - y * y))));
+    private static void drawTopRoundedRect(GuiGraphics graphics, int x, int y, int width, int height, int radius, int col){
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.topRoundedRect(graphics, x, y, width, height, radius, col);
     }
 
-    // Draw the circle
-    private static void drawCircle(GuiGraphics graphics, int centerX, int centerY, int radius, int col) {
-        int r = Math.max(1, radius);
-        for (int offsetY = -r; offsetY <= r; offsetY++) {
-            int halfWidth = (int) Math.floor(Math.sqrt(Math.max(0, r * r - offsetY * offsetY)));
-            fill(graphics, centerX - halfWidth, centerY + offsetY,
-                    centerX + halfWidth + 1, centerY + offsetY + 1, col);
-        }
+    private static void drawCircle(GuiGraphics graphics, int x, int y, int radius, int col){
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.circle(graphics, x, y, Math.max(1, radius), col);
     }
 
-    // Draw the diamond
-    private static void drawDiamond(GuiGraphics graphics, int centerX, int centerY, int radius, int col) {
-        int r = Math.max(1, radius);
-        for (int offsetY = -r; offsetY <= r; offsetY++) {
-            int halfWidth = r - Math.abs(offsetY);
-            fill(graphics, centerX - halfWidth, centerY + offsetY,
-                    centerX + halfWidth + 1, centerY + offsetY + 1, col);
-        }
+    private static void drawDiamond(GuiGraphics graphics, int x, int y, int radius, int col){
+        com.rieno.gadgetsandgizmos.lib.client.render.GuiShapeRenderer.diamond(graphics, x, y, Math.max(1, radius), col);
     }
 
     // Fill the advanced controller V2 theme

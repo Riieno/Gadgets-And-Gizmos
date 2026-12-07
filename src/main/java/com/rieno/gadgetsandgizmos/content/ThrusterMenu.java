@@ -67,7 +67,7 @@ public class ThrusterMenu extends AbstractContainerMenu {
     // Initialize the thruster menu
     public ThrusterMenu(int id, Inventory playerInventory, ThrusterBlockEntity blockEntity) {
         super(CTMenuTypes.THRUSTER.get(), id);
-        this.contentHolder = blockEntity;
+        this.contentHolder = blockEntity.getClusterController();
         addSlots(playerInventory);
     }
 
@@ -158,7 +158,7 @@ public class ThrusterMenu extends AbstractContainerMenu {
         if (stack.isEmpty()) {
             slot.set(ItemStack.EMPTY);
         } else {
-            slot.setChanged();
+            slot.set(stack);
         }
         if (stack.getCount() == original.getCount()) {
             return ItemStack.EMPTY;
@@ -171,9 +171,6 @@ public class ThrusterMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         if (contentHolder == null) return false;
-        return contentHolder.getLevel() != null
-                && player.distanceToSqr(contentHolder.getBlockPos().getX() + 0.5,
-                        contentHolder.getBlockPos().getY() + 0.5,
-                        contentHolder.getBlockPos().getZ() + 0.5) < 64.0;
+        return contentHolder.canPlayerUse(player);
     }
 }

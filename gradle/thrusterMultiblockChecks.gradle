@@ -1,0 +1,42 @@
+// Isolate backend checks from optional client mods and the user's running instance.
+configurations.runtimeOnly.dependencies.removeAll { dependency ->
+    dependency.group == 'maven.modrinth' && !(dependency.name in ['LNytGWDc', 'oWaK0Q19', 'T9PomCSv', 'ordsPcFz'])
+}
+
+sourceSets {
+    thrusterMultiblockChecks {
+        java.srcDir 'src/test/java'
+        java.include 'com/rieno/gadgetsandgizmos/content/ThrusterMultiblockServerChecks.java'
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+neoForge {
+    mods { "${mod_id}" { sourceSet sourceSets.thrusterMultiblockChecks } }
+    runs {
+        thrusterMultiblockChecks {
+            server()
+            gameDirectory = layout.buildDirectory.dir('thruster-multiblock-server').get().asFile
+            systemProperty 'gadgetsngizmos.thrusterMultiblockChecks', 'true'
+            programArgument '--nogui'
+        }
+    }
+}
+
+tasks.named('prepareThrusterMultiblockChecksRun') {
+    doLast {
+        def runDir = layout.buildDirectory.dir('thruster-multiblock-server').get().asFile
+        runDir.mkdirs()
+        new File(runDir, 'eula.txt').text = 'eula=true\n'
+        new File(runDir, 'server.properties').text = 'online-mode=false\nserver-port=0\nlevel-type=minecraft:flat\nmax-tick-time=60000\nview-distance=2\nsimulation-distance=2\n'
+    }
+}
+
+tasks.named('runThrusterMultiblockChecks') {
+    doLast {
+        if(!layout.buildDirectory.file('thruster-multiblock-server/logs/latest.log').get().asFile.text.contains('THRUSTER MULTIBLOCK SERVER CHECKS PASSED')){
+            throw new GradleException('Thruster multiblock checks failed; inspect the isolated server log.')
+        }
+    }
+}

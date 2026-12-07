@@ -10,6 +10,8 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.lib.client.create.CasingAppearanceModels;
+import com.rieno.gadgetsandgizmos.lib.client.render.EmissiveModelParts;
+import com.rieno.gadgetsandgizmos.content.ThrusterBlock;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.rieno.gadgetsandgizmos.registry.CTBlocks;
 import com.rieno.gadgetsandgizmos.registry.CTEntityTypes;
@@ -168,6 +170,12 @@ public final class CTClientRenderers {
 
     // Modify the baking result
     public static void modifyBakingResult(ModelEvent.ModifyBakingResult evt) {
+        evt.getModels().replaceAll((location, model) -> {
+            String variant = location.getVariant();
+            if(!variant.contains("focused=true") || !variant.contains("powered=true")
+                    || !(BuiltInRegistries.BLOCK.get(location.id()) instanceof ThrusterBlock)) return model;
+            return new EmissiveModelParts(model, group -> group == 0 || group == 1);
+        });
         ResourceLocation blockId = ResourceLocation.fromNamespaceAndPath(
                 CreateThrusters.MOD_ID, "copycat_double_button");
         ResourceLocation dockingConnectorId = ResourceLocation.fromNamespaceAndPath("simulated", "docking_connector");

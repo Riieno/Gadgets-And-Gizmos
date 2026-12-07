@@ -83,6 +83,7 @@ public final class ScmLogisticsRuntime{
             if(items > 0 || fluids > 0 || energy > 0) changed.add(consumer);
             ordered.add(consumerBuffers.get(consumer));
         }
+        if(controller.getScmConfigurationProfile().logistics().endpoints(Group.FUEL).isEmpty()) ordered.clear();
         var balanced = ResourceBalancer.balance(ordered, this::acceptsFuel, this::acceptsFuel,
                 new ResourceBalancer.Limits((int)Math.min(Integer.MAX_VALUE, 64L * count),
                         (int)Math.min(Integer.MAX_VALUE, 4000L * count),

@@ -37,13 +37,30 @@ public final class GraphV2ThemeData {
 
     public static final ResourceLocation RESOURCE_ID = ResourceLocation.fromNamespaceAndPath(
             CreateThrusters.MOD_ID, "graphv2.json");
+    public static final Palette ORIGINAL = new Palette(
+            0xFF0D1215, 0xFF1B2429, 0xFF243039,
+            0xFF1B252C, 0xFF2A353C, 0xFF3A4851,
+            0xFF39372B, 0xFF39464C, 0xFF59666B,
+            0xFF2C373D, 0xFFE8E0CD, 0xFFC7C0B2,
+            0xFFABA599, 0xFFC6873F, 0xFFE2AA63,
+            0xFF704723, 0x66704723, 0xFFFFF3DD,
+            0xFFBD6559);
+    public static final Palette SLATE = new Palette(
+            0xFF08090F, 0xFF191B24, 0xFF191A26,
+            0xFF14151F, 0xFF20212E, 0xFF2D2F40,
+            0xFF37314E, 0x24FFFFFF, 0x38FFFFFF,
+            0x16FFFFFF, 0xFFFAFAFA, 0xFFB7BDDB,
+            0xFF9298B5, 0xFFA78BFA, 0xFFB9A2FB,
+            0xFF6F5EA8, 0x33A78BFA, 0xFF101018,
+            0xFFE57373);
     public static final Palette DEFAULT = new Palette(
-            0xFF0D1215, 0xFF1B2429, 0xFF192126,
-            0xFF11181B, 0xFF202A2F, 0xFF2B353A, 0xFF28271F,
-            0xFF39464C, 0xFF59666B, 0xFF2C373D,
-            0xFFE8E0CD, 0xFFC7C0B2, 0xFF918C82,
-            0xFFC6873F, 0xFFE2AA63, 0xFF704723, 0x66704723,
-            0xFFFFF3DD, 0xFFBD6559);
+            0xFF15191D, 0xFF333E4A, 0xFF2B323B,
+            0xFF20272F, 0xFF2B3440, 0xFF414B59,
+            0xFF3A3A4F, 0xFF374C58, 0x08FFFFFF,
+            0x00000000, 0xFFE2E8F0, 0xFFB1BECE,
+            0xFF99A7BA, 0xFFA78BFA, 0xFFB9A2FB,
+            0xFF7767B1, 0x33A78BFA, 0xFF101018,
+            0xFFE57373);
     public static final ContextAwareReloadListener RELOAD_LISTENER = new ContextAwareReloadListener() {
         // Reload the graph V2 theme data
         @Override

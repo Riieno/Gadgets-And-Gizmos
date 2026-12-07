@@ -16,6 +16,7 @@ import com.rieno.gadgetsandgizmos.content.CameraBlock;
 import com.rieno.gadgetsandgizmos.content.AlternatorBlock;
 import com.rieno.gadgetsandgizmos.content.AdvancedNavigationTableBlock;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlock;
+import com.rieno.gadgetsandgizmos.content.CreativeAdvancedContraptionControllerBlock;
 import com.rieno.gadgetsandgizmos.content.AccDisplayBlock;
 import com.rieno.gadgetsandgizmos.content.AileronBearingBlock;
 import com.rieno.gadgetsandgizmos.content.AileronBearingLinkBlock;
@@ -234,6 +235,7 @@ public final class CTBlocks {
 
     @Nullable
     public static final DeferredBlock<AdvancedContraptionControllerBlock> ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.ADVANCED_CONTROLLER;
+    public static final DeferredBlock<CreativeAdvancedContraptionControllerBlock> CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER = AccContentRegistry.CREATIVE_ADVANCED_CONTROLLER;
 
     @Nullable
     public static final DeferredBlock<ShipControlModuleBlock> SHIP_CONTROL_MODULE = AccContentRegistry.SHIP_CONTROL_MODULE;
@@ -269,6 +271,11 @@ public final class CTBlocks {
     public static final DeferredBlock<ShipDockBlock> SHIP_DOCK = register("ship_dock",
             () -> new ShipDockBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL)
                     .strength(3.0f).requiresCorrectToolForDrops().noOcclusion()));
+
+    @Nullable
+    public static final DeferredBlock<com.rieno.gadgetsandgizmos.content.SpeakerBlock> SPEAKER = register("speaker",
+            () -> new com.rieno.gadgetsandgizmos.content.SpeakerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.5f).sound(SoundType.METAL).noOcclusion()));
 
     @Nullable
     public static final DeferredBlock<DiagnosticTabletBlock> DIAGNOSTIC_TABLET = register("diagnostic_tablet",

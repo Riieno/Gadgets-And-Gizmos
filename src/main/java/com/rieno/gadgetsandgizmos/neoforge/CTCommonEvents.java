@@ -435,6 +435,8 @@ public final class CTCommonEvents {
 
     // Register the capabilities
     public static void registerCapabilities(RegisterCapabilitiesEvent evt) {
+        if(net.neoforged.fml.ModList.get().isLoaded("numismatics"))
+            com.rieno.gadgetsandgizmos.compat.numismatics.NumismaticsCompat.registerCapabilities(evt);
         // ------------------------------------STORAGE CAPABILITIES------------------------------------
         if (CTBlockEntities.SHIPPING_MANIFEST != null) {
             evt.registerBlockEntity(Capabilities.ItemHandler.BLOCK, CTBlockEntities.SHIPPING_MANIFEST.get(),

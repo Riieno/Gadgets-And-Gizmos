@@ -8,27 +8,17 @@ package com.rieno.gadgetsandgizmos.content;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.rieno.gadgetsandgizmos.lib.power.EnergyTransfer;
+import com.rieno.gadgetsandgizmos.lib.power.EnergyNetwork;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
 
 // Route Forge Energy across every connected cable and balance it between attached machines
 public class AndesiteCableBlockEntity extends BlockEntity {
@@ -40,9 +30,11 @@ public class AndesiteCableBlockEntity extends BlockEntity {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final ThreadLocal<Set<AndesiteCableBlockEntity>> ROUTING_GUARD = ThreadLocal.withInitial(
-            () -> Collections.newSetFromMap(new IdentityHashMap<>()));
-    private static final Map<Level, PassiveTransferFrame> PASSIVE_TRANSFER_FRAMES = new WeakHashMap<>();
+    private static final EnergyNetwork.Connections CONNECTIONS =
+            new EnergyNetwork.Connections(){
+                @Override public boolean conductor(BlockState state){ return state.getBlock() instanceof AndesiteCableBlock; }
+                @Override public boolean connected(BlockState state, Direction side){ return AndesiteCableBlock.isConnected(state, side); }
+            };
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -104,269 +96,34 @@ public class AndesiteCableBlockEntity extends BlockEntity {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Update the andesite cable
-    public static void tick(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, AndesiteCableBlockEntity blockEntity) {
-        if (level == null || level.isClientSide) {
-            return;
-        }
-        PassiveTransferFrame frame = getPassiveTransferFrame(level);
-        if (frame.processedCablePositions.contains(pos)) {
-            return;
-        }
-        blockEntity.runPassiveTransferStep(frame.processedCablePositions);
+    // Share one passive transfer and topology snapshot across all cables in the network
+    public static void tick(Level level, BlockPos pos, BlockState state, AndesiteCableBlockEntity blockEntity){
+        if(level == null || level.isClientSide) return;
+        if(EnergyNetwork.get(level, pos, CONNECTIONS).tick() > 0) blockEntity.setChanged();
     }
 
-    // Get the passive transfer frame
-    private static PassiveTransferFrame getPassiveTransferFrame(Level level) {
-        PassiveTransferFrame frame = PASSIVE_TRANSFER_FRAMES.computeIfAbsent(level, ignored -> new PassiveTransferFrame());
-        long gameTime = level.getGameTime();
-        if (frame.gameTime != gameTime) {
-            frame.gameTime = gameTime;
-            frame.processedCablePositions.clear();
-        }
-        return frame;
-    }
-
-    // Run the passive transfer step
-    private void runPassiveTransferStep(Set<BlockPos> processedCablePositions) {
-        if (level == null || !enterRoutingGuard()) {
-            return;
-        }
-
-        boolean movedAny = false;
-        try {
-            Set<BlockPos> network = collectCableNetwork();
-            processedCablePositions.addAll(network);
-            List<EnergyEndpoint> sources = collectExternalEndpoints(network, null, EndpointMode.EXTRACT);
-            List<EnergyEndpoint> targets = collectExternalEndpoints(network, null, EndpointMode.RECEIVE);
-            movedAny = EnergyTransfer.route(sources.stream().map(endpoint -> endpoint.storage).toList(),
-                    targets.stream().map(endpoint -> endpoint.storage).toList()) > 0L;
-        } finally {
-            exitRoutingGuard();
-        }
-
-        if (movedAny) {
-            setChanged();
-        }
-    }
-
-    // Route the receive
-    private int routeReceive(@Nullable Direction sourceSide, int maxReceive, boolean simulate) {
-        if (level == null || maxReceive <= 0 || !enterRoutingGuard()) {
-            return 0;
-        }
-
-        int moved;
-        try {
-            Set<BlockPos> network = collectCableNetwork();
-            List<EnergyEndpoint> targets = collectExternalEndpoints(network, sourceSide, EndpointMode.RECEIVE);
-            moved = offerToEndpoints(targets, pushingStorage(sourceSide), maxReceive, simulate);
-        } finally {
-            exitRoutingGuard();
-        }
-
-        if (moved > 0 && !simulate) {
-            setChanged();
-        }
+    private int routeReceive(@Nullable Direction sourceSide, int amount, boolean simulate){
+        if(level == null || level.isClientSide || amount <= 0) return 0;
+        int moved = EnergyNetwork.get(level, worldPosition, CONNECTIONS)
+                .receive(worldPosition, sourceSide, amount, simulate);
+        if(moved > 0 && !simulate) setChanged();
         return moved;
     }
 
-    // Collect the cable network
-    private Set<BlockPos> collectCableNetwork() {
-        Set<BlockPos> visited = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        visited.add(worldPosition);
-        queue.add(worldPosition);
-
-        while (!queue.isEmpty()) {
-            BlockPos current = queue.removeFirst();
-            if (level == null || !level.isLoaded(current)) {
-                continue;
-            }
-            BlockState state = level.getBlockState(current);
-            if (!(state.getBlock() instanceof AndesiteCableBlock)) {
-                continue;
-            }
-
-            for (Direction dir : Direction.values()) {
-                if (!AndesiteCableBlock.isConnected(state, dir)) {
-                    continue;
-                }
-                BlockPos neighborPos = current.relative(dir);
-                if (!level.isLoaded(neighborPos)) {
-                    continue;
-                }
-                BlockState neighborState = level.getBlockState(neighborPos);
-                if (!(neighborState.getBlock() instanceof AndesiteCableBlock)) {
-                    continue;
-                }
-                if (visited.add(neighborPos)) {
-                    queue.add(neighborPos);
-                }
-            }
-        }
-        return visited;
+    @Override public void onLoad(){
+        super.onLoad();
+        if(level != null && !level.isClientSide) EnergyNetwork.invalidate(level, worldPosition);
     }
 
-    // Collect the external endpoints
-    private List<EnergyEndpoint> collectExternalEndpoints(Set<BlockPos> network, @Nullable Direction excludedSideOnOrigin,
-                                                          EndpointMode mode) {
-        List<EnergyEndpoint> endpoints = new ArrayList<>();
-        Set<EndpointKey> seen = new HashSet<>();
-        Set<IEnergyStorage> seenStorages = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        for (BlockPos cablePos : network) {
-            if (level == null || !level.isLoaded(cablePos)) {
-                continue;
-            }
-            BlockState state = level.getBlockState(cablePos);
-            if (!(state.getBlock() instanceof AndesiteCableBlock)) {
-                continue;
-            }
-
-            for (Direction dir : Direction.values()) {
-                if (cablePos.equals(worldPosition) && dir == excludedSideOnOrigin) {
-                    continue;
-                }
-                if (!AndesiteCableBlock.isConnected(state, dir)) {
-                    continue;
-                }
-
-                BlockPos endpointPos = cablePos.relative(dir);
-                if (network.contains(endpointPos) || !level.isLoaded(endpointPos)) {
-                    continue;
-                }
-
-                Direction endpointSide = dir.getOpposite();
-                EndpointKey key = new EndpointKey(endpointPos, endpointSide);
-                if (!seen.add(key)) {
-                    continue;
-                }
-
-                IEnergyStorage storage = level.getCapability(Capabilities.EnergyStorage.BLOCK, endpointPos, endpointSide);
-                if (storage == null || !mode.accepts(storage) || !seenStorages.add(storage)) {
-                    continue;
-                }
-                endpoints.add(new EnergyEndpoint(key, storage));
-            }
-        }
-        return endpoints;
+    @Override public void setRemoved(){
+        if(level != null && !level.isClientSide) EnergyNetwork.invalidate(level, worldPosition);
+        super.setRemoved();
     }
 
-    // Get the storage pushing FE into this cable
-    @Nullable
-    private IEnergyStorage pushingStorage(@Nullable Direction sourceSide) {
-        if (level == null || sourceSide == null) return null;
-        BlockPos sourcePos = worldPosition.relative(sourceSide);
-        if (!level.isLoaded(sourcePos)) return null;
-        return level.getCapability(Capabilities.EnergyStorage.BLOCK, sourcePos, sourceSide.getOpposite());
-    }
-
-    // Get the offer to endpoints
-    private static int offerToEndpoints(List<EnergyEndpoint> endpoints, @Nullable IEnergyStorage pusher,
-                                        int amount, boolean simulate) {
-        int remaining = amount;
-        int moved = 0;
-        for (EnergyEndpoint endpoint : endpoints) {
-            if (remaining <= 0) {
-                break;
-            }
-            if (pusher != null && !EnergyTransfer.canRoute(pusher, endpoint.storage)) {
-                continue;
-            }
-            int accepted = endpoint.storage.receiveEnergy(remaining, simulate);
-            if (accepted <= 0) {
-                continue;
-            }
-            moved += accepted;
-            remaining -= accepted;
-        }
-        return moved;
-    }
-
-    // Enter the routing guard
-    private boolean enterRoutingGuard() {
-        return ROUTING_GUARD.get().add(this);
-    }
-
-    // Exit the routing guard
-    private void exitRoutingGuard() {
-        ROUTING_GUARD.get().remove(this);
-    }
-
-    // Define the endpoint mode values
-    private enum EndpointMode {
-        RECEIVE {
-            // Check if this accepts the value
-            @Override
-            boolean accepts(IEnergyStorage storage) {
-                return storage.canReceive();
-            }
-        },
-        EXTRACT {
-            // Check if this accepts the value
-            @Override
-            boolean accepts(IEnergyStorage storage) {
-                return storage.canExtract();
-            }
-        };
-
-        // Check if this accepts the value
-        abstract boolean accepts(IEnergyStorage storage);
-    }
-
-    // Handle the energy endpoint
-    private static final class EnergyEndpoint {
-        // Key
-        private final EndpointKey key;
-        // Storage
-        private final IEnergyStorage storage;
-
-        // Initialize the energy endpoint
-        private EnergyEndpoint(EndpointKey key, IEnergyStorage storage) {
-            this.key = key;
-            this.storage = storage;
-        }
-    }
-
-    // Handle the endpoint key
-    private static final class EndpointKey {
-        // Endpoint key position
-        private final BlockPos pos;
-        // Side
-        private final Direction side;
-
-        // Initialize the endpoint key
-        private EndpointKey(BlockPos pos, Direction side) {
-            this.pos = pos;
-            this.side = side;
-        }
-
-        // Compare this endpoint key with another object
-        @Override
-        public boolean equals(Object object) {
-            if (this == object) {
-                return true;
-            }
-            if (!(object instanceof EndpointKey other)) {
-                return false;
-            }
-            return pos.equals(other.pos) && side == other.side;
-        }
-
-        // Generate the endpoint key hash
-        @Override
-        public int hashCode() {
-            return 31 * pos.hashCode() + side.hashCode();
-        }
-    }
-
-    // Handle the passive transfer frame
-    private static final class PassiveTransferFrame {
-        // Current game time
-        private long gameTime = Long.MIN_VALUE;
-        // Tracked processed cable positions
-        private final Set<BlockPos> processedCablePositions = new HashSet<>();
+    @Override public void setBlockState(BlockState state){
+        if(level != null && !level.isClientSide && state != getBlockState())
+            EnergyNetwork.invalidate(level, worldPosition);
+        super.setBlockState(state);
     }
 
     // Handle the cable energy view

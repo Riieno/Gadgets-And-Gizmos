@@ -888,12 +888,11 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
 
     // Queue the lane kinetics refresh
     public void queueLaneKineticsRefresh() {
-        if (level == null || level.isClientSide || preventSpeedUpdate > 0 || angleControlActive) {
+        if (level == null || level.isClientSide || angleControlActive) {
             return;
         }
-        if (usesPassthroughSplitKinetics()) {
-            return;
-        }
+        queuedLaneKineticsRefreshTicks = Math.max(queuedLaneKineticsRefreshTicks, 2);
+        if(preventSpeedUpdate > 0) return;
         warnOfMovement();
         detachKinetics();
         removeSource();
@@ -912,8 +911,9 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
         if (queuedLaneKineticsRefreshTicks <= 0) {
             return;
         }
+        if(preventSpeedUpdate > 0) return;
         queuedLaneKineticsRefreshTicks--;
-        if (queuedLaneKineticsRefreshTicks > 0 || angleControlActive || usesPassthroughSplitKinetics()) {
+        if (queuedLaneKineticsRefreshTicks > 0 || angleControlActive) {
             return;
         }
         rebuildLaneKinetics();
@@ -1022,6 +1022,7 @@ public class BiDirectionalGearboxBlockEntity extends SplitShaftBlockEntity imple
             if (angleControlActive) {
                 applyServoFaceControllers(level);
             } else {
+                com.rieno.gadgetsandgizmos.lib.kinetics.KineticGraphHelper.detachOutput(this, dir);
                 queueFaceNeighbourKineticsRefresh(dir);
                 queueLaneKineticsRefresh();
             }

@@ -132,14 +132,14 @@
       "when": [
         {
           "mod": "createthrusters",
-          "type": "common",
-          "path": "common.advanced_controller.requiresCpu",
+          "type": "server",
+          "path": "server.compute_module.requiresCpu",
           "value": "true"
         },
         {
           "mod": "createthrusters",
-          "type": "common",
-          "path": "common.advanced_controller.requiresRam",
+          "type": "server",
+          "path": "server.compute_module.requiresRam",
           "value": "true"
         },
         {
@@ -182,14 +182,14 @@
         },
         {
           "mod": "createthrusters",
-          "type": "common",
-          "path": "common.advanced_controller.requiresCpu",
+          "type": "server",
+          "path": "server.compute_module.requiresCpu",
           "value": "true"
         },
         {
           "mod": "createthrusters",
-          "type": "common",
-          "path": "common.advanced_controller.requiresRam",
+          "type": "server",
+          "path": "server.compute_module.requiresRam",
           "value": "true"
         }
       ]
@@ -225,7 +225,12 @@
       "body": "Right Click on any empty space on the graph to open the mini node browser.\n\nAdding nodes to the graph from here will place the node where you right clicked.\n\nYou can also access the mini node browser by dragging a wire from a node and releasing it onto the graph, selecting a node from the browser will place it where you released the wire and wire it up.",
       "interaction": "highlighted",
       "advance": "button",
-      "highlights": [],
+      "highlights": [
+        {
+          "target": "modal/mini_browser",
+          "style": "both"
+        }
+      ],
       "bubble": {
         "side": "fixed",
         "x": 0.3703125,
@@ -658,6 +663,120 @@
           "value": ""
         }
       ],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_d0e2a329",
+      "title": "Themes",
+      "body": "Open the \"Theme Editor\"",
+      "interaction": "highlighted",
+      "advance": "auto",
+      "highlights": [
+        {
+          "target": "tools_menu",
+          "style": "spotlight"
+        },
+        {
+          "target": "tools_menu/theme_editor",
+          "style": "both"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [
+        {
+          "type": "target_visible",
+          "target": "modal/theme_editor",
+          "value": ""
+        }
+      ],
+      "when": []
+    },
+    {
+      "id": "step_d6628bd5",
+      "title": "Theme Editor",
+      "body": "This is the Theme Editor where you can customize and style your ACC how ever you like.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "modal/theme_editor",
+          "style": "spotlight"
+        }
+      ],
+      "bubble": {
+        "side": "fixed",
+        "x": 0.4966796875,
+        "y": 0.7543163799032807,
+        "width": 0.34,
+        "gui_width": 318,
+        "gui_height": 109
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_300c9e14",
+      "title": "Theme Editor",
+      "body": "The ACC comes with some Built in themes to choose from.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.01764705882352941,
+            "y": 0.12727272727272726,
+            "width": 0.31470588235294117,
+            "height": 0.740909090909091
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/ydpomf"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
+      "require": [],
+      "when": []
+    },
+    {
+      "id": "step_ef341740",
+      "title": "Theme Editor",
+      "body": "Here you can change the colors of every part of the ACC.\n\n- Changes to the built in themes save as new themes when given a name. You cannot overide the built in themes.",
+      "interaction": "highlighted",
+      "advance": "button",
+      "highlights": [
+        {
+          "target": "",
+          "region": {
+            "x": 0.35,
+            "y": 0.13636363636363635,
+            "width": 0.6147058823529412,
+            "height": 0.7227272727272728
+          },
+          "style": "both",
+          "anchor": "draw/stable/texture/ydpomf"
+        }
+      ],
+      "bubble": {
+        "side": "auto",
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.34
+      },
+      "setup": [],
       "require": [],
       "when": []
     },
@@ -1101,5 +1220,10 @@
       "when": []
     }
   ],
-  "next": []
+  "next": [
+    {
+      "id": "createthrusters:acc/acc_graph_controls",
+      "label": ""
+    }
+  ]
 }
