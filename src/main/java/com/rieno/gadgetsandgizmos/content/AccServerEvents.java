@@ -32,10 +32,19 @@ public final class AccServerEvents{
         bus.addListener((net.neoforged.neoforge.event.AddReloadListenerEvent evt) -> evt.addListener(GraphV2ThemeData.RELOAD_LISTENER));
     }
     private static void tick(ServerTickEvent.Post evt){ ContraptionNetworkLinkerTracker.get(evt.getServer()).tick(evt.getServer()); }
-    private static void chunkLoaded(ChunkEvent.Load evt){ requestReconciliation(evt); }
-    private static void chunkUnloaded(ChunkEvent.Unload evt){ requestReconciliation(evt); }
+    private static void chunkLoaded(ChunkEvent.Load evt){
+        if(evt.getLevel() instanceof ServerLevel level){
+            var pos = evt.getChunk().getPos();
+            level.getServer().execute(() -> ContraptionNetworkLinkerTracker.get(level.getServer()).targetChunkLoaded(level, pos));
+        }
+    }
+    private static void chunkUnloaded(ChunkEvent.Unload evt){
+        if(evt.getLevel() instanceof ServerLevel level) BlockSignalOverrides.forgetChunk(level, evt.getChunk().getPos());
+        requestReconciliation(evt);
+    }
     private static void requestReconciliation(ChunkEvent evt){
-        if(evt.getLevel() instanceof ServerLevel level) ContraptionNetworkLinkerTracker.get(level.getServer()).requestReconciliation();
+        if(evt.getLevel() instanceof ServerLevel level)
+            level.getServer().execute(() -> ContraptionNetworkLinkerTracker.get(level.getServer()).requestReconciliation());
     }
     private static void blockBroken(BlockEvent.BreakEvent evt){
         if(evt.isCanceled() || !(evt.getPlayer().level() instanceof ServerLevel level)) return;

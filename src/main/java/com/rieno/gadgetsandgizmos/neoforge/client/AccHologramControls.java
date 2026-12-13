@@ -42,6 +42,32 @@ public final class AccHologramControls{
         if(!event.isUseItem() || mc.screen != null || mc.player == null || hasWrench() || ClientViewOwnership.isReserved() || !mc.isWindowActive()) return;
         var selected = pick();
         if(selected == null) return;
+        press(selected);
+        event.setSwingHand(false);
+        event.setCanceled(true);
+    }
+
+    public static boolean useFromCamera(AdvancedContraptionControllerBlockEntity controller, boolean down){
+        var player = Minecraft.getInstance().player;
+        if(player == null) return false;
+        if(!down){ release(); return false; }
+        var hit = AccHologramWidgetGeometry.pick(controller, ViewInteractionContext.eye(player),
+                ViewInteractionContext.direction(player), ViewInteractionContext.range(player));
+        if(hit == null) return false;
+        press(new Selection(controller, hit));
+        return true;
+    }
+
+    public static void release(){
+        if(pressed != null){
+            var camera = CAMERAS.get(key(pressed));
+            if(camera != null) camera.controls.mouseReleased();
+        }
+        pressed = null;
+    }
+
+    private static void press(Selection selected){
+        var mc = Minecraft.getInstance();
         if(pressed == null){
             var hit = selected.hit();
             var element = hit.element();
@@ -66,14 +92,14 @@ public final class AccHologramControls{
                 }
             }
         }
-        event.setSwingHand(false);
-        event.setCanceled(true);
     }
     public static void onTick(ClientTickEvent.Pre event){
         var mc = Minecraft.getInstance();
         CAMERAS.entrySet().removeIf(entry -> entry.getKey().controller().isRemoved() || System.nanoTime() - entry.getValue().seen > 2_000_000_000L);
         if(pressed == null) return;
-        if(mc.player == null || mc.level == null || mc.screen != null || !mc.options.keyUse.isDown() || hasWrench() || ClientViewOwnership.isReserved() || !mc.isWindowActive()){
+        if(mc.player == null || mc.level == null || mc.screen != null
+                || !mc.options.keyUse.isDown() && !com.rieno.gadgetsandgizmos.lib.client.view.ViewInteractionClient.held()
+                || hasWrench() || ClientViewOwnership.isReserved() && ViewInteractionContext.cursor(mc.player) == null || !mc.isWindowActive()){
             var camera = CAMERAS.get(key(pressed));
             if(camera != null) camera.controls.mouseReleased();
             pressed = null;
@@ -90,12 +116,18 @@ public final class AccHologramControls{
     private static Selection pick(){
         var mc = Minecraft.getInstance();
         if(mc.player == null || mc.level == null) return null;
-        double reach = mc.player.blockInteractionRange();
-        if(mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS) reach = Math.min(reach, mc.player.getEyePosition().distanceTo(mc.hitResult.getLocation()) + .05);
+        var eye = ViewInteractionContext.eye(mc.player);
+        var direction = ViewInteractionContext.direction(mc.player);
+        double reach = ViewInteractionContext.range(mc.player);
+        if(ViewInteractionContext.cursor(mc.player) != null){
+            var target = ViewInteractionContext.pick(mc.player);
+            if(target == null) return null;
+            reach = Math.min(reach, target.distance() + .05D);
+        }else if(mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS) reach = Math.min(reach, eye.distanceTo(mc.hitResult.getLocation()) + .05);
         Selection best = null;
         for(var controller : AccHologramPlaneClient.controllers()){
             if(controller.getLevel() == null || !controller.getLevel().dimension().equals(mc.level.dimension())) continue;
-            var hit = AccHologramWidgetGeometry.pick(controller, mc.player.getEyePosition(), mc.player.getViewVector(1), reach);
+            var hit = AccHologramWidgetGeometry.pick(controller, eye, direction, reach);
             if(hit != null && (best == null || hit.distance() < best.hit().distance())) best = new Selection(controller, hit);
         }
         return best;

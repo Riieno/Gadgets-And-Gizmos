@@ -47,6 +47,12 @@ public final class CreateThrustersJadePlugin implements IWailaPlugin {
         registration.registerBlockComponent(SmartBatteryJadeProvider.INSTANCE, SmartBatteryBlock.class);
         // Prefix converted storage with Smart while keeping the block's own name
         registration.addTooltipCollectedCallback((box, accessor) -> {
+            if(accessor instanceof BlockAccessor bearing && bearing.getBlockEntity() != null
+                    && com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.maglev(bearing.getBlockEntity())){
+                box.getTooltip().replace(JadeIds.CORE_OBJECT_NAME,
+                        IThemeHelper.get().title(com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.displayName(bearing.getBlockEntity())));
+                return;
+            }
             if(!(accessor instanceof BlockAccessor block) || block.getBlockEntity() == null
                     || SmartContainerTablets.nativeSmart(block.getBlockEntity())
                     || !SmartContainerConversions.converted(block.getBlockEntity())) return;

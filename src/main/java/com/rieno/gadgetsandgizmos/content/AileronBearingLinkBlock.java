@@ -91,6 +91,7 @@ public class AileronBearingLinkBlock extends CTDirectionalBlock
     // Get the shape
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        if(com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.linkAnchored(level.getBlockEntity(pos))) return Shapes.empty();
         return shapeForFacing(state.getValue(FACING));
     }
 

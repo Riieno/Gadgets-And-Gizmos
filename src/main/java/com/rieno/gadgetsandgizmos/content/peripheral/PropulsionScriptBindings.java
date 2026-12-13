@@ -55,15 +55,16 @@ public final class PropulsionScriptBindings{
         methods.bind("setVector", args -> coordinates.call("set", List.of(clamp(number(args, 0)), clamp(number(args, 1)))));
         methods.bind("setVectorX", args -> coordinates.call("set", List.of(clamp(number(args, 0)), coordinate(thruster, "getTargetVectorY"))));
         methods.bind("setVectorY", args -> coordinates.call("set", List.of(coordinate(thruster, "getTargetVectorX"), clamp(number(args, 0)))));
-        if(thruster instanceof PropulsionVectorThrusterAngleAccess angles){
+        var angles = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(thruster);
+        if(angles != null){
             methods.bind("setVectorAngles", args -> {
                 double x = number(args, 0), y = number(args, 1), max = PropulsionVectorThrusterAngles.maxAngleDegrees(thruster);
                 if(Math.abs(x) > max || Math.abs(y) > max) throw new ScriptException("Vector angles exceed the supported range");
-                angles.createThrusters$setVectorAngles(x, y); return new Object[0];
+                angles.setVectorAngles(x, y); return new Object[0];
             });
-            methods.bind("getVectorAngles", args -> new Object[]{angles.createThrusters$getVectorAngles()});
+            methods.bind("getVectorAngles", args -> new Object[]{angles.getVectorAngles()});
             methods.bind("getVectorAngleLimits", args -> new Object[]{Map.of("min", -PropulsionVectorThrusterAngles.maxAngleDegrees(thruster), "max", PropulsionVectorThrusterAngles.maxAngleDegrees(thruster))});
-            methods.bind("clearVectorAngles", args -> { angles.createThrusters$clearVectorAngles(); return new Object[0]; });
+            methods.bind("clearVectorAngles", args -> { angles.clearVectorAngles(); return new Object[0]; });
         }
     }
     private static double coordinate(BlockEntity target, String method) throws Exception{

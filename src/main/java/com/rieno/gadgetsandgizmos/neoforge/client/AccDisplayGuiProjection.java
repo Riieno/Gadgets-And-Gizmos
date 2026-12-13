@@ -432,9 +432,9 @@ public final class AccDisplayGuiProjection {
 
     // Apply the discovery results
     static void applyDiscoveryResults(BlockPos pos, UUID subLevelId,
-                                      List<ControllerDiscoveryNode> nodes) {
+                                      List<ControllerDiscoveryNode> nodes, List<com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription> descriptions) {
         for (Session session : matchingSessions(pos, subLevelId)) {
-            session.graph.applyProjectionDiscoveryResults(nodes);
+            session.graph.applyProjectionDiscoveryResults(nodes, descriptions);
         }
     }
 

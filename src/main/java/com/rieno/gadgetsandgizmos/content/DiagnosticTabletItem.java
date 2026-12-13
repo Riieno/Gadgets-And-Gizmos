@@ -109,7 +109,7 @@ public class DiagnosticTabletItem extends BlockItem {
             return InteractionResult.PASS;
         }
         // ------------------------------------MODE SELECTION------------------------------------
-        if (player.isShiftKeyDown() && !isRdpReader(ctx.getItemInHand())) {
+        if (player.isShiftKeyDown() && !isReader(ctx.getItemInHand())) {
             return super.useOn(ctx);
         }
         DiagnosticTabletData.State current = DiagnosticTabletData.read(ctx.getItemInHand());
@@ -146,6 +146,36 @@ public class DiagnosticTabletItem extends BlockItem {
                 ctx.getLevel(), ctx.getClickedPos());
         DiagnosticTabletData.Binding selected = bindingFor(target, ctx);
         if (ctx.getLevel().isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+
+        if(current.mode() == TabletInteractionMode.READER
+                && com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.readerAction(current.app(), current.pendingAction())
+                && player instanceof ServerPlayer serverPlayer){
+            if(!com.rieno.gadgetsandgizmos.lib.tablet.TabletStorageApi.storage().installedApps(current.tabletId()).contains(current.app()))
+                return InteractionResult.FAIL;
+            if(!com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(serverPlayer, serverPlayer.serverLevel(), selected.subLevelId(), selected.pos()))
+                return InteractionResult.FAIL;
+            var binding = selected.reference();
+            var source = new com.rieno.gadgetsandgizmos.lib.tablet.TabletActionContext(serverPlayer, ctx.getItemInHand(),
+                    selected.subLevelId(), selected.pos(), false, current.tabletId(), null, null);
+            var exact = SimulatedHelper.findLoadedBlockEntityExact(ctx.getLevel(), selected.subLevelId(), selected.pos());
+            var body = selected.subLevelId() == null ? null : com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.subLevel(ctx.getLevel(), selected.subLevelId());
+            var targetLevel = selected.subLevelId() == null ? ctx.getLevel() : body == null ? null : body.getLevel();
+            if(targetLevel == null || !targetLevel.hasChunkAt(selected.pos())
+                    || !ShipPermissions.allows(serverPlayer, targetLevel, selected.pos(), com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.INTERACT)) return InteractionResult.FAIL;
+            var result = com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.selected(current.app(),
+                    new com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.Context(source, current.app(), current.pendingAction(), binding,
+                            targetLevel.dimension().location(), targetLevel.getBlockState(selected.pos()), exact, ctx.getClickedFace()));
+            if(!result.message().getString().isBlank()) serverPlayer.displayClientMessage(result.message(), true);
+            if(!result.success()) return InteractionResult.FAIL;
+            if(!result.repeat()){
+                DiagnosticTabletData.write(ctx.getItemInHand(), current.withMode(TabletInteractionMode.STANDARD, ""));
+                if(!DiagnosticTabletApps.isCanonicalDefinition(com.rieno.gadgetsandgizmos.lib.tablet.TabletAppRegistry.definition(current.app()), current.app().getPath()))
+                    PacketDistributor.sendToPlayer(serverPlayer, new com.rieno.gadgetsandgizmos.neoforge.network.DiagnosticTabletAppSnapshotPayload(
+                            current.app(), source, com.rieno.gadgetsandgizmos.lib.tablet.TabletStorageApi.storage().app(current.tabletId(), current.app())));
+                PacketDistributor.sendToPlayer(serverPlayer, new DiagnosticTabletReopenPayload(ctx.getHand(), current.tabletId(), null));
+            }
             return InteractionResult.SUCCESS;
         }
 
@@ -248,15 +278,6 @@ public class DiagnosticTabletItem extends BlockItem {
             return InteractionResult.SUCCESS;
         }
 
-        if(com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.BLOCKMATES.id().equals(current.app())){
-            if(player instanceof ServerPlayer serverPlayer){
-                DiagnosticTabletAppStorage.addSelection(serverPlayer.server, current.tabletId(), current.app(), selected);
-                DiagnosticTabletApps.dispatch(serverPlayer, ctx.getItemInHand(), current,
-                        new TabletAction(current.app(), current.tab(), "pair", Map.of()));
-                DiagnosticTabletData.write(ctx.getItemInHand(), current.withMode(TabletInteractionMode.STANDARD, ""));
-            }
-            return InteractionResult.sidedSuccess(ctx.getLevel().isClientSide);
-        }
 
         if ("controller".equals(selected.type()) || "computer".equals(selected.type())
                 || "scm".equals(selected.type())
@@ -333,13 +354,13 @@ public class DiagnosticTabletItem extends BlockItem {
                 && support instanceof AdvancedContraptionControllerBlockEntity controller) {
             return new DiagnosticTabletData.Binding("scm",
                     SimulatedHelper.getContainingSubLevelId(controller), controller.getBlockPos(),
-                    "Ship Control Module");
+                    "Ship Control Module", controller.getLevel().dimension().location().toString());
         }
         String type = bindingType(target, clickedState);
         String label = target == null
                 ? clickedState.getBlock().getName().getString()
                 : target.getBlockState().getBlock().getName().getString();
-        return new DiagnosticTabletData.Binding(type, subLevelId, pos, label);
+        return new DiagnosticTabletData.Binding(type, subLevelId, pos, label, actualLevel.dimension().location().toString());
     }
 
     // Get the binding type
@@ -357,6 +378,10 @@ public class DiagnosticTabletItem extends BlockItem {
         if(!(stack.getItem() instanceof DiagnosticTabletItem)) return false;
         var state = DiagnosticTabletData.read(stack);
         return state.mode() == TabletInteractionMode.READER && DiagnosticTabletData.appId("rdp").equals(state.app());
+    }
+
+    public static boolean isReader(ItemStack stack){
+        return stack.getItem() instanceof DiagnosticTabletItem && DiagnosticTabletData.read(stack).mode() == TabletInteractionMode.READER;
     }
 
     // Check if this is a supported remote computer

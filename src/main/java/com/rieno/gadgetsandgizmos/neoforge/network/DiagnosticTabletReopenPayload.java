@@ -91,6 +91,10 @@ public record DiagnosticTabletReopenPayload(InteractionHand hand, @Nullable UUID
                     screen.getMethod("openSchematicSave", InteractionHand.class,
                                     Class.forName("net.minecraft.world.item.ItemStack"), UUID.class, UUID.class)
                             .invoke(null, payload.hand(), stack, payload.sourceTabletId(), payload.schematicSourceId());
+                }else if(payload.sourceTabletId() != null){
+                    screen.getMethod("openReaderResult", InteractionHand.class,
+                                    Class.forName("net.minecraft.world.item.ItemStack"), UUID.class)
+                            .invoke(null, payload.hand(), stack, payload.sourceTabletId());
                 }else screen.getMethod("openItem", InteractionHand.class,
                                 Class.forName("net.minecraft.world.item.ItemStack"))
                         .invoke(null, payload.hand(), stack);

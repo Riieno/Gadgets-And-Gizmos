@@ -2824,7 +2824,9 @@ if (level == null || level.isClientSide
 
     // Get the assignable targets
     public List<ControllerDiscoveryNode> getAssignableTargets() {
-        return mergeAssignableTargets(storedTargets, linkerDiscoveryNodes());
+        String dimension = level == null ? "" : level.dimension().location().toString();
+        return mergeAssignableTargets(storedTargets, linkerDiscoveryNodes()).stream()
+                .map(node -> node.dimension().isBlank() ? node.withDimension(dimension) : node).toList();
     }
 
     // Merge the assignable targets
@@ -2916,6 +2918,16 @@ if (level == null || level.isClientSide
     public void cancelDestructiveRemoval(){
         destructiveRemovalPending = false;
         retainedControllerDrop = ItemStack.EMPTY;
+    }
+
+    // Release remote native controls before a dimensional access lease is discarded
+    protected void clearDimensionalOutputs(){
+        if(level == null) return;
+        String dimension = level.dimension().location().toString();
+        for(var entry : directTargets.entrySet()) if(entry.getValue() != null && !entry.getValue().dimension().isBlank()
+                && !dimension.equals(entry.getValue().dimension())) clearDirectOutputSignalAndSiblings(entry.getValue(), entry.getKey(), false);
+        for(var entry : customKeyEntries) if(entry.directTarget != null && !entry.directTarget.dimension().isBlank()
+                && !dimension.equals(entry.directTarget.dimension())) clearDirectOutputSignalAndSiblings(entry.directTarget, entry.id(), true);
     }
 
     // Handle the destroyed event
@@ -3570,6 +3582,10 @@ if (level == null || level.isClientSide
     // Read the analogue contraption controller
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
+        if(!clientPacket && isVirtual() && (level == null || level.isClientSide)
+                && ControllerManifestStore.hasControllerMetadata(tag)
+                && !tag.contains(ControllerSchematicPayload.BLOCK_ENTITY_TAG, Tag.TAG_COMPOUND))
+            tag = ControllerSchematicPayload.previewMetadata(tag);
         var copyContext = (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         boolean copying = isVirtual() || SchematicPlacementScope.isActive()
                 || copyContext != null && copyContext.getType() == SubLevelSchematicSerializationContext.Type.PLACE;
@@ -3922,6 +3938,7 @@ if (level == null || level.isClientSide
 
     // Check if the player can use this
     public boolean canPlayerUse(Player player) {
+        if(isVirtual() && level != null && level.isClientSide) return true;
         return level != null
                 && level.getBlockEntity(worldPosition) == this
                 && (com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.canUse(player, this)
@@ -3933,6 +3950,7 @@ if (level == null || level.isClientSide
     public void sendToMenu(RegistryFriendlyByteBuf buffer) {
 
         MenuOpenHeader.encode(buffer, worldPosition, SimulatedHelper.getContainingSubLevelId(this));
+        com.rieno.gadgetsandgizmos.lib.menuconfig.MenuBlockReference.encode(buffer, this);
         buffer.writeVarInt(storedTargets.size());
         for (ControllerDiscoveryNode node : storedTargets) {
             buffer.writeNbt(node == null ? new CompoundTag() : node.toTag());
@@ -4034,6 +4052,13 @@ if (level == null || level.isClientSide
         }
         setChanged();
         sendData();
+    }
+
+    // Restore retained output values when a linked target's chunk becomes available again.
+    public void onLinkedTargetsLoaded(){
+        try(var access = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.open(this)){
+            replayCurrentOutputs();
+        }
     }
 
     // Sync the tracked linker registry
@@ -4622,7 +4647,7 @@ if (level == null || level.isClientSide
         if (!stayingFaces.isEmpty()) {
             remappedTargets.add(new ContraptionNetworkLinkerData.LinkedTarget(
                     target.blockPos(), sourceSubLevelId, target.blockId(), target.label(),
-                    target.mode(), target.scope(), stayingFaces));
+                    target.mode(), target.scope(), stayingFaces).withDimension(target.dimension()));
         }
         remappedTargets.add(new ContraptionNetworkLinkerData.LinkedTarget(
                 movedPos, destinationSubLevelId, target.blockId(), target.label(),
@@ -4849,7 +4874,9 @@ if (level == null || level.isClientSide
 
     // Sample the direct target
     private double sampleDirectTarget(String channelId, ControllerDirectTargetReference directTarget) {
-        return ControllerRedstoneCompat.sampleTarget(level, channelId, directTarget);
+        return ControllerRedstoneCompat.sampleTarget(
+                com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, directTarget == null ? "" : directTarget.dimension()),
+                channelId, directTarget);
     }
 
     // Sample the custom input targets
@@ -5107,7 +5134,7 @@ if (level == null || level.isClientSide
             return targetBlockEntity.getLevel();
         }
 
-        return level;
+        return com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, target == null ? "" : target.dimension());
     }
 
     // Resolve the direct target pos
@@ -5352,7 +5379,7 @@ if (level == null || level.isClientSide
         ControllerDirectTargetReference directTarget = route.directTarget();
         if (directTarget != null && directTarget.blockPos() != null) {
             BlockEntity targetBe =
-                    SimulatedHelper.findLoadedBlockEntityExact(level, directTarget.subLevelId(), directTarget.blockPos());
+                    SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, directTarget.dimension()), directTarget.subLevelId(), directTarget.blockPos());
             pushDirectTargetSignal(directTarget, targetBe, route.channelId(), outputValue, false);
         }
 
@@ -5360,8 +5387,7 @@ if (level == null || level.isClientSide
             if (siblingTarget == null || !siblingTarget.isBound()) {
                 continue;
             }
-            BlockEntity targetBe = SimulatedHelper.findLoadedBlockEntityExact(level,
-                    siblingTarget.subLevelId(),
+            BlockEntity targetBe = SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, siblingTarget.dimension()), siblingTarget.subLevelId(),
                     siblingTarget.blockPos());
             pushDirectTargetSignal(siblingTarget, targetBe, route.channelId(), outputValue, false);
         }
@@ -5960,7 +5986,7 @@ if (level == null || level.isClientSide
         ControllerDirectTargetReference directTarget = directTargets.get(channelId);
         if (directTarget != null && directTarget.blockPos() != null) {
             BlockEntity targetBe =
-                    SimulatedHelper.findLoadedBlockEntityExact(level, directTarget.subLevelId(), directTarget.blockPos());
+                    SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, directTarget.dimension()), directTarget.subLevelId(), directTarget.blockPos());
             pushDirectTargetSignal(directTarget, targetBe, channelId, outputValue, false);
         }
 
@@ -6054,8 +6080,7 @@ if (level == null || level.isClientSide
                 continue;
             }
 
-            BlockEntity targetBe = SimulatedHelper.findLoadedBlockEntityExact(level,
-                    siblingTarget.subLevelId(),
+            BlockEntity targetBe = SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, siblingTarget.dimension()), siblingTarget.subLevelId(),
                     siblingTarget.blockPos());
             pushDirectTargetSignal(siblingTarget, targetBe, channelId, outputValue, customRoute);
         }
@@ -6140,7 +6165,7 @@ if (level == null || level.isClientSide
         }
 
         BlockEntity targetBe =
-                SimulatedHelper.findLoadedBlockEntityExact(level, directTarget.subLevelId(), directTarget.blockPos());
+                SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, directTarget.dimension()), directTarget.subLevelId(), directTarget.blockPos());
         pushDirectTargetSignal(directTarget, targetBe, routeId, 0.0f, customRoute);
     }
 
@@ -6153,14 +6178,15 @@ if (level == null || level.isClientSide
         if (directTarget == null || directTarget.blockPos() == null || routeId == null || routeId.isBlank()) {
             return;
         }
-        ControllerDirectTargetReference resolvedTarget = ControllerRedstoneCompat.resolveMovingTarget(level, directTarget);
+        Level destination = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, directTarget.dimension());
+        if(destination == null) return;
+        ControllerDirectTargetReference resolvedTarget = ControllerRedstoneCompat.resolveMovingTarget(destination, directTarget);
         if (resolvedTarget == null || resolvedTarget.blockPos() == null) {
             return;
         }
         BlockEntity resolvedTargetBe = resolvedTarget.equals(directTarget) && targetBe != null
                 ? targetBe
-                : SimulatedHelper.findLoadedBlockEntityExact(
-                        level, resolvedTarget.subLevelId(), resolvedTarget.blockPos());
+                : SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, resolvedTarget.dimension()), resolvedTarget.subLevelId(), resolvedTarget.blockPos());
         String resolvedChannelId = resolveDirectSignalChannelId(routeId, resolvedTarget);
 // Consumer integration: addon_AnalogueContraptionControllerBlockEntity_2
 if (resolvedTargetBe instanceof VectorBearingBlockEntity vectorBearing) {
@@ -6178,7 +6204,7 @@ if (resolvedTargetBe instanceof VectorBearingBlockEntity vectorBearing) {
             return;
         }
         String baseSourceId = customRoute ? customSignalSourceId(routeId) : channelSignalSourceId(routeId);
-        ControllerRedstoneCompat.writeTarget(level, resolvedTarget, resolvedTargetBe, baseSourceId, val);
+        ControllerRedstoneCompat.writeTarget(destination, resolvedTarget, resolvedTargetBe, baseSourceId, val);
     }
 
     // Get the direct input ctx
@@ -6196,13 +6222,14 @@ if (resolvedTargetBe instanceof VectorBearingBlockEntity vectorBearing) {
         if (sourceTarget == null || !sourceTarget.isBound() || sourceTarget.blockPos() == null) {
             return null;
         }
-        ControllerDirectTargetReference resolvedSource = ControllerRedstoneCompat.resolveMovingTarget(level, sourceTarget);
+        Level sourceLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, sourceTarget.dimension());
+        if(sourceLevel == null) return null;
+        ControllerDirectTargetReference resolvedSource = ControllerRedstoneCompat.resolveMovingTarget(sourceLevel, sourceTarget);
         if (resolvedSource == null || resolvedSource.blockPos() == null) {
             return null;
         }
         BlockEntity blockEntity =
-                SimulatedHelper.findLoadedBlockEntityExact(
-                        level, resolvedSource.subLevelId(), resolvedSource.blockPos());
+                SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, resolvedSource.dimension()), resolvedSource.subLevelId(), resolvedSource.blockPos());
         if (blockEntity == null) {
             return null;
         }

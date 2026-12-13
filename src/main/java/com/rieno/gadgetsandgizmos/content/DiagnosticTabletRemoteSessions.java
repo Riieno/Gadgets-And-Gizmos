@@ -53,7 +53,7 @@ public final class DiagnosticTabletRemoteSessions {
     // Authorize the remote session
     static void authorize(ServerPlayer player, AdvancedContraptionControllerBlockEntity controller) {
         if (player == null || controller == null) return;
-        SESSIONS.put(player.getUUID(), new Session(player.server, controller.getBlockPos(),
+        SESSIONS.put(player.getUUID(), new Session(player.server, controller.getLevel().dimension().location().toString(), controller.getBlockPos(),
                 com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper
                         .getContainingSubLevelId(controller),
                 System.nanoTime() + INTERACTION_LIFETIME_NANOS, true));
@@ -62,7 +62,7 @@ public final class DiagnosticTabletRemoteSessions {
     // Authorize the remote session
     public static void authorize(ServerPlayer player, net.minecraft.world.level.block.entity.BlockEntity target) {
         if (player == null || target == null) return;
-        SESSIONS.put(player.getUUID(), new Session(player.server, target.getBlockPos(),
+        SESSIONS.put(player.getUUID(), new Session(player.server, target.getLevel().dimension().location().toString(), target.getBlockPos(),
                 com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper
                         .getContainingSubLevelId(target),
                 System.nanoTime() + INTERACTION_LIFETIME_NANOS, true));
@@ -91,6 +91,16 @@ public final class DiagnosticTabletRemoteSessions {
         return validSession(player, pos, subLevelId) != null;
     }
 
+    // Resolve the authorized remote owner before considering the player's local coordinates
+    public static <T extends net.minecraft.world.level.block.entity.BlockEntity> T resolve(ServerPlayer player,
+            BlockPos pos, UUID subLevelId, Class<T> type){
+        Session session = validSession(player, pos, subLevelId);
+        if(session == null) return null;
+        var level = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.loadedDimension(player.level(), session.dimension());
+        var target = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.find(level, subLevelId, pos, true);
+        return type.isInstance(target) ? type.cast(target) : null;
+    }
+
     // Get the valid session
     private static Session validSession(ServerPlayer player, BlockPos pos, UUID subLevelId) {
         if (player == null || pos == null) return null;
@@ -100,12 +110,14 @@ public final class DiagnosticTabletRemoteSessions {
             SESSIONS.remove(player.getUUID(), session);
             return null;
         }
-        return session.pos().equals(pos) && Objects.equals(session.subLevelId(), subLevelId)
-                ? session : null;
+        if(!session.pos().equals(pos) || !Objects.equals(session.subLevelId(), subLevelId)) return null;
+        var level = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.loadedDimension(player.level(), session.dimension());
+        var target = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.find(level, subLevelId, pos, true);
+        return com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.canReach(player.level(), target) ? session : null;
     }
 
     // Store the session
-    private record Session(MinecraftServer server, BlockPos pos, UUID subLevelId, long expiresAtNanos,
+    private record Session(MinecraftServer server, String dimension, BlockPos pos, UUID subLevelId, long expiresAtNanos,
                            boolean menuPermit) {
         // Initialize the session
         private Session {
@@ -114,12 +126,12 @@ public final class DiagnosticTabletRemoteSessions {
 
     // Copy the session without the menu permit
         private Session withoutMenuPermit() {
-            return new Session(server, pos, subLevelId, expiresAtNanos, false);
+            return new Session(server, dimension, pos, subLevelId, expiresAtNanos, false);
         }
 
         // Get the renewed
         private Session renewed() {
-            return new Session(server, pos, subLevelId,
+            return new Session(server, dimension, pos, subLevelId,
                     System.nanoTime() + INTERACTION_LIFETIME_NANOS, menuPermit);
         }
     }

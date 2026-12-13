@@ -424,10 +424,10 @@ final class AileronBearingMountedAssembly {
     // Get the base anchor
     private Vector3d getBaseAnchor(AileronBearingBlockEntity bearing) {
         Direction normal = bearing.getHeadDirection(head);
-        return new Vector3d(bearing.getBlockPos().getX() + 0.5D,
+        return com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.offsetAnchor(bearing, head.name().toLowerCase(java.util.Locale.ROOT), new Vector3d(bearing.getBlockPos().getX() + 0.5D,
                 bearing.getBlockPos().getY() + 0.5D,
                 bearing.getBlockPos().getZ() + 0.5D)
-                .add(new Vector3d(normal.getStepX(), normal.getStepY(), normal.getStepZ()).mul(0.5D));
+                .add(new Vector3d(normal.getStepX(), normal.getStepY(), normal.getStepZ()).mul(0.5D)));
     }
 
     // Get the child anchor

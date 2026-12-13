@@ -65,6 +65,7 @@ public class VectorBearingRenderer extends KineticBlockEntityRenderer<VectorBear
     @Override
     protected void renderSafe(VectorBearingBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
+        com.rieno.gadgetsandgizmos.lib.client.render.BearingLinkRenderer.render(be, partialTicks, ms, buffer, light, overlay);
         if (!VisualizationManager.supportsVisualization(be.getLevel())) {
             renderShaft(be, ms, buffer, light);
             renderDetails(be, partialTicks, ms, buffer, light);

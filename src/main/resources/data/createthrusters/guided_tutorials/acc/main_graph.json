@@ -132,14 +132,14 @@
       "when": [
         {
           "mod": "createthrusters",
-          "type": "server",
-          "path": "server.compute_module.requiresCpu",
+          "type": "common",
+          "path": "common.advanced_controller.requiresCpu",
           "value": "true"
         },
         {
           "mod": "createthrusters",
-          "type": "server",
-          "path": "server.compute_module.requiresRam",
+          "type": "common",
+          "path": "common.advanced_controller.requiresRam",
           "value": "true"
         },
         {
@@ -182,14 +182,14 @@
         },
         {
           "mod": "createthrusters",
-          "type": "server",
-          "path": "server.compute_module.requiresCpu",
+          "type": "common",
+          "path": "common.advanced_controller.requiresCpu",
           "value": "true"
         },
         {
           "mod": "createthrusters",
-          "type": "server",
-          "path": "server.compute_module.requiresRam",
+          "type": "common",
+          "path": "common.advanced_controller.requiresRam",
           "value": "true"
         }
       ]
@@ -288,20 +288,20 @@
     {
       "id": "event",
       "title": "Add an event",
-      "body": "Add an \"On Update\" node to the graph by finding it in the Node Library and Clicking on it.\n\nNodes exist in their own Categories, \"On Update\" is an \"Event\" node so it is located in the \"Events\" category.\n\nEvent nodes are also known as \"Pulse Generators\", and provide execution pulses for other nodes to consume.\n\nNodes added to the graph from the Node Library sidebar are created in the center of the current viewport.",
+      "body": "Add an \"On Interval\" node to the graph by finding it in the Node Library and Clicking on it.\n\nNodes exist in their own Categories, \"On Interval\" is an \"Event\" node so it is located in the \"Events\" category.\n\nEvent nodes are also known as \"Pulse Generators\", and provide execution pulses for other nodes to consume.\n\nNodes added to the graph from the Node Library sidebar are created in the center of the current viewport.",
       "interaction": "highlighted",
       "advance": "auto",
       "highlights": [
-        {
-          "target": "browser/event_tick",
-          "style": "both"
-        },
         {
           "target": "node_browser",
           "style": "outline"
         },
         {
           "target": "browser/category/events",
+          "style": "both"
+        },
+        {
+          "target": "browser/event_periodic",
           "style": "both"
         }
       ],
@@ -359,7 +359,7 @@
       "require": [
         {
           "type": "node",
-          "target": "event_tick",
+          "target": "event_periodic",
           "value": ""
         }
       ],
@@ -451,10 +451,6 @@
       "advance": "button",
       "highlights": [
         {
-          "target": "node/event_tick",
-          "style": "both"
-        },
-        {
           "target": "node/constant_number",
           "style": "both"
         },
@@ -464,6 +460,10 @@
         },
         {
           "target": "canvas",
+          "style": "both"
+        },
+        {
+          "target": "node/event_periodic",
           "style": "both"
         }
       ],
@@ -481,15 +481,10 @@
     {
       "id": "execution",
       "title": "Connect execution",
-      "body": "Drag the \"Exec\" wire from the \"On Update\" and wire it into the \"Set Variable\" node.\n\nExecution ports are marked as a white diamond on the nodes and are required for that node to function.\n\nThere are 3 types of nodes: Active, Passive, and Semi-Passive.\nNodes that require execution, marked with a diamond port on the left side of the title bar are \"Active\" and will not function without it being pulsed.",
+      "body": "Drag the \"Exec\" wire from the \"On Interval\" and wire it into the \"Set Variable\" node.\n\nExecution ports are marked as a white diamond on the nodes and are required for that node to function.\n\nThere are 3 types of nodes: Active, Passive, and Semi-Passive.\nNodes that require execution, marked with a diamond port on the left side of the title bar are \"Active\" and will not function without it being pulsed.",
       "interaction": "highlighted",
       "advance": "auto",
       "highlights": [
-        {
-          "target": "port/event_tick/out/exec",
-          "style": "both",
-          "padding": 6
-        },
         {
           "target": "port/variable_set/in/exec",
           "style": "both",
@@ -498,6 +493,10 @@
         {
           "target": "canvas",
           "style": "spotlight"
+        },
+        {
+          "target": "port/event_periodic/out/exec",
+          "style": "both"
         }
       ],
       "bubble": {
@@ -513,7 +512,7 @@
       "require": [
         {
           "type": "wire",
-          "target": "event_tick.exec",
+          "target": "event_periodic.exec",
           "value": "variable_set.exec"
         }
       ],

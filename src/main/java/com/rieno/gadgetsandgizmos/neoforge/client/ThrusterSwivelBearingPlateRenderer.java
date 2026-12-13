@@ -53,7 +53,7 @@ public class ThrusterSwivelBearingPlateRenderer extends SwivelBearingPlateBlockR
     @Override
     protected void renderSafe(SwivelBearingPlateBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
-        if (isOwnedByThrusterBearing(be)) {
+        if (isOwnedByThrusterBearing(be) || com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.linkAnchored(be)) {
             return;
         }
         super.renderSafe(be, partialTicks, ms, buffer, light, overlay);

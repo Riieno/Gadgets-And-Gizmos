@@ -11,6 +11,9 @@ package com.rieno.gadgetsandgizmos.content;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
+import com.rieno.gadgetsandgizmos.lib.navigation.DockLaneAssignments;
+import com.rieno.gadgetsandgizmos.lib.navigation.DockTrafficGeometry;
+import com.rieno.gadgetsandgizmos.lib.navigation.DockingDeparturePlan;
 import net.createmod.catnip.data.Glob;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -70,6 +73,7 @@ public final class ShipDockRegistry {
     private final MinecraftServer server;
     // Tracked docks
     private final Map<UUID, Dock> docks = new HashMap<>();
+    private final DockLaneAssignments laneAssignments = new DockLaneAssignments(this::laneAssignmentsChanged);
     // Docks indexed by connector
     private final Map<ConnectorKey, Set<UUID>> docksByConnector = new HashMap<>();
     // Tracked unavailable docks
@@ -107,6 +111,43 @@ public final class ShipDockRegistry {
         return INSTANCES.computeIfAbsent(server, ShipDockRegistry::new);
     }
 
+    // The dock owns lane admission; ships and traffic coordination consume the granted geometry
+    public DockTrafficGeometry.Assessment approachLane(ShipDockScheduler.RequestKey owner, Dock dock, Vec3 position,
+            List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles, DockTrafficGeometry.Traffic traffic,
+            boolean reserve, boolean committed){
+        return approachLane(owner, dock, position, hull, obstacles, traffic, reserve, committed, null);
+    }
+
+    public DockTrafficGeometry.Assessment approachLane(ShipDockScheduler.RequestKey owner, Dock dock, Vec3 position,
+            List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles, DockTrafficGeometry.Traffic traffic,
+            boolean reserve, boolean committed, List<AABB> worldHull){
+        if(reserve) return laneAssignments.approach(owner, dock.id(), dock.approachPath(), dock.connectorWorldPosition(),
+                dock.connectorFacing(), dock.connectorUp(), position, hull, obstacles, traffic, committed, server.getTickCount(), worldHull);
+        return laneAssignments.preview(owner, dock.id(), dock.approachPath(), dock.connectorWorldPosition(),
+                dock.connectorFacing(), dock.connectorUp(), position, hull, obstacles, traffic, server.getTickCount());
+    }
+
+    public java.util.Optional<DockingDeparturePlan> departureLane(ShipDockScheduler.RequestKey owner, Dock dock,
+            List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles, DockTrafficGeometry.Traffic traffic, double braking){
+        return departureLane(owner, dock, hull, obstacles, traffic, braking, null);
+    }
+
+    public java.util.Optional<DockingDeparturePlan> departureLane(ShipDockScheduler.RequestKey owner, Dock dock,
+            List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles, DockTrafficGeometry.Traffic traffic, double braking, List<AABB> worldHull){
+        return laneAssignments.departure(owner, dock.id(), dock.approachPath(), dock.connectorWorldPosition(),
+                dock.connectorFacing(), dock.connectorUp(), dock.approach(), hull, obstacles, traffic, braking, server.getTickCount(), worldHull);
+    }
+
+    public void retainLane(ShipDockScheduler.RequestKey owner, boolean committed){ laneAssignments.retain(owner, committed, server.getTickCount()); }
+    public void observeLaneHull(ShipDockScheduler.RequestKey owner, List<AABB> worldHull){ laneAssignments.observeHull(owner, worldHull); }
+    public void releaseLane(ShipDockScheduler.RequestKey owner){ laneAssignments.release(owner); }
+    void expireLanes(){ laneAssignments.expire(server.getTickCount(), ShipControlModuleRuntime::ownsDockLane); }
+    private void laneAssignmentsChanged(UUID dock){
+        ShipControlModuleRuntime.invalidateDockTraffic(dock);
+        ShipDockScheduler.get(server).invalidateDockAccess(dock);
+    }
+    public java.util.Optional<DockLaneAssignments.Assignment> assignedLane(ShipDockScheduler.RequestKey owner){ return laneAssignments.assignment(owner); }
+
     // Finish the shutdown
     public static synchronized void finishShutdown(MinecraftServer server) {
         ShipDockRegistry registry = server == null ? null : INSTANCES.remove(server);
@@ -117,6 +158,7 @@ public final class ShipDockRegistry {
 
     // Clear the runtime state
     private synchronized void clearRuntimeState() {
+        laneAssignments.clear();
         docks.clear();
         docksByConnector.clear();
         unavailableDocks.clear();

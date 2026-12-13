@@ -157,7 +157,7 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         }
         for(var entry : linked.values()){
             if(entry.mode() == ContraptionNetworkLinkerData.LinkMode.SCM) continue;
-            var target = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(entry), entry.mode().discoveryKind(), "", entry.blockId(), entry.label(), entry.subLevelId(), entry.blockPos());
+            var target = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(entry), entry.mode().discoveryKind(), "", entry.blockId(), entry.label(), entry.subLevelId(), entry.blockPos()).withDimension(entry.dimension());
             if(entry.scope().usesFaces()) for(var face : entry.faces()){
                 var data = new CompoundTag(); var faces = new CompoundTag(); faces.putString(target.nodeId(), face.face().getSerializedName());
                 data.put(AdvancedGraphCatalog.DATA_TARGET_FACES_TAG, faces);
@@ -193,7 +193,7 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
         if(controller.isRemoved() || controller.getLevel() == null) throw new IllegalArgumentException("Controller is unavailable");
         Bound target = resolve(name);
         if(target.selected != null){
-            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), target.node, target.selected);
+            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller, target.node, target.selected);
             if(resolved == null || resolved.level().getBlockEntity(resolved.pos()) != target.target || target.target.isRemoved())
                 throw new IllegalArgumentException("Peripheral target is no longer available");
         }
@@ -222,13 +222,19 @@ public final class AccLuaHost implements ScriptHost, ScriptPeripheralNetwork{
     public static ScriptSession preview(AdvancedContraptionControllerBlockEntity controller, UUID id,
             com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage storage){
         var host = new AccLuaHost(controller);
-        return new LuaJScriptSession(id, new ScriptHost(){
+        ScriptHost preview = new ScriptHost(){
             @Override public com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage fileStorage(){ return storage; }
             @Override public List<ScriptDevice> devices(){ return host.devices(); }
+            @Override public List<ScriptDevice> devices(Set<String> excluded){ return host.devices(excluded); }
             @Override public Object[] call(String name, String method, List<Object> args) throws Exception{ return host.call(name, method, args); }
             @Override public long ticks(){ return host.ticks(); }
+            @Override public long dayTicks(){ return host.dayTicks(); }
+            @Override public double[] position(){ return host.position(); }
             @Override public void close(){ host.close(); }
-        });
+        };
+        if(net.neoforged.fml.ModList.get().isLoaded("computercraft"))
+            preview = com.rieno.gadgetsandgizmos.compat.computercraft.ComputerCraftLuaComputer.luaJHost(controller, id, preview);
+        return new LuaJScriptSession(id, preview);
     }
     @Override public com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage fileStorage(){
         try{ return com.rieno.gadgetsandgizmos.lib.control.ComputeResources.storage(controller.getComputeVolumes()); }
@@ -303,8 +309,10 @@ if(block instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBl
 // Consumer integration: addon_AccLuaHost_5
 if(target.target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity display){
             var root = display.networkRoot(); if(root != null) display = root;
-            return new int[]{Math.max(1, (int)Math.round((display.networkWidth() - .3125) * 64 / 6)),
-                    Math.max(1, (int)Math.round((display.networkHeight() - .3125) * 64 / 9))};
+            var size = com.rieno.gadgetsandgizmos.lib.script.ScriptTerminalSize.fromPixels(
+                    display.surfacePixelWidth(), display.surfacePixelHeight(),
+                    com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK / 64.0D);
+            return new int[]{size.width(), size.height()};
         }
 
 if(target.target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity adapter){
@@ -376,7 +384,7 @@ if(block instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity dis
     }
 
     private void add(AdvancedGraphDocument.Node node, ControllerDiscoveryNode selected){
-        var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), node, selected);
+        var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller, node, selected);
         if(resolved == null) return;
         BlockEntity target = resolved.level().getBlockEntity(resolved.pos());
         if(target == null || target == controller || target.isRemoved()) return;
@@ -472,7 +480,7 @@ binding == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(t
     }
     private ScriptStoragePeripherals.Target storage(String name){
         Bound target = resolve(name);
-        var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), target.node, target.selected);
+        var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller, target.node, target.selected);
         if(resolved == null || resolved.level().getBlockEntity(resolved.pos()) != target.target) throw new ScriptException("Storage is no longer available");
         return new ScriptStoragePeripherals.Target(target.target, resolved.side());
     }

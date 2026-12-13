@@ -1329,6 +1329,7 @@ final class ControllerSqliteStore {
             statement.execute("CREATE INDEX IF NOT EXISTS idx_runtime_actions_controller ON runtime_actions(controller_id, active)");
             statement.execute("CREATE INDEX IF NOT EXISTS idx_runtime_actions_linked_block ON runtime_actions(linked_block_id, active)");
         }
+        repairLinkedTargetDimensions(connection);
         // -----------------------------------------------------SCHEMA METADATA---------------------------------------------------
         try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT OR IGNORE INTO schema_meta(key, value) VALUES (?, ?)")) {
@@ -1452,7 +1453,7 @@ final class ControllerSqliteStore {
                 SELECT l.id AS linker_row_id, l.linker_uuid, l.edit_mode, l.target_mode,
                        lb.id AS block_row_id, lb.node_id, lb.block_id, lb.sublevel_id,
                        lb.rel_x, lb.rel_y, lb.rel_z, lb.mode, lb.scope, lb.face,
-                       lb.label, lb.face_label, lb.face_signal_key
+                       lb.label, lb.face_label, lb.face_signal_key, lb.dimension
                 FROM linkers l
                 LEFT JOIN linked_blocks lb ON lb.owner_type = 'linker' AND lb.owner_id = l.id
                 WHERE l.id = ?
@@ -1482,7 +1483,7 @@ final class ControllerSqliteStore {
         Map<String, TargetBuilder> builders = new LinkedHashMap<>();
         try (PreparedStatement statement = connection.prepareStatement("""
                 SELECT node_id, block_id, sublevel_id, rel_x, rel_y, rel_z, mode, scope, face,
-                       label, face_label, face_signal_key
+                       label, face_label, face_signal_key, dimension
                 FROM linked_blocks
                 WHERE owner_type = 'linker' AND owner_id = ?
                 ORDER BY sublevel_id, rel_x, rel_y, rel_z, mode, scope, node_id, face
@@ -1497,6 +1498,34 @@ final class ControllerSqliteStore {
         return buildTargets(builders);
     }
 
+    // Older saves kept the endpoint dimension in its stable id while the database column used the controller's.
+    private static String targetDimension(String stored, String nodeId){
+        int start = nodeId.indexOf("#dim=");
+        int end = start < 0 ? -1 : nodeId.indexOf(';', start + 5);
+        if(end > start){
+            String dimension = nodeId.substring(start + 5, end);
+            if(net.minecraft.resources.ResourceLocation.tryParse(dimension) != null) return dimension;
+        }
+        return nullToEmpty(stored);
+    }
+
+    // Repair old rows once their connection opens so location indexes agree with recovered target references.
+    private static void repairLinkedTargetDimensions(Connection connection) throws SQLException{
+        try(var query = connection.prepareStatement(
+                "SELECT id, node_id, dimension FROM linked_blocks WHERE instr(node_id, '#dim=') > 0");
+            var update = connection.prepareStatement("UPDATE linked_blocks SET dimension = ? WHERE id = ?")){
+            boolean changed = false;
+            try(var rows = query.executeQuery()){
+                while(rows.next()){
+                    String dimension = targetDimension(rows.getString("dimension"), rows.getString("node_id"));
+                    if(dimension.equals(nullToEmpty(rows.getString("dimension")))) continue;
+                    update.setString(1, dimension); update.setString(2, rows.getString("id")); update.addBatch(); changed = true;
+                }
+            }
+            if(changed) update.executeBatch();
+        }
+    }
+
     // Add the target row
     private static void addTargetRow(Map<String, TargetBuilder> builders, ResultSet res) throws SQLException {
         String subLevel = nullToEmpty(res.getString("sublevel_id"));
@@ -1506,11 +1535,12 @@ final class ControllerSqliteStore {
         String blockId = nullToEmpty(res.getString("block_id"));
         String nodeId = nullToEmpty(res.getString("node_id"));
         String label = nullToEmpty(res.getString("label"));
-        String key = nodeId.isBlank()
+        String dimension = targetDimension(res.getString("dimension"), nodeId);
+        String key = dimension + "|" + (nodeId.isBlank()
                 ? subLevel + "|" + pos.asLong() + "|" + mode + "|" + scope + "|" + blockId
-                : nodeId;
+                : nodeId);
         TargetBuilder builder = builders.computeIfAbsent(key, ignored -> new TargetBuilder(
-                pos,
+                dimension, pos,
                 parseUuid(subLevel),
                 blockId,
                 label,
@@ -1540,7 +1570,7 @@ final class ControllerSqliteStore {
                     builder.label,
                     builder.mode,
                     builder.scope,
-                    builder.faces));
+                    builder.faces).withDimension(builder.dimension));
         }
         targets.sort(Comparator
                 .comparing((ContraptionNetworkLinkerData.LinkedTarget target) ->
@@ -1803,7 +1833,7 @@ final class ControllerSqliteStore {
                             sha256("linker:" + linkerId + ":" + nodeId + ":" + face.face().getSerializedName()),
                             "linker", linkerId, linkerId, nodeId, face.face().getSerializedName(),
                             "face_" + target.mode().id(), target.scope().id(), target.mode().id(),
-                            target.blockId(), dimension, target.subLevelId(), target.blockPos(),
+                            target.blockId(), target.dimension().isBlank() ? dimension : target.dimension(), target.subLevelId(), target.blockPos(),
                             target.subLevelId() == null ? target.blockPos() : null,
                             face.face().getSerializedName(), target.label(), face.label(), face.signalKey(), now, now));
                 }
@@ -1813,7 +1843,7 @@ final class ControllerSqliteStore {
                     sha256("linker:" + linkerId + ":" + nodeId),
                     "linker", linkerId, linkerId, nodeId, "",
                     "block_" + target.mode().id(), target.scope().id(), target.mode().id(),
-                    target.blockId(), dimension, target.subLevelId(), target.blockPos(),
+                    target.blockId(), target.dimension().isBlank() ? dimension : target.dimension(), target.subLevelId(), target.blockPos(),
                     target.subLevelId() == null ? target.blockPos() : null,
                     "", target.label(), "", "", now, now));
         }
@@ -1852,7 +1882,7 @@ final class ControllerSqliteStore {
                     sha256("controller:" + controllerId + ":" + section + ":" + portId + ":" + nodeId),
                     "controller", controllerId, null, nodeId, portId,
                     "block_" + mode, reference.subLevelId() == null ? "world" : "sublevel", mode,
-                    blockId, dimension, reference.subLevelId(), reference.blockPos(),
+                    blockId, reference.dimension().isBlank() ? dimension : reference.dimension(), reference.subLevelId(), reference.blockPos(),
                     reference.subLevelId() == null ? reference.blockPos() : null,
                     "", reference.label(), "", "", now, now));
         }
@@ -1893,7 +1923,7 @@ final class ControllerSqliteStore {
                 sha256("controller:" + controllerId + ":" + portId + ":" + nodeId),
                 "controller", controllerId, null, nodeId, portId,
                 "block_" + mode, reference.subLevelId() == null ? "world" : "sublevel", mode,
-                blockId, dimension, reference.subLevelId(), reference.blockPos(),
+                blockId, reference.dimension().isBlank() ? dimension : reference.dimension(), reference.subLevelId(), reference.blockPos(),
                 reference.subLevelId() == null ? reference.blockPos() : null,
                 "", reference.label(), "", "", now, now));
     }
@@ -2267,6 +2297,7 @@ final class ControllerSqliteStore {
 
     // Handle the target builder
     private static final class TargetBuilder {
+        private final String dimension;
         // Target builder position
         private final BlockPos pos;
         // Sub-level id
@@ -2283,12 +2314,13 @@ final class ControllerSqliteStore {
         private final List<ContraptionNetworkLinkerData.LinkedFace> faces = new ArrayList<>();
 
         // Initialize the target builder
-        private TargetBuilder(BlockPos pos,
+        private TargetBuilder(String dimension, BlockPos pos,
                               @Nullable UUID subLevelId,
                               String blockId,
                               String label,
                               ContraptionNetworkLinkerData.LinkMode mode,
                               ContraptionNetworkLinkerData.TargetScope scope) {
+            this.dimension = dimension;
             this.pos = pos == null ? BlockPos.ZERO : pos.immutable();
             this.subLevelId = subLevelId;
             this.blockId = blockId == null ? "" : blockId;

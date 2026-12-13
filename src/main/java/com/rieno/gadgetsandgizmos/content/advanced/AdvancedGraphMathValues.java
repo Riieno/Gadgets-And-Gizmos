@@ -37,13 +37,13 @@ final class AdvancedGraphMathValues {
 
     // Get the vector
     static Vector3 vector(AdvancedGraphDocument.Value val) {
-        CompoundTag data = val == null ? new CompoundTag() : val.payload();
+        CompoundTag data = val == null ? new CompoundTag() : val.readPayload();
         return new Vector3(component(data, "x"), component(data, "y"), component(data, "z"));
     }
 
     // Get the quaternion
     static Quaternion quaternion(AdvancedGraphDocument.Value val) {
-        CompoundTag data = val == null ? new CompoundTag() : val.payload();
+        CompoundTag data = val == null ? new CompoundTag() : val.readPayload();
         return new Quaternion(component(data, "x"), component(data, "y"),
                 component(data, "z"), component(data, "w"));
     }

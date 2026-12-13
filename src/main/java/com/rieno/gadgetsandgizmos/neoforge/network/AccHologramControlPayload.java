@@ -29,10 +29,20 @@ public record AccHologramControlPayload(MenuConfigTarget target, String nodeId, 
             var found = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(player.level(), payload.target().subLevelId(), payload.target().pos());
             if(!(found instanceof AdvancedContraptionControllerBlockEntity controller)
                     || !ShipPermissions.allows(player, controller, ShipPermission.INTERACT)) return;
-            double reach = player.blockInteractionRange();
-            var block = player.pick(reach, 1, false);
-            if(block.getType() != HitResult.Type.MISS) reach = Math.min(reach, player.getEyePosition().distanceTo(block.getLocation()) + .05);
-            var hit = AccHologramWidgetGeometry.pick(controller, player.getEyePosition(), player.getViewVector(1), reach);
+            var eye = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.eye(player);
+            var direction = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.direction(player);
+            double reach = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.range(player);
+            var cursor = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.cursor(player);
+            if(cursor != null && !com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.canUse(player, controller)) return;
+            if(cursor != null){
+                var picked = com.rieno.gadgetsandgizmos.lib.view.ViewInteractionContext.pick(player);
+                if(picked == null || !picked.reference().equals(com.rieno.gadgetsandgizmos.lib.view.ViewReference.of(controller))) return;
+                reach = Math.min(reach, picked.distance() + .05D);
+            }else{
+                var block = player.pick(reach, 1, false);
+                if(block.getType() != HitResult.Type.MISS) reach = Math.min(reach, eye.distanceTo(block.getLocation()) + .05);
+            }
+            var hit = AccHologramWidgetGeometry.pick(controller, eye, direction, reach);
             if(hit == null || !hit.node().id().equals(payload.nodeId()) || !hit.element().getString("InteractionId").equals(payload.interactionId())) return;
             var element = hit.element();
             String type = element.getString("Type"), action = payload.command().getString("Action");

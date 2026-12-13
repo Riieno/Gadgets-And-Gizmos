@@ -39,7 +39,7 @@ public record AdvancedGraphLiveValue(String type, double numberValue,
         textValue = truncate(textValue == null ? "" : textValue);
         entryCount = Math.max(0, entryCount);
         entryTypes = entryTypes == null ? Map.of() : com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder.copy(entryTypes);
-        value = value == null ? null : new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder());
+        value = value == null ? null : value.copy();
     }
 
     public AdvancedGraphLiveValue(String type, double numberValue, boolean booleanValue, String textValue,
@@ -48,13 +48,13 @@ public record AdvancedGraphLiveValue(String type, double numberValue,
             case "number" -> AdvancedGraphDocument.Value.number(numberValue);
             case "boolean" -> AdvancedGraphDocument.Value.bool(booleanValue);
             case "string", "direction", "image" -> new AdvancedGraphDocument.Value(type,
-                    AdvancedGraphDocument.Value.string(textValue == null ? "" : textValue).payload());
+                    AdvancedGraphDocument.Value.string(textValue == null ? "" : textValue).readPayload());
             default -> null;
         });
     }
 
     @Override public AdvancedGraphDocument.Value value(){
-        return value == null ? null : new AdvancedGraphDocument.Value(value.type(), value.payload(), value.entryOrder());
+        return value == null ? null : value.copy();
     }
 
     public AdvancedGraphLiveValue withValue(AdvancedGraphDocument.Value val){
@@ -74,6 +74,8 @@ public record AdvancedGraphLiveValue(String type, double numberValue,
         if (val == null) {
             return new AdvancedGraphLiveValue("", 0.0D, false, "", 0, Map.of());
         }
+        var cached = val.preview();
+        if(cached != null) return cached;
         AdvancedGraphLiveValue display = switch (val.type()) {
             case "number" -> new AdvancedGraphLiveValue(
                     val.type(), val.asNumber(), false, "", 0, Map.of());
@@ -82,22 +84,25 @@ public record AdvancedGraphLiveValue(String type, double numberValue,
             case "string", "direction", "image" -> new AdvancedGraphLiveValue(
                     val.type(), 0.0D, false, val.asString(), 0, Map.of());
             case "target" -> new AdvancedGraphLiveValue(
-                    val.type(), 0.0D, false, val.payload().getString("Label"), 0, Map.of());
+                    val.type(), 0.0D, false, val.readPayload().getString("Label"), 0, Map.of());
             case "widget" -> new AdvancedGraphLiveValue(val.type(), 0.0D, false,
                     com.rieno.gadgetsandgizmos.lib.graph.GraphWidgetValue.summary(GraphRuntime.toLibraryValue(val)),
-                    val.payload().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND).size(), Map.of());
+                    val.readPayload().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND).size(), Map.of());
             default -> new AdvancedGraphLiveValue(
                     val.type(), 0.0D, false,
-                    val.payload().isEmpty() ? val.type() : val.payload().toString(),
-                    "list".equals(val.type()) ? GraphRuntime.listSize(val) : val.payload().size(),
+                    val.readPayload().isEmpty() ? val.type() : com.rieno.gadgetsandgizmos.lib.graph.GraphValuePreview.text(val.readPayload(), MAX_TEXT_LENGTH),
+                    "list".equals(val.type()) ? GraphRuntime.listSize(val) : val.readPayload().size(),
                     entryTypes(val));
         };
-        return display.withValue(val);
+        var result = display.withValue(val);
+        val.preview(result);
+        return result;
     }
 
     // Get the entry types
     private static Map<String, String> entryTypes(AdvancedGraphDocument.Value val) {
-        Map<String, String> outputs = GraphRuntime.splitListOutputTypesFor(val);
+        Map<String, String> outputs = com.rieno.gadgetsandgizmos.lib.graph.GraphValuePreview.entryTypes(
+                val.readPayload(), val.entryOrder().isEmpty() ? val.readPayload().getAllKeys() : val.entryOrder(), MAX_ENTRY_TYPES);
         Map<String, String> res = new LinkedHashMap<>();
         for (String key : outputs.keySet()) {
             if (res.size() >= MAX_ENTRY_TYPES) {

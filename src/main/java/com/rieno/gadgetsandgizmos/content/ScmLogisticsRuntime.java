@@ -41,12 +41,20 @@ public final class ScmLogisticsRuntime{
     private long poolTick = Long.MIN_VALUE;
     private long tick = Long.MIN_VALUE;
     private boolean topologyChanged = true;
+    private int fuelReservePermille = -1;
+    private Map<String, Double> fuelReserveAmounts;
     private final Map<String, ItemStack> fuelItems = new LinkedHashMap<>();
     private final Map<String, FluidStack> fuelFluids = new LinkedHashMap<>();
+    private final com.rieno.gadgetsandgizmos.lib.util.TickSnapshotCache<ShipCargoAutomation.FuelStatus> fuelStatusCache = new com.rieno.gadgetsandgizmos.lib.util.TickSnapshotCache<>();
+    private Set<BlockEntity> resourceOwners = Set.of();
+    private Object poolBindings, poolMap;
+    private long poolRevision = Long.MIN_VALUE, storageRevision = Long.MIN_VALUE, poolRefreshTick = Long.MIN_VALUE;
 
     public ScmLogisticsRuntime(AdvancedContraptionControllerBlockEntity controller){ this.controller = controller; }
 
-    public void invalidate(){ poolTick = Long.MIN_VALUE; topologyChanged = true; burn.reset(); fuelItems.clear(); fuelFluids.clear(); }
+    public void invalidate(){ poolTick = Long.MIN_VALUE; poolBindings = null; poolMap = null; resourceOwners = Set.of(); fuelStatusCache.invalidate(); topologyChanged = true; fuelReservePermille = -1; fuelReserveAmounts = null; burn.reset(); fuelItems.clear(); fuelFluids.clear(); }
+
+    int fuelReservePermille(){ return fuelReservePermille; }
 
     public void tick(){
         if(controller.getLevel() == null || controller.getLevel().isClientSide || !controller.hasShipControlModule()) return;
@@ -56,6 +64,7 @@ public final class ScmLogisticsRuntime{
         tick = now;
         resolve();
         Map<String, Double> before = fuelAmounts(false);
+        fuelStatusCache.invalidate();
         if(topologyChanged){ burn.baseline(now, before); topologyChanged = false; }
         else burn.sample(now, before);
         Pool fuel = pool(Group.FUEL);
@@ -117,10 +126,13 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
         });
         burn.recordConsumption(immediateUse);
         burn.baseline(now, after);
+        // Reuse the existing transfer sample so paused schedules also see refills and depletion.
+        if(!after.equals(fuelReserveAmounts)) fuelStatus(1.0D);
     }
 
     // Capability callbacks and schedule transfers must not count as fuel burn
     public void transferred(){
+        fuelStatusCache.invalidate();
         if(controller.getLevel() != null) burn.baseline(controller.getLevel().getGameTime(), fuelAmounts(false));
     }
 
@@ -170,9 +182,18 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
     private void resolve(){
         if(controller.getLevel() == null) return;
         long now = controller.getLevel().getGameTime();
-        if(poolTick == now) return;
-        poolTick = now;
         LogisticsBindings bindings = controller.getScmConfigurationProfile().logistics();
+        ShipControlMap map = controller.localShipControlMap();
+        long revision = com.rieno.gadgetsandgizmos.lib.discovery.BlockEntityMembership.revision(controller.getLevel());
+        long storage = com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.revision();
+        if(poolTick == now && poolBindings == bindings && poolMap == map && poolRevision == revision && storageRevision == storage) return;
+        poolTick = now;
+        // Foreign capabilities may change without a topology event; only that fallback needs a bounded recheck.
+        if(poolBindings == bindings && poolMap == map && poolRevision == revision && storageRevision == storage
+                && now >= poolRefreshTick && now - poolRefreshTick < 20L) return;
+        poolBindings = bindings; poolMap = map; poolRevision = revision; storageRevision = storage; poolRefreshTick = now;
+        fuelStatusCache.invalidate();
+        Set<BlockEntity> owners = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         Map<BlockEntity, Pool> thrusterAccess = new java.util.IdentityHashMap<>();
         for(Group group : Group.values()){
             if(group == Group.FUEL_CONSUMER) continue;
@@ -183,6 +204,7 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
             for(Endpoint endpoint : bindings.endpoints(group)){
                 BlockEntity be = resolve(endpoint);
                 if(be == null || DockingConnectorAutomation.isDockingConnector(be)) continue;
+                owners.add(be);
                 var root = ContainerStorageIdentity.position(be.getLevel(), be.getBlockPos());
                 String key = endpoint.subLevelId() + ":" + root + ":" + endpoint.face();
                 if(!seen.add(key)) continue;
@@ -203,7 +225,6 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
         }
         Map<String, BlockEntity> selected = new LinkedHashMap<>();
         List<Endpoint> targets = new ArrayList<>(bindings.endpoints(Group.FUEL_CONSUMER));
-        ShipControlMap map = controller.localShipControlMap();
         if(map != null) map.units().forEach(unit -> targets.add(new Endpoint(unit.subLevelId(), unit.blockPosition(), null)));
         List<Pool> accesses = new ArrayList<>();
         for(Endpoint endpoint : targets){
@@ -217,6 +238,7 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
                         : access(consumer, endpoint.face(), true);
                 // End consumer integration: addon_ScmLogisticsRuntime_4
                 if(input.isEmpty()) continue;
+                owners.add(consumer);
                 if(selected.putIfAbsent(key, consumer) == null) accesses.add(input);
             }
         }
@@ -238,6 +260,7 @@ if(consumer instanceof ThrusterBlockEntity thruster) thruster.fuelStorageChanged
         }
         consumerBuffers = List.copyOf(buffers);
         pools.put(Group.FUEL_CONSUMER, combine(accesses));
+        resourceOwners = Set.copyOf(owners);
     }
 
     private BlockEntity resolve(Endpoint endpoint){
@@ -356,6 +379,15 @@ else if(consumer instanceof BlazeBurnerBlockEntity burner && !burner.isCreative(
 
     public ShipCargoAutomation.FuelStatus fuelStatus(double expectedThrottle){
         resolve();
+        long revision = 0L;
+        for(BlockEntity owner : resourceOwners) revision += com.rieno.gadgetsandgizmos.lib.probe.BlockEntityDataChanges.revision(owner);
+        long now = controller.getLevel() == null ? Long.MIN_VALUE : controller.getLevel().getGameTime();
+        return fuelStatusCache.get(new FuelStatusKey(expectedThrottle, revision), now, () -> measureFuelStatus(expectedThrottle));
+    }
+
+    private record FuelStatusKey(double throttle, long revision){}
+
+    private ShipCargoAutomation.FuelStatus measureFuelStatus(double expectedThrottle){
         Map<String, Double> amounts = fuelAmounts(false);
         Map<String, Double> capacities = fuelAmounts(true);
         Map<String, Double> fallback = new HashMap<>();
@@ -409,9 +441,13 @@ else if(consumer instanceof BlazeBurnerBlockEntity burner && !burner.isCreative(
         }
         if(required.isEmpty()) required.addAll(amounts.keySet());
         double remaining = burn.remainingTicks(amounts, fallback, required);
-        if(capacities.isEmpty() && !consumers.isEmpty()) return new ShipCargoAutomation.FuelStatus(0, 1, 0, infinite, 0);
-        return new ShipCargoAutomation.FuelStatus(capacities.isEmpty() ? 0.0D : fraction,
+        ShipCargoAutomation.FuelStatus status = capacities.isEmpty() && !consumers.isEmpty()
+                ? new ShipCargoAutomation.FuelStatus(0, 1, 0, infinite, 0)
+                : new ShipCargoAutomation.FuelStatus(capacities.isEmpty() ? 0.0D : fraction,
                 capacities.isEmpty() ? 0.0D : 1.0D, Double.isFinite(remaining) && remaining > 0 ? fraction / remaining : 0.0D, infinite, remaining);
+        fuelReservePermille = AdvancedContraptionControllerBlockEntity.scmFuelPermille(status);
+        fuelReserveAmounts = amounts;
+        return status;
     }
 
     public int exchange(Pool dock, Group group, boolean pickup, Predicate<ItemStack> items,

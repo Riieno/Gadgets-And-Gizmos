@@ -167,6 +167,8 @@ public final class CTItems {
     @Nullable
     public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE = AccContentRegistry.SHIP_CONTROL_MODULE_ITEM;
     public static final java.util.Map<String, DeferredItem<com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem>> COMPUTE_UPGRADES = ComputeModuleUpgrades.register(REGISTRAR);
+    public static final DeferredItem<Item> ENDER_LINK = register("ender_link",
+            () -> new com.rieno.gadgetsandgizmos.content.EnderLinkItem(new Item.Properties().stacksTo(1)));
     @Nullable
     public static final DeferredItem<BlockItem> COMPUTE_MODULE = CTBlocks.COMPUTE_MODULE == null ? null
             : register("compute_module", () -> new com.rieno.gadgetsandgizmos.content.ComputeModuleBlockItem(CTBlocks.COMPUTE_MODULE.get(), new Item.Properties()));

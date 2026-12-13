@@ -129,7 +129,7 @@ final class ControllerCreateSchematicData{
                 var selectedFaces = target.faces().stream().map(face -> new ContraptionNetworkLinkerData.LinkedFace(
                         faces.apply(face.face()), face.label(), face.signalKey())).toList();
                 var next = new ContraptionNetworkLinkerData.LinkedTarget(positions.apply(target.blockPos()), destId,
-                        target.blockId(), target.label(), target.mode(), target.scope(), selectedFaces);
+                        target.blockId(), target.label(), target.mode(), target.scope(), selectedFaces).withDimension(target.dimension());
                 ids.put(ContraptionNetworkLinkerData.nodeIdForTarget(target), ContraptionNetworkLinkerData.nodeIdForTarget(next));
             }
         }

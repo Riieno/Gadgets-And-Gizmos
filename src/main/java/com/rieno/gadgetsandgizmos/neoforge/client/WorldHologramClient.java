@@ -124,6 +124,12 @@ public final class WorldHologramClient{
     // Rendering follows the mounting sublevel while sampling remains in the root world
     public static void render(WorldHologramProjectorBlockEntity projector, PoseStack poses, MultiBufferSource buffers, float partialTicks){
         if(HologramRenderScope.isActive()) return;
+        try(var state = com.rieno.gadgetsandgizmos.lib.client.render.RenderDrawScope.enter()){
+            renderProjection(projector, poses, buffers, partialTicks);
+        }
+    }
+
+    private static void renderProjection(WorldHologramProjectorBlockEntity projector, PoseStack poses, MultiBufferSource buffers, float partialTicks){
         var mc = Minecraft.getInstance();
         if(mc.level == null || mc.player == null) return;
         Projection projection = PROJECTIONS.computeIfAbsent(projector, ignored -> new Projection(projector));

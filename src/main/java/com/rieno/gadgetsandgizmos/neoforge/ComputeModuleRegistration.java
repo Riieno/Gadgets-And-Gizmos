@@ -39,7 +39,7 @@ public final class ComputeModuleRegistration{
         if(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER != null) blocks.add(CTBlocks.CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER.get());
         event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, (level, pos, state, entity, side) -> {
             var module = com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity.find(level, pos);
-            return module != null && module.overclockSettings().enabled() ? module.thermalState().energyInput() : null;
+            return module != null && (module.overclockSettings().enabled() || module.hasEnderLink()) ? module.thermalState().energyInput() : null;
         }, blocks.toArray(net.minecraft.world.level.block.Block[]::new));
         event.registerBlock(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, (level, pos, state, entity, side) -> {
             var module = com.rieno.gadgetsandgizmos.content.ComputeModuleBlockEntity.find(level, pos);

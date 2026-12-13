@@ -55,11 +55,15 @@ public final class CreateThrustersNeoForge {
         CTConfigs.register(modContainer);
         com.rieno.gadgetsandgizmos.lib.tutorial.TutorialCommands.addRoot("gizmos");
         com.rieno.gadgetsandgizmos.lib.config.ConfigScreenLabels.register(CreateThrusters.MOD_ID);
-        if(net.neoforged.fml.ModList.get().isLoaded("simulated"))
+        if(net.neoforged.fml.ModList.get().isLoaded("simulated")){
             com.rieno.gadgetsandgizmos.lib.compat.simulated.DockingConnectorEvents.registerBeforeUndock(
                     net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "scm"),
                     connector -> com.rieno.gadgetsandgizmos.content.ShipControlModuleRuntime.closeDockDoorsBeforeUndocking(
                             (dev.simulated_team.simulated.content.blocks.docking_connector.DockingConnectorBlockEntity) connector));
+            com.rieno.gadgetsandgizmos.lib.compat.simulated.DockingConnectorEvents.registerOccupancy(
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "scm"),
+                    com.rieno.gadgetsandgizmos.content.DockingConnectorAutomation::publishOccupancy);
+        }
         com.rieno.gadgetsandgizmos.content.AccServerEvents.register();
         com.rieno.gadgetsandgizmos.lib.compat.OptionalModules.registerSubscribers(modEventBus, false, "/META-INF/createthrusters/modules.properties");
         com.rieno.gadgetsandgizmos.compat.createpropulsion.PropulsionDyeCompatibility.register();

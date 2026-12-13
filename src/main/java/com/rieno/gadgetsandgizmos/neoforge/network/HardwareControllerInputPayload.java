@@ -123,9 +123,13 @@ public record HardwareControllerInputPayload(Target target, BlockPos pos, UUID s
             }
             switch (payload.target()) {
                 case BLOCK -> {
-                    AnalogueContraptionControllerBlockEntity controller = SimulatedHelper.findBlockEntity(
-                            player.level(), payload.subLevelId(), payload.pos(),
-                            AnalogueContraptionControllerBlockEntity.class);
+                    AnalogueContraptionControllerBlockEntity controller = player.containerMenu instanceof AnalogueContraptionControllerMenu open
+                            && Objects.equals(open.getContentPos(), payload.pos()) && Objects.equals(open.getContentSubLevelId(), payload.subLevelId())
+                            ? open.getMenuConfigTargetBlockEntity()
+                            : com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions.resolve(player,
+                            payload.pos(), payload.subLevelId(), AnalogueContraptionControllerBlockEntity.class);
+                    if(controller == null) controller = SimulatedHelper.findBlockEntity(player.level(), payload.subLevelId(),
+                            payload.pos(), AnalogueContraptionControllerBlockEntity.class);
                     boolean openMenuTarget = player.containerMenu instanceof AnalogueContraptionControllerMenu menu
                             && Objects.equals(menu.getContentPos(), payload.pos())
                             && Objects.equals(menu.getContentSubLevelId(), payload.subLevelId());

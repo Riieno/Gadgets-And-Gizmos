@@ -139,6 +139,7 @@ public final class AnalogueContraptionControllerClientHandler {
                     && payload.scmTelemetry() != null) {
                 advanced.applyClientScmControlTelemetry(payload.scmTelemetry());
             }
+            if(controller instanceof AdvancedContraptionControllerBlockEntity advanced) advanced.applyClientScmFuelReserve(payload.fuelPermille());
         }
     }
 
@@ -458,9 +459,8 @@ if (!com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.isM
             return;
         }
 
-        AnalogueContraptionControllerBlockEntity controller = SimulatedHelper.findBlockEntity(
+        AnalogueContraptionControllerBlockEntity controller = activeControllerRemote ? activeController : SimulatedHelper.findBlockEntity(
             minecraft.level, activeControllerSubLevelId, activeControllerPos, AnalogueContraptionControllerBlockEntity.class);
-        if(controller == null && activeControllerRemote) controller = activeController;
         if (controller == null) {
             stopInteractMode(false);
             return;
@@ -567,9 +567,8 @@ if (!com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.isM
     public static void startRemoteInteractMode(BlockPos pos, UUID subLevelId) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null || pos == null) return;
-        AnalogueContraptionControllerBlockEntity controller = SimulatedHelper.findBlockEntity(
-                minecraft.level, subLevelId, pos, AnalogueContraptionControllerBlockEntity.class);
-        if(controller == null && minecraft.player.containerMenu instanceof AdvancedContraptionControllerMenu menu
+        AnalogueContraptionControllerBlockEntity controller = null;
+        if(minecraft.player.containerMenu instanceof AdvancedContraptionControllerMenu menu
                 && pos.equals(menu.getContentPos()) && java.util.Objects.equals(subLevelId, menu.getContentSubLevelId()))
             controller = menu.getMenuConfigTargetBlockEntity();
         if(controller == null) controller = resolveAdvancedController(pos, subLevelId);
@@ -587,12 +586,15 @@ if (!com.rieno.gadgetsandgizmos.content.LecternPortableContraptionController.isM
     public static AdvancedContraptionControllerBlockEntity resolveAdvancedController(BlockPos pos, UUID subLevelId){
         Minecraft minecraft = Minecraft.getInstance();
         if(minecraft.level == null || pos == null) return null;
-        AdvancedContraptionControllerBlockEntity live = SimulatedHelper.findBlockEntity(
-                minecraft.level, subLevelId, pos, AdvancedContraptionControllerBlockEntity.class);
-        if(live != null) return live;
+        if(minecraft.player != null && minecraft.player.containerMenu instanceof AdvancedContraptionControllerMenu menu
+                && pos.equals(menu.getContentPos()) && java.util.Objects.equals(subLevelId, menu.getContentSubLevelId()))
+            return menu.getMenuConfigTargetBlockEntity();
         if(activeControllerRemote && pos.equals(activeControllerPos)
                 && java.util.Objects.equals(subLevelId, activeControllerSubLevelId)
                 && activeController instanceof AdvancedContraptionControllerBlockEntity advanced) return advanced;
+        AdvancedContraptionControllerBlockEntity live = SimulatedHelper.findBlockEntity(
+                minecraft.level, subLevelId, pos, AdvancedContraptionControllerBlockEntity.class);
+        if(live != null) return live;
         if(AdvancedControllerGraphSnapshotPayload.latestClientSnapshot(pos, subLevelId) == null) return null;
         AdvancedContraptionControllerBlockEntity snapshot = remoteControllers.resolve(minecraft.level, subLevelId, pos, () -> {
             var be = new AdvancedContraptionControllerBlockEntity(pos,

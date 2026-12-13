@@ -1321,6 +1321,8 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
         return Mth.clamp(Math.signum(val), -1.0F, 1.0F);
     }
 
+    public void refreshBearingOffset(){ heads.values().forEach(state -> state.assembly.releaseJoint()); }
+
     // Get the graph readable data
     @Override
     public Map<String, String> graphReadableData() {
@@ -1685,6 +1687,7 @@ public class AileronBearingBlockEntity extends KineticBlockEntity implements Ass
     // Add the goggle tooltip
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.addTooltip(this, tooltip);
         tooltip.add(CTTooltipHelper.title(Component.translatable("block.createthrusters.aileron_bearing")));
         tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.aileron_bearing.head_mode"),
                 CTTooltipHelper.value(getHeadMode().serializedName(), ChatFormatting.AQUA)));

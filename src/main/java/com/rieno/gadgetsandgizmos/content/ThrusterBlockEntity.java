@@ -289,6 +289,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
         // Handle the contents changed event
         @Override
         protected void onContentsChanged(int slot) {
+            if(applyingSavedData) return;
             if (suppressInventoryModeSync) {
                 setChanged();
                 return;
@@ -340,6 +341,9 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     private volatile List<ThrusterBlockEntity> clusterMembers = List.of(this);
     private BlockPos clientClusterController;
     private int clusterSizeX = 1, clusterSizeY = 1, clusterSizeZ = 1;
+    private final com.rieno.gadgetsandgizmos.lib.util.KeyedCache<ClientClusterKey, List<ThrusterBlockEntity>> clientClusterCache =
+            new com.rieno.gadgetsandgizmos.lib.util.KeyedCache<>();
+    private record ClientClusterKey(Level level, BlockPos origin, int x, int y, int z, long revision){}
     private int syncedClusterSize = 1;
     private List<SharedCapacityFluidTank> clusterTanks = List.of(fuelTank);
     private List<LongEnergyStorage> clusterEnergyStores = List.of(CombinedEnergyStorage.adapt(energyStorage));
@@ -560,6 +564,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     private ExhaustParticleStyle solidFuelParticleStyle = ExhaustParticleStyle.DEFAULT;
     // Tracks whether suppress inventory mode sync is set
     private boolean suppressInventoryModeSync;
+    private boolean applyingSavedData;
     // Minimum throttle
     private float minThrottle = 0.0f;
     // Maximum throttle
@@ -730,11 +735,18 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Update the client
     private void tickClient() {
         if(clientClusterController == null || clientClusterController.equals(worldPosition)){
-            List<ThrusterBlockEntity> members = new ArrayList<>();
-            for(int x=0;x<clusterSizeX;x++) for(int y=0;y<clusterSizeY;y++) for(int z=0;z<clusterSizeZ;z++){
-                BlockPos pos=worldPosition.offset(x,y,z);
-                if(level.isLoaded(pos) && level.getBlockEntity(pos) instanceof ThrusterBlockEntity member) members.add(member);
-            }
+            var key = new ClientClusterKey(level,worldPosition,clusterSizeX,clusterSizeY,clusterSizeZ,
+                    com.rieno.gadgetsandgizmos.lib.discovery.BlockEntityMembership.revision(level));
+            List<ThrusterBlockEntity> members = clientClusterCache.get(key, () -> {
+                List<ThrusterBlockEntity> found = new ArrayList<>();
+                for(int x=0;x<clusterSizeX;x++) for(int y=0;y<clusterSizeY;y++) for(int z=0;z<clusterSizeZ;z++){
+                    BlockPos pos=worldPosition.offset(x,y,z);
+                    var target = pos.equals(worldPosition) ? this
+                            : com.rieno.gadgetsandgizmos.lib.access.LoadedBlockEntities.get(level,pos);
+                    if(target instanceof ThrusterBlockEntity member && !member.isRemoved()) found.add(member);
+                }
+                return List.copyOf(found);
+            });
             if(!members.isEmpty() && !clusterMembers.equals(members)){
                 clusterMembers = List.copyOf(members);
                 clusterTanks = members.stream().map(member -> member.fuelTank).toList();
@@ -778,7 +790,8 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
         if (updateAirFlow) {
             updateAirFlow = false;
-            airCurrent.rebuild();
+            if(!clientSide || isParticleFiltered()
+                    || !com.rieno.gadgetsandgizmos.lib.create.AirCurrentVisuals.refresh(airCurrent)) airCurrent.rebuild();
             clearOcclusionCache();
         }
 
@@ -1205,6 +1218,7 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
 
     // Persist redistributed fuel and use the normal throttled client update.
     public void fuelStorageChanged(){
+        if(applyingSavedData) return;
         markTickStateChanged(true);
         var root = getClusterController();
         if(root != this) root.markTickStateChanged(true);
@@ -3775,6 +3789,14 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
     // Read the thruster
     @Override
     protected void read(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket) {
+        boolean previous = applyingSavedData;
+        applyingSavedData = true;
+        try{
+            readStoredData(tag, provider, clientPacket);
+        }finally{ applyingSavedData = previous; }
+    }
+
+    private void readStoredData(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider, boolean clientPacket){
         super.read(tag, provider, clientPacket);
         if(clientPacket){
             clientClusterController = tag.contains("ThrusterClusterController") ? BlockPos.of(tag.getLong("ThrusterClusterController")) : worldPosition;
@@ -4130,6 +4152,12 @@ public class ThrusterBlockEntity extends SmartBlockEntity implements com.rieno.g
                 break;
             }
             if(!level.isLoaded(worldPosition.relative(side))) continue;
+            if(level.getBlockEntity(worldPosition.relative(side)) instanceof ThrusterBlockEntity adjacent && adjacent.isFocusedMode()){
+                var owner = adjacent.getClusterController();
+                if(owner == getClusterController()) continue;
+                remaining -= com.rieno.gadgetsandgizmos.lib.power.EnergyTransfer.balance(owner.getEnergyStorage(), energyStorage, remaining);
+                continue;
+            }
             IEnergyStorage src = level.getCapability(Capabilities.EnergyStorage.BLOCK,
                     worldPosition.relative(side), side.getOpposite());
             if (src == null || !src.canExtract()) {

@@ -70,7 +70,8 @@ public record AnalogueContraptionControllerKeyPayload(BlockPos pos, UUID subLeve
             AnalogueContraptionControllerBlockEntity controller = controllerFromOpenMenu(ctx, payload);
             boolean openMenuTarget = controller != null;
             if (controller == null) {
-                controller = SimulatedHelper.findBlockEntity(
+                controller = DiagnosticTabletRemoteSessions.resolve(player, payload.pos(), payload.subLevelId(), AnalogueContraptionControllerBlockEntity.class);
+                if(controller == null) controller = SimulatedHelper.findBlockEntity(
                         ctx.player().level(), payload.subLevelId(), payload.pos(), AnalogueContraptionControllerBlockEntity.class);
             }
             if (controller == null) {

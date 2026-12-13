@@ -10,7 +10,7 @@ public final class Nfc extends PaintedBlockInspectorRenderer{
 
     @Override protected void inspect(TabletAppClientContext ctx){
         if(ctx.ui().placed()) ctx.refresh().run();
-        else ctx.actions().send("begin_reader", "nfc_scan");
+        else ctx.ui().beginReader("nfc_scan");
     }
 
     @Override protected void signal(TabletAppClientContext ctx, int val){ ctx.actions().send("nfc_signal", Integer.toString(val)); }

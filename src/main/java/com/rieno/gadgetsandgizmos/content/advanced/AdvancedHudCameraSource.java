@@ -80,9 +80,9 @@ public final class AdvancedHudCameraSource{
         String port = AdvancedHudElementBinding.port(elm, PROPERTY);
         AdvancedGraphDocument.Value val = port.isBlank() || values == null ? null : values.apply(port);
         return GraphTargetSelection.resolveNamedBinding(elm.getCompound(PROPERTY),
-                val == null ? null : val.type(), val == null ? null : val.payload(), name -> {
+                val == null ? null : val.type(), val == null ? null : val.readPayload(), name -> {
             var target = names.apply(name);
-            return target == null ? null : GraphTargetSelection.resolveBinding(null, target.type(), target.payload());
+            return target == null ? null : GraphTargetSelection.resolveBinding(null, target.type(), target.readPayload());
         });
     }
 
@@ -150,10 +150,10 @@ public final class AdvancedHudCameraSource{
         if("boolean".equals(command.type())) return command.asBoolean() && open(controller, player, node, elm, values);
         if(!"map".equals(command.type())) return false;
         ViewControlAction action;
-        try{ action = ViewControlAction.valueOf(command.payload().getString("Action")); }
+        try{ action = ViewControlAction.valueOf(command.readPayload().getString("Action")); }
         catch(IllegalArgumentException err){ return false; }
         return apply(controller, player, node, elm, values, action,
-                ViewControlInput.fromTag(command.payload().getCompound("Input")));
+                ViewControlInput.fromTag(command.readPayload().getCompound("Input")));
     }
 
     // Authorize every overlay command against the current visible element and graph input

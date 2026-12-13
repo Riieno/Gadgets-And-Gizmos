@@ -70,6 +70,7 @@ final class AdvancedGraphOutputDelta {
             outputState.currentValues.clear();
         }
         desiredValues.forEach((port, desired) -> {
+            outputState.desiredValues.put(port, desired);
             if (AdvancedContraptionControllerBlockEntity.GRAPH_RAW_DIRECT_SIGNAL_PORT.equals(port)) {
                 return;
             }
@@ -101,6 +102,32 @@ final class AdvancedGraphOutputDelta {
         return changed;
     }
 
+    // Drop removed or recompiled output nodes at graph lifecycle boundaries.
+    static synchronized void retainNodes(AdvancedContraptionControllerBlockEntity controller,
+            java.util.function.Predicate<AdvancedGraphDocument.Node> active){
+        ControllerOutputState state = OUTPUT_STATES.get(controller);
+        if(state != null) state.nodes.values().removeIf(node -> !active.test(node.node)
+                || node.targetSignature != writeTargetSignature(node.node));
+    }
+
+    // Restore the latest requested endpoint values, including writes attempted while unavailable.
+    // The applied runtime supplies node membership; draft and removed outputs cannot be replayed.
+    static synchronized void replay(AdvancedContraptionControllerBlockEntity controller,
+            java.util.function.Predicate<AdvancedGraphDocument.Node> active){
+        retainNodes(controller, active);
+        ControllerOutputState state = OUTPUT_STATES.get(controller);
+        if(state == null) return;
+        for(NodeOutputState output : state.nodes.values()){
+            if(output.desiredValues.isEmpty()) continue;
+            Set<String> ports = new LinkedHashSet<>(output.desiredValues.keySet());
+            ports.remove(AdvancedContraptionControllerBlockEntity.GRAPH_RAW_DIRECT_SIGNAL_PORT);
+            if(ports.isEmpty()) continue;
+            output.currentValues.clear(); output.sampledGameTime = Long.MIN_VALUE;
+            if(controller.setGraphTargetData(output.node, ports, output.desiredValues::get))
+                recordApplied(controller, output.node, ports, output.desiredValues);
+        }
+    }
+
     // Record the applied
     static synchronized void recordApplied(AdvancedContraptionControllerBlockEntity controller,
                                            AdvancedGraphDocument.Node node,
@@ -114,6 +141,7 @@ final class AdvancedGraphOutputDelta {
             state.currentValues.clear();
         }
         NodeOutputState outputState = outputState(controllerState, node);
+        outputState.desiredValues.putAll(desiredValues);
         if (ports.contains("direct_signal")) {
             outputState.lastAppliedRaw = desiredValues.get(
                     AdvancedContraptionControllerBlockEntity.GRAPH_RAW_DIRECT_SIGNAL_PORT);
@@ -162,6 +190,7 @@ final class AdvancedGraphOutputDelta {
         if (outputState.node != node || outputState.targetSignature != targetSignature) {
             outputState.node = node;
             outputState.targetSignature = targetSignature;
+            outputState.desiredValues.clear();
             outputState.lastAppliedValues.clear();
             outputState.lastAppliedRaw = null;
             outputState.sampledGameTime = Long.MIN_VALUE;
@@ -195,6 +224,8 @@ final class AdvancedGraphOutputDelta {
         private long sampledGameTime = Long.MIN_VALUE;
         // Current values
         private final Map<String, AdvancedGraphDocument.Value> currentValues = new HashMap<>();
+        // Latest requested values survive an unavailable target without copying the graph.
+        private final Map<String, AdvancedGraphDocument.Value> desiredValues = new java.util.LinkedHashMap<>();
         // Last applied values
         private final Map<String, AdvancedGraphDocument.Value> lastAppliedValues = new HashMap<>();
         private AdvancedGraphDocument.Value lastAppliedRaw;
@@ -217,6 +248,6 @@ final class AdvancedGraphOutputDelta {
         if ("number".equals(current.type())) {
             return Math.abs(current.asNumber() - desired.asNumber()) <= NUMBER_EPSILON;
         }
-        return current.payload().equals(desired.payload());
+        return current.readPayload().equals(desired.readPayload());
     }
 }

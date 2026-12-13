@@ -1,11 +1,34 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "pattern": ["CCC", "CVC", "CBC"],
-  "key": {
-    "C": { "item": "createthrusters:blackstone_alloy" },
-    "B": { "item": "createthrusters:andesite_cable" },
-    "V": { "item": "create:item_vault" }
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "createthrusters:smart_vault"
   },
-  "result": { "id": "createthrusters:smart_battery", "count": 1 }
+  "loops": 1,
+  "results": [
+    {
+      "chance": 80.0,
+      "id": "createthrusters:smart_battery"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "createthrusters:smart_vault"
+        },
+        {
+          "item": "createthrusters:andesite_cable"
+        }
+      ],
+      "results": [
+        {
+          "id": "createthrusters:smart_vault"
+        }
+      ]
+    }
+  ],
+  "transitional_item": {
+    "id": "createthrusters:smart_vault"
+  }
 }

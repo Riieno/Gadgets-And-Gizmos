@@ -53,7 +53,7 @@ public final class DiagnosticTabletGuiProjection {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    private static final long FRAME_INTERVAL_MILLIS = 50L;
+    private static final long FRAME_INTERVAL_MILLIS = 100L;
     private static final long SESSION_TIMEOUT_MILLIS = 5_000L;
     private static final AtomicInteger TEXTURE_IDS = new AtomicInteger();
     private static final ResourceLocation CONTAINER_PREVIEW = ResourceLocation.fromNamespaceAndPath(
@@ -96,7 +96,8 @@ public final class DiagnosticTabletGuiProjection {
         if(session.lastFrame != 0L && !session.visibility.isVisible()){
             return draw(session, surface, false, poseStack, buffers);
         }
-        int fingerprint = DiagnosticTabletData.toTag(tablet.state()).toString().hashCode();
+        int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, tablet,
+                () -> tablet.state().hashCode());
         if (!session.prepare(() -> DiagnosticTabletScreen.projectionBlock(tablet),
                 fingerprint, tablet)) return false;
         return draw(session, surface, false, poseStack, buffers);
@@ -133,7 +134,7 @@ public final class DiagnosticTabletGuiProjection {
         session.lastUse = Util.getMillis();
         boolean handled = session.screen.mouseClicked(x * DiagnosticTabletScreen.projectionWidth(),
                 y * DiagnosticTabletScreen.projectionHeight(), 0);
-        if(handled) session.lastFrame = 0L;
+        if(handled){ session.lastFrame = 0L; session.stateCache.invalidate(); }
         return handled;
     }
 
@@ -146,7 +147,8 @@ public final class DiagnosticTabletGuiProjection {
         if (tablet == null || minecraft.player == null || minecraft.level == null) return false;
         Session session = BLOCK_SESSIONS.computeIfAbsent(tablet, ignored -> new Session());
         if(session.lastFrame == 0L || session.visibility.isVisible()){
-            int fingerprint = DiagnosticTabletData.toTag(tablet.state()).toString().hashCode();
+            int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, tablet,
+                () -> tablet.state().hashCode());
             if(!session.prepare(() -> DiagnosticTabletScreen.projectionBlock(tablet), fingerprint, tablet)) return false;
         }
         long now = Util.getMillis();
@@ -178,7 +180,8 @@ public final class DiagnosticTabletGuiProjection {
         Minecraft minecraft = Minecraft.getInstance();
         if (tablet == null || minecraft.player == null) return false;
         Session session = BLOCK_SESSIONS.computeIfAbsent(tablet, ignored -> new Session());
-        int fingerprint = DiagnosticTabletData.toTag(tablet.state()).toString().hashCode();
+        int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, tablet,
+                () -> tablet.state().hashCode());
         if (!session.prepare(() -> DiagnosticTabletScreen.projectionBlock(tablet), fingerprint, tablet)) {
             return false;
         }
@@ -186,7 +189,7 @@ public final class DiagnosticTabletGuiProjection {
         boolean handled = session.screen.mouseClicked(
                 Mth.clamp(normalizedX, 0.0D, 1.0D) * DiagnosticTabletScreen.projectionWidth(),
                 Mth.clamp(normalizedY, 0.0D, 1.0D) * DiagnosticTabletScreen.projectionHeight(), 0);
-        if (handled) session.lastFrame = 0L;
+        if(handled){ session.lastFrame = 0L; session.stateCache.invalidate(); }
         return handled;
     }
 
@@ -200,10 +203,13 @@ public final class DiagnosticTabletGuiProjection {
         if(session.lastFrame != 0L && !session.visibility.isVisible()){
             return draw(session, DiagnosticTabletSurface.screen(Direction.UP), true, poseStack, buffers);
         }
-        DiagnosticTabletData.State state = DiagnosticTabletData.read(stack);
-        int fingerprint = DiagnosticTabletData.toTag(state).toString().hashCode();
+        int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, stack,
+                () -> {
+                    session.itemState = DiagnosticTabletData.read(stack);
+                    return session.itemState.hashCode();
+                });
         if (!session.prepare(() -> DiagnosticTabletScreen.projectionItem(hand, stack),
-                fingerprint, state.tabletId() == null ? stack : state.tabletId())) return false;
+                fingerprint, session.itemState.tabletId() == null ? stack : session.itemState.tabletId())) return false;
         return draw(session, DiagnosticTabletSurface.screen(Direction.UP), true, poseStack, buffers);
     }
 
@@ -216,7 +222,8 @@ public final class DiagnosticTabletGuiProjection {
         if (point == null) return false;
 
         Session session = BLOCK_SESSIONS.computeIfAbsent(tablet, ignored -> new Session());
-        int fingerprint = DiagnosticTabletData.toTag(tablet.state()).toString().hashCode();
+        int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, tablet,
+                () -> tablet.state().hashCode());
         if (!session.prepare(() -> DiagnosticTabletScreen.projectionBlock(tablet),
                 fingerprint, tablet)) return false;
         session.lastUse = Util.getMillis();
@@ -225,6 +232,7 @@ public final class DiagnosticTabletGuiProjection {
                 point.y() * DiagnosticTabletScreen.projectionHeight(), mouseButton);
         if (handled) {
             session.lastFrame = 0L;
+            session.stateCache.invalidate();
         }
         return handled;
     }
@@ -252,11 +260,11 @@ public final class DiagnosticTabletGuiProjection {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null) return;
         long now = Util.getMillis();
-        renderFrames(BLOCK_SESSIONS, now,
-                evt.getPartialTick().getGameTimeDeltaPartialTick(true));
-        renderFrames(CONTAINER_SESSIONS, now, evt.getPartialTick().getGameTimeDeltaPartialTick(true));
-        renderFrames(ITEM_SESSIONS, now,
-                evt.getPartialTick().getGameTimeDeltaPartialTick(true));
+        FramebufferGuiRenderer.batch(() -> {
+            renderFrames(BLOCK_SESSIONS, now, evt.getPartialTick().getGameTimeDeltaPartialTick(true));
+            renderFrames(CONTAINER_SESSIONS, now, evt.getPartialTick().getGameTimeDeltaPartialTick(true));
+            renderFrames(ITEM_SESSIONS, now, evt.getPartialTick().getGameTimeDeltaPartialTick(true));
+        });
     }
 
     // Update the diagnostic tablet gui projection
@@ -359,6 +367,9 @@ public final class DiagnosticTabletGuiProjection {
     // Track the active session
     private static final class Session {
         private final DisplayFrameDemand demand = new DisplayFrameDemand();
+        private final com.rieno.gadgetsandgizmos.lib.client.render.GuiStateCache stateCache =
+                new com.rieno.gadgetsandgizmos.lib.client.render.GuiStateCache();
+        private DiagnosticTabletData.State itemState;
         private boolean container;
         private final RenderSurfaceVisibility visibility = new RenderSurfaceVisibility();
         private final ViewSceneRequests feeds = new ViewSceneRequests();

@@ -89,6 +89,7 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
     // Check if this should apply mixin
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if(mixinClassName.endsWith(".SwivelBearingLinkShapeMixin")) return MixinCompatibility.canApply(targetClassName, "simulated", "create");
         if(mixinClassName.endsWith(".ComputeModuleCreateContractsMixin") || mixinClassName.endsWith(".ComputeModuleBlockCreateContractsMixin"))
             return MixinCompatibility.isModLoaded("create");
         if(mixinClassName.endsWith(".ComputeModuleBlockSableContractsMixin")) return MixinCompatibility.isModLoaded("sable");

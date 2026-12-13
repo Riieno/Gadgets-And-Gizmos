@@ -39,6 +39,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     private Target selected;
     // The berth this ship stays locked to after its operation ends, such as when ship control resets, until it departs
     private Choice berth;
+    private UUID exactDock;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -54,9 +55,13 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     }
 
     boolean start(String id, String name, double requestedSpeed){
+        return start(id, name, requestedSpeed, com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission.REFRESH);
+    }
+    boolean start(String id, String name, double requestedSpeed, com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission submission){
         String requested = name == null ? "" : name.trim();
         double nextSpeed = Double.isFinite(requestedSpeed) ? Math.max(0.01D, Math.min(1.0D, requestedSpeed)) : 0.35D;
-        if(handles(id, "ship_dock") && requested.equalsIgnoreCase(operation.name())
+        if(submission == com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission.REFRESH
+                && handles(id, "ship_dock") && requested.equalsIgnoreCase(operation.name())
                 && (operation.pending() || operation.complete())){
             if(speed != nextSpeed){
                 speed = nextSpeed;
@@ -76,6 +81,37 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         runtime.beginNamedDockMovement(movementId("approach"));
         operation.tick(tickTime());
         return operation.pending() || operation.complete();
+    }
+
+    boolean startAt(String id, ShipDockRegistry.Dock dock, double requestedSpeed){
+        exactDock = dock.id();
+        try{ return start(id, dock.name(), requestedSpeed); }
+        finally{ exactDock = null; }
+    }
+
+    boolean canRefuelAt(ShipDockRegistry.Dock dock){ return choices(dock).stream().anyMatch(this::fuelChoice); }
+
+    private boolean fuelChoice(Choice choice){
+        var connector = controller.getShipDockingConnector(choice.shipIndex);
+        if(connector == null) return false;
+        var group = controller.getScmDockingConnectorGroup(connector.subLevelId(), connector.blockPosition());
+        if(group != ScmConfigurationProfile.DockingConnectorGroup.ANY && group != ScmConfigurationProfile.DockingConnectorGroup.FUEL) return false;
+        var dock = choice.dock;
+        var station = DockingConnectorAutomation.resolve(level(), dock.connectorSubLevelId(), dock.connectorPos());
+        var target = com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(level(), dock.subLevelId(), dock.pos());
+        return target instanceof ShipDockBlockEntity shipDock && shipDock.allowsLogistics(station, true);
+    }
+
+    // Use the same physical-pair and connector-role checks as schedule refuelling
+    void replenishFuel(){
+        if(!complete() || selected == null || selected.choice == null) return;
+        Choice choice = selected.choice;
+        var connector = controller.getShipDockingConnector(choice.shipIndex);
+        if(connector == null) return;
+        ScmLogisticsSchedule.exchange(controller, choice.dock,
+                DockingConnectorAutomation.resolve(level(), connector.subLevelId(), connector.blockPosition()),
+                DockingConnectorAutomation.resolve(level(), choice.dock.connectorSubLevelId(), choice.dock.connectorPos()),
+                new com.simibubi.create.content.trains.schedule.ScheduleEntry(), new int[0], true);
     }
 
     // Retain the locked berth's exit before another movement replaces this operation; recover also finds a berth
@@ -162,10 +198,11 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         List<Choice> choices = new ArrayList<>();
         for(ShipDockRegistry.Dock dock : ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location())){
             if(!name.trim().equalsIgnoreCase(dock.name().trim())) continue;
+            if(exactDock != null && !exactDock.equals(dock.id())) continue;
             choices.addAll(choices(dock));
         }
         choices.sort(Comparator.comparingDouble(choice -> position().distanceTo(choice.dock.approach())));
-        return choices.isEmpty() ? Optional.empty() : Optional.of(new Target(name.trim(), choices));
+        return choices.isEmpty() ? Optional.empty() : Optional.of(new Target(name.trim(), choices, exactDock));
     }
 
     Vec3 destination(Target target){ return target.choices.isEmpty() ? position() : target.choices.getFirst().dock.approach(); }
@@ -183,7 +220,8 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             if(ship == null) ship = controller.selectShipDockingConnector(target.connectorFacing().scale(-1), target.dockingTarget());
             if(ship == null || DockingConnectorAutomation.resolve(level(), ship.subLevelId(), ship.blockPosition()) == null) continue;
             if(java.util.Objects.equals(ship.subLevelId(), target.connectorSubLevelId())) continue;
-            choices.add(new Choice(target, ship.index()));
+            Choice choice = new Choice(target, ship.index());
+            if(exactDock == null || fuelChoice(choice)) choices.add(choice);
         }
         choices.sort(Comparator.comparingDouble(choice -> position().distanceTo(choice.dock.approach())));
         return choices;
@@ -194,7 +232,9 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         if(level == null) return false;
         List<Choice> choices = new ArrayList<>();
         for(ShipDockRegistry.Dock current : ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location())){
-            if(target.name.equalsIgnoreCase(current.name().trim())) choices.addAll(choices(current));
+            if(target.exactDock != null && !target.exactDock.equals(current.id())) continue;
+            if(target.name.equalsIgnoreCase(current.name().trim())) choices.addAll(choices(current).stream()
+                    .filter(choice -> target.exactDock == null || fuelChoice(choice)).toList());
         }
         choices.sort(Comparator.comparingDouble(choice -> position().distanceTo(choice.dock.approach())));
         if(choices.isEmpty()) return false;
@@ -438,13 +478,14 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
 
     static final class Target{
         private final String name;
+        private final UUID exactDock;
         private List<Choice> choices;
         private Choice choice;
         private boolean engaged;
         private boolean departed;
         private ShipDockScheduler.DockSlot holdingSlot;
         private ShipDockScheduler.HoldingPlacement holdingPlacement = new ShipDockScheduler.HoldingPlacement(16, -10, 0);
-        private Target(String name, List<Choice> choices){ this.name = name; this.choices = choices; }
+        private Target(String name, List<Choice> choices, UUID exactDock){ this.name = name; this.choices = choices; this.exactDock = exactDock; }
     }
     private record Choice(ShipDockRegistry.Dock dock, int shipIndex){}
 }

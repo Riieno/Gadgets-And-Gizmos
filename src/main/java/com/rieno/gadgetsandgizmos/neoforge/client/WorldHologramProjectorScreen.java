@@ -102,7 +102,7 @@ public final class WorldHologramProjectorScreen extends AbstractSimiScreen{
         sliders.clear();
         subLevelToggles.clear();
         super.init();
-        var radius = addSetting(49, 1, 9, 1, true, () -> selected.radius(),
+        var radius = addSetting(49, 1, WorldHologramSettings.maxChunkRange(), 1, true, () -> selected.radius(),
                 val -> Component.translatable("createthrusters.world_hologram.radius", (int)val),
                 val -> update(new WorldHologramSettings((int)val, selected.height(), selected.size(), selected.players(), selected.hostile(), selected.passive(), selected.yOffset(), selected.ships(), selected.matchOrientation(), selected.ownedSubLevel(), selected.lockOrientation())));
         radius.setTooltip(Tooltip.create(Component.translatable("createthrusters.world_hologram.radius.tooltip")));

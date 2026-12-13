@@ -630,7 +630,7 @@ public final class ControllerGraphWebServer {
             case "number" -> GSON.toJsonTree(val.asNumber());
             case "boolean" -> GSON.toJsonTree(val.asBoolean());
             case "string", "direction" -> GSON.toJsonTree(val.asString());
-            default -> NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, val.payload());
+            default -> NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, val.readPayload());
         };
     }
 

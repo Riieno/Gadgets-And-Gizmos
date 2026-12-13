@@ -243,9 +243,14 @@ public final class ContraptionNetworkLinkerData {
 
     // Store the linked target
     public record LinkedTarget(BlockPos blockPos, @Nullable UUID subLevelId, String blockId, String label,
-                               LinkMode mode, TargetScope scope, List<LinkedFace> faces) {
+                               LinkMode mode, TargetScope scope, List<LinkedFace> faces, String dimension) {
+        public LinkedTarget(BlockPos pos, @Nullable UUID body, String blockId, String label, LinkMode mode, TargetScope scope, List<LinkedFace> faces){
+            this(pos, body, blockId, label, mode, scope, faces, com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.current());
+        }
+        public LinkedTarget withDimension(String dimension){ return new LinkedTarget(blockPos, subLevelId, blockId, label, mode, scope, faces, dimension); }
         // Initialize the linked target
         public LinkedTarget {
+            dimension = normalize(dimension);
             blockPos = blockPos == null ? BlockPos.ZERO : blockPos.immutable();
             blockId = normalize(blockId);
             label = normalize(label);
@@ -880,7 +885,7 @@ public final class ContraptionNetworkLinkerData {
         if (stack == null || stack.isEmpty()) {
             return List.of();
         }
-        CompoundTag stackTag = stackCustomDataTag(stack);
+        CompoundTag stackTag = stackCustomDataTagView(stack);
         if (stackTag.contains(TAG_ROOT, Tag.TAG_COMPOUND)) {
             return readTargets(stackTag.getCompound(TAG_ROOT));
         }
@@ -982,7 +987,7 @@ public final class ContraptionNetworkLinkerData {
                     entryTag.getString(TAG_LABEL),
                     mode,
                     scope,
-                    sortFaces(faces)));
+                    sortFaces(faces)).withDimension(entryTag.getString("Dimension")));
         }
         return sortTargets(targets);
     }
@@ -1216,6 +1221,7 @@ public final class ContraptionNetworkLinkerData {
         for (LinkedTarget target : sortTargets(targets)) {
             CompoundTag targetTag = new CompoundTag();
             targetTag.putLong(TAG_BLOCK_POS, target.blockPos().asLong());
+            if(!target.dimension().isBlank()) targetTag.putString("Dimension", target.dimension());
             if (target.subLevelId() != null) {
                 targetTag.putUUID(TAG_SUBLEVEL_ID, target.subLevelId());
             }
@@ -1516,7 +1522,7 @@ public final class ContraptionNetworkLinkerData {
                 targets.remove(targetIndex);
             } else {
                 targets.set(targetIndex, new LinkedTarget(existing.blockPos(), existing.subLevelId(), existing.blockId(),
-                        existing.label(), existing.mode(), existing.scope(), faces));
+                        existing.label(), existing.mode(), existing.scope(), faces).withDimension(existing.dimension()));
             }
             writeTargets(stack, targets, getEditMode(stack));
             return false;
@@ -1524,7 +1530,7 @@ public final class ContraptionNetworkLinkerData {
 
         faces.add(new LinkedFace(clickedFace, defaultFaceLabel(clickedFace), ""));
         targets.set(targetIndex, new LinkedTarget(existing.blockPos(), existing.subLevelId(), existing.blockId(),
-                existing.label(), existing.mode(), existing.scope(), faces));
+                existing.label(), existing.mode(), existing.scope(), faces).withDimension(existing.dimension()));
         writeTargets(stack, targets, getEditMode(stack));
         return true;
     }
@@ -1829,7 +1835,7 @@ public final class ContraptionNetworkLinkerData {
             String label = target.label().isBlank() ? fallbackLabel(blockId) : target.label();
             var registeredKind = com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryRegistry.kind(ResourceLocation.parse(blockId));
             nodes.add(new ControllerDiscoveryNode(nodeId, registeredKind == null ? target.mode().discoveryKind() : registeredKind, groupId, blockId, label,
-                    target.subLevelId(), target.blockPos()));
+                    target.subLevelId(), target.blockPos()).withDimension(target.dimension()));
         }
         return nodes;
     }
@@ -1847,7 +1853,7 @@ public final class ContraptionNetworkLinkerData {
         for(LinkedTarget target : sortTargets(targets)){
             LinkedTarget readable = target.mode() == LinkMode.SCM
                     ? new LinkedTarget(target.blockPos(), target.subLevelId(), target.blockId(), target.label(),
-                    LinkMode.OUTPUT, target.scope(), target.faces()) : target;
+                    LinkMode.OUTPUT, target.scope(), target.faces()).withDimension(target.dimension()) : target;
             List<ControllerDiscoveryNode> nodes = toDiscoveryNodes(List.of(readable));
             if(nodes.isEmpty()) continue;
             ControllerDiscoveryNode base = nodes.getFirst();
@@ -1858,7 +1864,7 @@ public final class ContraptionNetworkLinkerData {
                 ControllerDirectTargetReference reference = directTargetForFace(base, face.face());
                 if(reference == null) continue;
                 candidates.add(new ControllerDiscoveryNode(reference.targetId(), base.kind(), base.groupId(),
-                        base.blockId(), face.label(), base.subLevelId(), base.blockPos()));
+                        base.blockId(), face.label(), base.subLevelId(), base.blockPos()).withDimension(base.dimension()));
             }
         }
         return ControllerDiscoveryService.allNamed(candidates, name);
@@ -1870,7 +1876,8 @@ public final class ContraptionNetworkLinkerData {
         if (target == null) {
             return buildNodeId(BlockPos.ZERO, null, faces, LinkMode.OUTPUT, TargetScope.FACE);
         }
-        return buildNodeId(target.blockPos(), target.subLevelId(), faces, target.mode(), target.scope());
+        String id = buildNodeId(target.blockPos(), target.subLevelId(), faces, target.mode(), target.scope());
+        return target.dimension().isBlank() ? id : id.replace("#", "#dim=" + target.dimension() + ";");
     }
 
     // Get the face options for node
@@ -1993,7 +2000,7 @@ public final class ContraptionNetworkLinkerData {
     public static List<FaceOption> faceOptionsForNode(@Nullable Level level, ControllerDiscoveryNode node) {
         if (level != null && node != null && node.blockPos() != null
                 && AeroworksControllerCompat.isConsoleBlockId(node.blockId())) {
-            BlockEntity blockEntity = SimulatedHelper.findBlockEntity(level, node.subLevelId(), node.blockPos());
+            BlockEntity blockEntity = SimulatedHelper.findLoadedBlockEntityExact(com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(level, node.dimension()), node.subLevelId(), node.blockPos());
             List<AeroworksControllerCompat.ConsoleOption> consoleOptions =
                     AeroworksControllerCompat.consoleOptions(blockEntity);
             if (!consoleOptions.isEmpty()) {
@@ -2056,7 +2063,7 @@ public final class ContraptionNetworkLinkerData {
             }
             String label = option.label() == null || option.label().isBlank() ? base.label() : option.label();
             return new ControllerDirectTargetReference(targetId, base.targetTypeId(), base.groupId(), label,
-                    base.subLevelId(), base.blockPos());
+                    base.subLevelId(), base.blockPos()).withDimension(base.dimension());
         }
         return nodeUsesFaceOptions(node) ? null : base;
     }
@@ -2343,7 +2350,7 @@ public final class ContraptionNetworkLinkerData {
                     sanitizeClientLabel(incoming.label()),
                     incoming.mode(),
                     existing.scope(),
-                    faces);
+                    faces).withDimension(existing.dimension());
             sanitized.add(edited);
             String previousNodeId = nodeIdForTarget(existing);
             removals.remove(previousNodeId);
@@ -2364,6 +2371,7 @@ public final class ContraptionNetworkLinkerData {
             LinkedTarget existing = available.get(idx);
             if (Objects.equals(existing.blockPos(), incoming.blockPos())
                     && Objects.equals(existing.subLevelId(), incoming.subLevelId())
+                    && Objects.equals(existing.dimension(), incoming.dimension())
                     && Objects.equals(existing.blockId(), incoming.blockId())
                     && existing.scope() == incoming.scope()
                     && hasOnlyExistingFaces(incoming.faces(), existing.faces())) {
@@ -3005,7 +3013,7 @@ public final class ContraptionNetworkLinkerData {
                 nextLabel,
                 reference.compatModeId(),
                 replacement.subLevelId(),
-                replacement.blockPos());
+                replacement.blockPos()).withDimension(replacement.dimension());
         CompoundTag nextTag = next.toTag();
         if (Objects.equals(data.getCompound(key), nextTag)) {
             return false;
@@ -3192,6 +3200,8 @@ public final class ContraptionNetworkLinkerData {
             LinkedTarget target = targets.get(idx);
             if (Objects.equals(target.subLevelId(), subLevelId)
                     && Objects.equals(target.blockPos(), pos)
+                    && (com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.current().isBlank()
+                    || target.dimension().isBlank() || target.dimension().equals(com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.current()))
                     && target.mode() == mode
                     && target.scope() == scope) {
                 return idx;
@@ -3239,12 +3249,12 @@ public final class ContraptionNetworkLinkerData {
             faces.set(existingFaceIndex,
                     new LinkedFace(existingFace.face(), existingFace.label(), resolvedSignalKey));
             targets.set(targetIndex, new LinkedTarget(existing.blockPos(), existing.subLevelId(), existing.blockId(),
-                    existing.label(), existing.mode(), existing.scope(), faces));
+                    existing.label(), existing.mode(), existing.scope(), faces).withDimension(existing.dimension()));
             return;
         }
         faces.add(new LinkedFace(face, defaultFaceLabel(face), resolvedSignalKey));
         targets.set(targetIndex, new LinkedTarget(existing.blockPos(), existing.subLevelId(), existing.blockId(),
-                existing.label(), existing.mode(), existing.scope(), faces));
+                existing.label(), existing.mode(), existing.scope(), faces).withDimension(existing.dimension()));
     }
 
     // Add the block target
@@ -3279,7 +3289,7 @@ public final class ContraptionNetworkLinkerData {
             return;
         }
         targets.set(targetIndex, new LinkedTarget(existing.blockPos(), existing.subLevelId(), existing.blockId(),
-                existing.label(), existing.mode(), existing.scope(), faces));
+                existing.label(), existing.mode(), existing.scope(), faces).withDimension(existing.dimension()));
     }
 
     // Remove the block target

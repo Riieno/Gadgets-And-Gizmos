@@ -84,9 +84,10 @@ public record AdvancedControllerPhysicalInteractionPayload(
             if (!(ctx.player() instanceof ServerPlayer player)) {
                 return;
             }
-            AdvancedContraptionControllerBlockEntity controller = SimulatedHelper.findBlockEntity(
-                    player.level(), payload.subLevelId(), payload.pos(),
-                    AdvancedContraptionControllerBlockEntity.class);
+            AdvancedContraptionControllerBlockEntity controller = DiagnosticTabletRemoteSessions.resolve(
+                    player, payload.pos(), payload.subLevelId(), AdvancedContraptionControllerBlockEntity.class);
+            if(controller == null && !payload.remote()) controller = SimulatedHelper.findBlockEntity(
+                    player.level(), payload.subLevelId(), payload.pos(), AdvancedContraptionControllerBlockEntity.class);
             if (controller == null) {
                 return;
             }

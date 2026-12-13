@@ -97,6 +97,10 @@ public final class AdvancedGraphDocument
     // Public SCM action type to function id bindings. Keeping this in the document
     // makes an action program change atomic with the rest of a graph revision.
     private final Map<String, String> scmActionFunctions = new LinkedHashMap<>();
+    private boolean ignoreCollisionsDuringDocking;
+
+    public boolean ignoreCollisionsDuringDocking(){ return ignoreCollisionsDuringDocking; }
+    public void setIgnoreCollisionsDuringDocking(boolean value){ ignoreCollisionsDuringDocking = value; }
 
     // Get the revision
     public int revision() {
@@ -205,9 +209,7 @@ public final class AdvancedGraphDocument
             hash = 31 * hash + entry.getKey().hashCode();
             Value val = entry.getValue();
             if (val != null) {
-                hash = 31 * hash + val.type().hashCode();
-                hash = 31 * hash + tagFingerprint(val.payload());
-                hash = 31 * hash + val.entryOrder().hashCode();
+                hash = 31 * hash + val.hashCode();
             }
         }
         return hash;
@@ -378,6 +380,7 @@ public final class AdvancedGraphDocument
         CompoundTag scmActions = new CompoundTag();
         scmActionFunctions.forEach(scmActions::putString);
         tag.put("ScmActionFunctions", scmActions);
+        tag.putBoolean("IgnoreCollisionsDuringDocking", ignoreCollisionsDuringDocking);
         return tag;
     }
 
@@ -449,6 +452,7 @@ public final class AdvancedGraphDocument
         }
         AdvancedLuaFunctions.synchronize(graph);
         CompoundTag scmActions = tag.getCompound("ScmActionFunctions");
+        graph.ignoreCollisionsDuringDocking = tag.getBoolean("IgnoreCollisionsDuringDocking");
         for (String action : scmActions.getAllKeys()) {
             String functionId = scmActions.getString(action).trim();
             if (!action.isBlank() && !functionId.isBlank()) {
@@ -501,6 +505,8 @@ public final class AdvancedGraphDocument
         for(FunctionGraph function : graph.functions) migrateTimeInputs(function.nodes, function.edges);
         migrateCameraRayPorts(graph.nodes, graph.edges);
         for(FunctionGraph function : graph.functions) migrateCameraRayPorts(function.nodes, function.edges);
+        migrateCameraControls(graph.nodes, graph.edges);
+        for(FunctionGraph function : graph.functions) migrateCameraControls(function.nodes, function.edges);
         for(Node node : graph.nodes) AdvancedGraphTargetSignals.upgrade(node, graph.edges);
         for(FunctionGraph function : graph.functions){
             for(Node node : function.nodes) AdvancedGraphTargetSignals.upgrade(node, function.edges);
@@ -1022,6 +1028,25 @@ public final class AdvancedGraphDocument
         edges.removeIf(edge -> ids.contains(edge.toNode()) && ports.contains(edge.toPort()));
     }
 
+    // Retire configuration pins on Control Camera and execution pins on passive Camera nodes
+    private static void migrateCameraControls(List<Node> nodes, List<Edge> edges){
+        Map<String, Node> cameras = new java.util.HashMap<>();
+        for(Node node : nodes){
+            if(!"camera".equals(node.type()) && !"control_camera".equals(node.type())) continue;
+            cameras.put(node.id(), node);
+            CompoundTag inputs = node.data().getCompound("DynamicInputs"), outputs = node.data().getCompound("DynamicOutputs");
+            if("control_camera".equals(node.type())){
+                inputs.getAllKeys().removeIf(port -> !Set.of("exec", "target").contains(port));
+                outputs.getAllKeys().removeIf(port -> !"exec".equals(port));
+            }else{
+                inputs.getAllKeys().removeIf(port -> "exec".equals(inputs.getString(port)));
+                outputs.getAllKeys().removeIf(port -> "exec".equals(outputs.getString(port)));
+            }
+        }
+        edges.removeIf(edge -> cameras.containsKey(edge.toNode()) && !AdvancedGraphCatalog.inputs(cameras.get(edge.toNode())).containsKey(edge.toPort())
+                || cameras.containsKey(edge.fromNode()) && !AdvancedGraphCatalog.outputs(cameras.get(edge.fromNode())).containsKey(edge.fromPort()));
+    }
+
     // Preserve camera wires, convert old ray rates and keep tracking opt-in for older nodes
     private static void migrateCameraRayPorts(List<Node> nodes, List<Edge> edges){
         Set<String> cameras = new java.util.HashSet<>();
@@ -1138,16 +1163,58 @@ public final class AdvancedGraphDocument
     }
 
     // Store the value
-    public record Value(String type, CompoundTag payload, List<String> entryOrder) {
+    public static final class Value {
+        private final String type;
+        private final com.rieno.gadgetsandgizmos.lib.graph.GraphValuePayload storage;
+        private final List<String> entryOrder;
+        private ValueCache cache;
+
         public Value(String type, CompoundTag payload){
             this(type, payload, List.of());
         }
         // Initialize the value
-        public Value {
-            type = normalize(type);
-            payload = payload == null ? new CompoundTag() : payload.copy();
-            entryOrder = "map".equals(type) || "player".equals(type) || "list".equals(type)
-                    ? com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder.keys(payload.getAllKeys(), entryOrder) : List.of();
+        public Value(String type, CompoundTag payload, List<String> entryOrder){
+            this(type, com.rieno.gadgetsandgizmos.lib.graph.GraphValuePayload.capture(payload), entryOrder);
+        }
+
+        private Value(String type, com.rieno.gadgetsandgizmos.lib.graph.GraphValuePayload storage, List<String> order){
+            this.type = normalize(type);
+            this.storage = storage;
+            cache = new ValueCache();
+            entryOrder = "map".equals(this.type) || "player".equals(this.type) || "list".equals(this.type)
+                    ? com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder.keys(storage.readTag().getAllKeys(), order) : List.of();
+        }
+
+        public String type(){ return type; }
+        public List<String> entryOrder(){ return entryOrder; }
+        public CompoundTag payload(){ cache = new ValueCache(); return storage.mutableTag(); }
+        // Borrow immutable runtime data; mutations must use payload or a detached copy
+        public CompoundTag readPayload(){ return storage.readTag(); }
+        public Value copy(){ return storage.mutable() ? new Value(type, storage.copy(), entryOrder) : new Value(this); }
+        public int sizeInBytes(){ return storage.sizeInBytes() + 64; }
+        AdvancedGraphLiveValue preview(){ return storage.mutable() ? null : cache.preview; }
+        void preview(AdvancedGraphLiveValue value){ if(!storage.mutable()) cache.preview = value; }
+        com.rieno.gadgetsandgizmos.lib.graph.GraphValue libraryValue(){ return storage.mutable() ? null : cache.libraryValue; }
+        void libraryValue(com.rieno.gadgetsandgizmos.lib.graph.GraphValue value){ if(!storage.mutable()) cache.libraryValue = value; }
+
+        private Value(Value value){
+            type = value.type; storage = value.storage.copy(); entryOrder = value.entryOrder;
+            cache = value.cache;
+        }
+
+        private static final class ValueCache{
+            private CompoundTag encoded;
+            private AdvancedGraphLiveValue preview;
+            private com.rieno.gadgetsandgizmos.lib.graph.GraphValue libraryValue;
+        }
+
+        @Override public int hashCode(){ return 31 * (31 * type.hashCode() + storage.hashCode()) + entryOrder.hashCode(); }
+        @Override public boolean equals(Object other){
+            return this == other || other instanceof Value val && type.equals(val.type)
+                    && entryOrder.equals(val.entryOrder) && storage.equals(val.storage);
+        }
+        @Override public String toString(){
+            return type + ":" + com.rieno.gadgetsandgizmos.lib.graph.GraphValuePreview.text(readPayload(), 512);
         }
 
         // Read the numeric value
@@ -1166,9 +1233,7 @@ public final class AdvancedGraphDocument
 
         // Get the string
         public static Value string(String val) {
-            CompoundTag tag = new CompoundTag();
-            tag.putString("Value", val == null ? "" : val);
-            return new Value("string", tag);
+            return new Value("string", com.rieno.gadgetsandgizmos.lib.graph.GraphValuePayload.text(val), List.of());
         }
 
         // Get the direction
@@ -1204,26 +1269,33 @@ public final class AdvancedGraphDocument
 
         // Get the value as number
         public double asNumber() {
-            return payload.getDouble("Value");
+            return readPayload().getDouble("Value");
         }
 
         // Get the value as boolean
         public boolean asBoolean() {
-            return payload.getBoolean("Value");
+            return readPayload().getBoolean("Value");
         }
 
         // Get the value as string
         public String asString() {
-            return payload.getString("Value");
+            return storage.text();
         }
 
         // Write the value data
         public CompoundTag toTag() {
+            return encodedTag().copy();
+        }
+
+        // Borrow encoding on the owning thread; transfer preparation treats it as read-only
+        public CompoundTag encodedTag(){
+            if(cache.encoded != null && !storage.mutable()) return cache.encoded;
             CompoundTag tag = new CompoundTag();
             tag.putString("Type", type);
-            tag.put("Payload", payload.copy());
+            tag.put("Payload", storage.mutable() ? storage.copyTag() : storage.readTag());
             if(!entryOrder.isEmpty()) com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder.write(
                     tag, com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder.ENTRY_ORDER, entryOrder);
+            if(!storage.mutable()) cache.encoded = tag;
             return tag;
         }
 

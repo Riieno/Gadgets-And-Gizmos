@@ -116,7 +116,7 @@ public final class AdvancedGraphDraftSession{
             if(closed || !session.visible() || followingApplied || session.graph() == null) return;
             if(evt.id().startsWith("channel:")) return;
             var val = evt.value() == null ? AdvancedGraphDocument.Value.number(0)
-                    : new AdvancedGraphDocument.Value(evt.value().type(), evt.value().payload(), evt.value().entryOrder());
+                    : evt.value().copy();
             runtime.enqueueExternal(evt.id(), val, evt.playerId());
         });
         chatSubscription = com.rieno.gadgetsandgizmos.lib.chat.ServerChatApi.listen(controller.getLevel().getServer(), message -> {

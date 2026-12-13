@@ -551,6 +551,13 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
     }
 
     // Reattach the constraint
+    public void refreshBearingOffset(){
+        removeThrusterLinkHandle();
+        if(!(level instanceof ServerLevel server) || getSubLevelID() == null) return;
+        var container = SubLevelContainer.getContainer(server);
+        if(container != null && container.getSubLevel(getSubLevelID()) instanceof ServerSubLevel child) reattachConstraint(child, true);
+    }
+
     @Override
     public void reattachConstraint(@org.jetbrains.annotations.Nullable ServerSubLevel plateSubLevel, boolean updatePlate) {
         BlockPos platePos = getPlatePos();
@@ -669,7 +676,7 @@ public class ThrusterBearingBlockEntity extends SwivelBearingBlockEntity impleme
 
         Direction facing = getFacing();
         Direction plateFacing = plateState.getValue(SwivelBearingPlateBlock.FACING);
-        Vector3d anchorPos = centerOf(getBlockPos().relative(facing));
+        Vector3d anchorPos = com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.offsetAnchor(this, centerOf(getBlockPos().relative(facing)));
         Vector3d plateFacingVec = vectorOf(plateFacing);
         Vector3d plateAttachPos = new Vector3d(attachPos).sub(new Vector3d(plateFacingVec).mul(0.001D));
 

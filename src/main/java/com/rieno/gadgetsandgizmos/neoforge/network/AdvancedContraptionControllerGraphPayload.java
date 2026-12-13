@@ -115,7 +115,7 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
             }
             if(context.player() instanceof ServerPlayer player
                     && (!ShipPermissions.allows(player, controller, ShipPermission.ACC_GRAPH)
-                    || !WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                    || !WorldAccessPolicy.canAccessLocal(player, com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()),
                     SableLevelApi.containingId(controller), controller.getBlockPos()))){
                 sendGraphActionResult(context, payload.target(), payload.requestId(), false,
                         "Ship graph permission denied", -1, false, false, List.of());
@@ -123,7 +123,7 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
             }
             boolean persistPortable = false;
             if(!payload.action().startsWith("lua_") && !payload.action().startsWith("target_preview")
-                    && !payload.action().startsWith("function_disk_") && context.player() instanceof ServerPlayer player){
+                    && !"target_schema".equals(payload.action()) && !payload.action().startsWith("function_disk_") && context.player() instanceof ServerPlayer player){
                 com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.author(controller, player);
             }
             // ------------------------------------DRAFTS / VALIDATION------------------------------------
@@ -164,6 +164,13 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                         try{ com.rieno.gadgetsandgizmos.content.ControllerTargetPreview.sources(controller, player).input(player, data.getCompound("Target"),
                                 new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(data.getString("Action"), data.getDouble("X"), data.getDouble("Y"), data.getInt("Value"), data.getString("Text"))); }
                         catch(IllegalArgumentException ignored){}
+                    }
+                }
+                case "target_schema" -> {
+                    if(context.player() instanceof ServerPlayer player){
+                        var result = new CompoundTag();
+                        result.put("TargetSchema", com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphTargetSchemas.describe(controller, payload.graph()));
+                        CTPayloadTransfers.CHANNEL.sendToPlayer(player, new AdvancedControllerStoredTargetsPayload(payload.target(), result));
                     }
                 }
                 case "lua_terminal_input" -> {
@@ -532,6 +539,14 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 }
                 case "scm_configuration_refresh" ->
                         sendScmConfiguration(context, payload.target(), controller, false);
+                case "scm_pid_tuning" -> {
+                    controller.getScmConfigurationProfile().setPidTuning(
+                            com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning.fromTag(payload.graph()));
+                    controller.refreshScmPidTuning();
+                    controller.setChanged();
+                    persistPortable = true;
+                    sendScmConfiguration(context, payload.target(), controller, false);
+                }
                 case "scm_configuration_scan" -> {
                     boolean started = controller.scanScmConfiguration();
                     sendScmConfiguration(context, payload.target(), controller, true);
@@ -791,6 +806,7 @@ if (persistPortable && context.player().containerMenu instanceof com.rieno.gadge
             profile.putUUID("MapId", controller.getScmConfigurationMapId());
         }
         CompoundTag candidates = new CompoundTag();
+        candidates.put("PidTelemetry", controller.getScmPidTelemetry());
         candidates.putBoolean("ChunkLoading", controller.isScmChunkLoading());
         candidates.put("DefaultOrientation", controller.getScmDefaultOrientation().toTag());
         candidates.putString("DetectedVehicleType", controller.getScmDetectedVehicleType());

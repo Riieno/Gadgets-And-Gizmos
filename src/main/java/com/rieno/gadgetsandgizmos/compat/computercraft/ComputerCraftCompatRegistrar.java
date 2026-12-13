@@ -43,6 +43,9 @@ public final class ComputerCraftCompatRegistrar {
                 ResourceLocation.fromNamespaceAndPath("createthrusters", "container_data")));
         ComputerCraftRednetEventBridge.install();
         ComputerCraftPeripheralBridge.install();
+        if(CTBlockEntities.WORLD_HOLOGRAM_PROJECTOR != null)
+            evt.registerBlockEntity(PeripheralCapability.get(), CTBlockEntities.WORLD_HOLOGRAM_PROJECTOR.get(),
+                    (be, side) -> new WorldHologramPeripheral(be));
         if(CTBlockEntities.ANALOGUE_CONTRAPTION_CONTROLLER != null)
             evt.registerBlockEntity(PeripheralCapability.get(), CTBlockEntities.ANALOGUE_CONTRAPTION_CONTROLLER.get(),
                     (AnalogueContraptionControllerBlockEntity be, Direction side) -> new AnalogueContraptionControllerPeripheral(be));

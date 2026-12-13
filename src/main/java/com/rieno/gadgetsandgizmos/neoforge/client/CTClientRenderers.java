@@ -45,6 +45,10 @@ public final class CTClientRenderers {
 
     // Register the visualizers
     public static void registerVisualizers() {
+        BuiltInRegistries.BLOCK_ENTITY_TYPE.getOptional(ResourceLocation.parse("simulated:swivel_bearing"))
+                .ifPresent(type -> SimpleBlockEntityVisualizer.builder(CTClientRenderers.<dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity>cast(type))
+                        .factory(dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingVisual::new)
+                        .neverSkipVanillaRender().apply());
         SimpleBlockEntityVisualizer.builder(CTBlockEntities.BLACKSTONE_ENCASED_SHAFT.get())
                 .factory(SingleAxisRotatingVisual::shaft).apply();
         SimpleBlockEntityVisualizer.builder(CTBlockEntities.BLACKSTONE_ENCASED_COGWHEEL.get())
@@ -54,11 +58,13 @@ public final class CTClientRenderers {
         if (CTBlockEntities.THRUSTER_BEARING != null) {
             SimpleBlockEntityVisualizer.builder(CTBlockEntities.THRUSTER_BEARING.get())
                     .factory(ThrusterBearingVisual::new)
+                    .neverSkipVanillaRender()
                     .apply();
         }
         if(CTBlockEntities.VECTOR_BEARING != null){
             SimpleBlockEntityVisualizer.builder(CTBlockEntities.VECTOR_BEARING.get())
                     .factory(VectorBearingVisual::new)
+                    .neverSkipVanillaRender()
                     .apply();
         }
         if (CTBlockEntities.AILERON_BEARING != null) {
@@ -158,6 +164,8 @@ public final class CTClientRenderers {
 
         BuiltInRegistries.BLOCK_ENTITY_TYPE.getOptional(ResourceLocation.parse("simulated:swivel_bearing_link_block"))
             .ifPresent(type -> evt.registerBlockEntityRenderer(cast(type), ThrusterSwivelBearingPlateRenderer::new));
+        BuiltInRegistries.BLOCK_ENTITY_TYPE.getOptional(ResourceLocation.parse("simulated:swivel_bearing"))
+            .ifPresent(type -> evt.registerBlockEntityRenderer(cast(type), AnchoredSwivelBearingRenderer::new));
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -170,6 +178,11 @@ public final class CTClientRenderers {
 
     // Modify the baking result
     public static void modifyBakingResult(ModelEvent.ModifyBakingResult evt) {
+        var links = java.util.Set.of("createthrusters:vector_bearing_link", "createthrusters:aileron_bearing_link",
+                "createthrusters:thruster_bearing_link", "simulated:swivel_bearing_link_block");
+        evt.getModels().replaceAll((location, model) -> links.contains(location.id().toString())
+                && !ModelResourceLocation.INVENTORY_VARIANT.equals(location.getVariant())
+                ? new com.rieno.gadgetsandgizmos.lib.client.model.AnchoredLinkModel(model) : model);
         evt.getModels().replaceAll((location, model) -> {
             String variant = location.getVariant();
             if(!variant.contains("focused=true") || !variant.contains("powered=true")

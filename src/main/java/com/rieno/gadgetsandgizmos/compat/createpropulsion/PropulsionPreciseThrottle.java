@@ -56,10 +56,9 @@ public final class PropulsionPreciseThrottle {
             return false;
         }
         AbstractThrusterBlockEntity target = resolveController(thruster);
-        if (!(target instanceof PropulsionDirectThrottleAccess access)) {
-            return false;
-        }
-        access.createThrusters$setDirectThrottle(normalize(throttle));
+        var control = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.of(target);
+        if(control == null) return false;
+        control.setThrottle(throttle);
         return true;
     }
 }

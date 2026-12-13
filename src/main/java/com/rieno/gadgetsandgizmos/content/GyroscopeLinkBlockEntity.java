@@ -1126,8 +1126,8 @@ public class GyroscopeLinkBlockEntity extends SmartBlockEntity
         if (display == null) {
             return;
         }
-        int width = Math.max(1, display.networkWidth() * 96);
-        int height = Math.max(1, display.networkHeight() * 96);
+        int width = display.surfacePixelWidth();
+        int height = display.contentPixelHeight();
         if (adapter != null) adapter.configureDisplaySize(width, height);
         String requestedMode = adapter == null ? "" : adapter.requestedAccDisplayMode();
         if (!requestedMode.isBlank()

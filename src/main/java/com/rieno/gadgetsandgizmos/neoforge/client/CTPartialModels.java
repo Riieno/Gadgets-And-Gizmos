@@ -27,6 +27,8 @@ public final class CTPartialModels {
     public static final PartialModel SMART_CONTAINER_TABLET = block("diagnostic_tablet");
     public static final PartialModel CAMERA_STAND = block("camera/contraption_camera_stand");
     public static final PartialModel CAMERA_HEAD = block("camera/contraption_camera");
+    public static final PartialModel COMPUTE_MODULE_BOOK = block("compute_module/book");
+    public static final PartialModel COMPUTE_MODULE_ENDER_LINK = block("compute_module/ender_upgrade");
     public static final PartialModel PILOT_CAP = PartialModel.of(ResourceLocation.fromNamespaceAndPath(
             CreateThrusters.MOD_ID, "entity/pilot_cap"));
     public static final PartialModel PHYSICS_STAFF_CORE = item("physics_staff/core");

@@ -155,7 +155,7 @@ public interface LevelSignalBridgeMixin {
     @WrapOperation(method = "getSignal(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)I",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/SignalGetter;getDirectSignalTo(Lnet/minecraft/core/BlockPos;)I"), require = 0)
     private int ct$samplePhysicalStrongPower(SignalGetter getter, BlockPos pos, Operation<Integer> original){
-        if(!ContraptionNetworkLinkerSignalBus.hasPlaneSignals()) return original.call(getter, pos);
+        if(!ContraptionNetworkLinkerSignalBus.hasReceiverSignals()) return original.call(getter, pos);
         return ReceiverSignalScope.sampleSources(() -> original.call(getter, pos));
     }
 }

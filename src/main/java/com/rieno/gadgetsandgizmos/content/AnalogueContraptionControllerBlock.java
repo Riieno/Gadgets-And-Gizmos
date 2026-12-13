@@ -29,6 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -199,8 +200,14 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
 
     // Get the combined shape
     private VoxelShape combinedShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return combinedShape(state, level, pos, ctx, false);
+    }
+
+    private VoxelShape combinedShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx, boolean outline) {
         AnalogueContraptionControllerBlockEntity controller = controller(level, pos);
         VoxelShape controllerShape = getControllerShape(state);
+        if(outline) controllerShape = com.rieno.gadgetsandgizmos.lib.geometry.BlockOutlineShapes.resolve(
+                state, level, controllerShape);
         BlockState embeddedState = controller == null ? null : controller.getEmbeddedBlockState();
         if (embeddedState == null) {
             return controllerShape;
@@ -278,7 +285,7 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
 
-        return combinedShape(state, level, pos, ctx);
+        return combinedShape(state, level, pos, ctx, true);
     }
 
     // Get the collision shape
@@ -290,7 +297,7 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     // Get the interaction shape
     @Override
     protected VoxelShape getInteractionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return combinedShape(state, level, pos, CollisionContext.empty());
+        return combinedShape(state, level, pos, CollisionContext.empty(), true);
     }
 
     // Get the sublevel collision shape
@@ -488,6 +495,26 @@ if (stack.getItem() instanceof PortableContraptionControllerItem portable) {
             return controller.getLocalOutputSignal(com.rieno.gadgetsandgizmos.lib.control.BlockRedstoneSignals.outputFace(dir));
         }
         return 0;
+    }
+
+    // Keep pickup loot conditional on removing this controller, retaining any embedded support
+    public InteractionResult sneakWrench(net.minecraft.world.item.context.UseOnContext ctx, Runnable feedback){
+        Level level = ctx.getLevel();
+        BlockPos pos = ctx.getClickedPos();
+        if(!(level.getBlockEntity(pos) instanceof AnalogueContraptionControllerBlockEntity controller)) return InteractionResult.PASS;
+        InteractionResult result = com.rieno.gadgetsandgizmos.lib.item.BlockPickup.pickup(ctx, () -> {
+            if(controller.getEmbeddedBlockState() == null){
+                return Block.getDrops(level.getBlockState(pos), (ServerLevel)level, pos, controller,
+                        ctx.getPlayer(), ctx.getItemInHand());
+            }
+            ItemStack retained = controller.prepareControllerDrop();
+            return List.of(retained.isEmpty() ? new ItemStack(this) : retained);
+        }, () -> {
+            controller.markDestructiveRemoval();
+            return controller.getEmbeddedBlockState() != null ? controller.restoreEmbeddedBlock() : level.destroyBlock(pos, false);
+        }, feedback);
+        if(result == InteractionResult.FAIL) controller.cancelDestructiveRemoval();
+        return result;
     }
 
     // Handle the player destroying the controller

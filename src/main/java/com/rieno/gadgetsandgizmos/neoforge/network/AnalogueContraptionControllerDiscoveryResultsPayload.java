@@ -22,7 +22,8 @@ import java.util.List;
 import java.util.UUID;
 
 // Send Analogue Contraption Controller Discovery Results
-public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos, UUID subLevelId, List<ControllerDiscoveryNode> nodes) implements CustomPacketPayload {
+public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos, UUID subLevelId, List<ControllerDiscoveryNode> nodes, List<com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription> descriptions) implements CustomPacketPayload {
+    public AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos, UUID subLevelId, List<ControllerDiscoveryNode> nodes){ this(pos, subLevelId, nodes, List.of()); }
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -77,8 +78,8 @@ public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos,
         try {
             Class<?> screenClass = Class.forName(className);
             screenClass
-                    .getMethod("applyDiscoveryResults", BlockPos.class, UUID.class, List.class)
-                    .invoke(null, payload.pos(), payload.subLevelId(), payload.nodes());
+                    .getMethod("applyDiscoveryResults", BlockPos.class, UUID.class, List.class, List.class)
+                    .invoke(null, payload.pos(), payload.subLevelId(), payload.nodes(), payload.descriptions());
         } catch (ReflectiveOperationException ignored) {
         }
     }
@@ -94,6 +95,8 @@ public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos,
         for (ControllerDiscoveryNode node : payload.nodes()) {
             buffer.writeNbt(node == null ? new CompoundTag() : node.toTag());
         }
+        buffer.writeVarInt(payload.descriptions().size());
+        for(var description : payload.descriptions()) buffer.writeNbt(description.toTag());
     }
 
     // Decode the analogue contraption controller discovery results
@@ -108,7 +111,13 @@ public record AnalogueContraptionControllerDiscoveryResultsPayload(BlockPos pos,
                 nodes.add(node);
             }
         }
-        return new AnalogueContraptionControllerDiscoveryResultsPayload(pos, subLevelId, nodes);
+        var descriptions = new ArrayList<com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription>();
+        int count = buffer.readVarInt();
+        for(int idx = 0; idx < count; idx++){
+            var description = com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription.fromTag(emptyIfNull(buffer.readNbt()));
+            if(description != null) descriptions.add(description);
+        }
+        return new AnalogueContraptionControllerDiscoveryResultsPayload(pos, subLevelId, nodes, descriptions);
     }
 
     // Get the empty if null

@@ -520,7 +520,7 @@ public class ContraptionNetworkLinkerScreen extends WindowScreen {
             selectedFace = -1;
         } else {
             targets.set(selectedTarget, new ContraptionNetworkLinkerData.LinkedTarget(target.blockPos(), target.subLevelId(),
-                    target.blockId(), target.label(), target.mode(), target.scope(), faces));
+                    target.blockId(), target.label(), target.mode(), target.scope(), faces).withDimension(target.dimension()));
             selectedFace = Mth.clamp(selectedFace, 0, faces.size() - 1);
         }
         scroll = Math.min(scroll, maxScroll());
@@ -541,7 +541,7 @@ public class ContraptionNetworkLinkerScreen extends WindowScreen {
         }else if(targetIdx >= 0 && targetIdx < targets.size()){
             var target = targets.get(targetIdx);
             targets.set(targetIdx, new ContraptionNetworkLinkerData.LinkedTarget(target.blockPos(), target.subLevelId(),
-                    target.blockId(), label, target.mode(), target.scope(), target.faces()));
+                    target.blockId(), label, target.mode(), target.scope(), target.faces()).withDimension(target.dimension()));
         }
         finishRename();
     }
@@ -628,7 +628,7 @@ public class ContraptionNetworkLinkerScreen extends WindowScreen {
         if(controllerSave != null && selectedTarget >= 0 && selectedTarget < targets.size()){
             var target = targets.get(selectedTarget);
             targets.set(selectedTarget, new ContraptionNetworkLinkerData.LinkedTarget(target.blockPos(), target.subLevelId(),
-                    target.blockId(), target.label(), mode, target.scope(), target.faces()));
+                    target.blockId(), target.label(), mode, target.scope(), target.faces()).withDimension(target.dimension()));
             editMode = targets.get(selectedTarget).mode().available();
             selectedTarget = -1;
             selectedFace = -1;

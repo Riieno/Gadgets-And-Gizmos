@@ -113,7 +113,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private static final double ROUTE_TERMINAL_MIN_CAPTURE_RADIUS = 4.0D;
     private static final double ROUTE_TERMINAL_MAX_CAPTURE_RADIUS = 32.0D;
     private static final long UNDOCK_SETTLE_TICKS = 20L;
-    private static final long DOCKING_STALL_TICKS = 120L;
+    private static final long DOCKING_STALL_TICKS = 20L * 60L;
+    private static final long DOCKING_PROCEDURE_TICKS = 20L * 60L * 5L;
     private static final int MAX_DOCKING_RETRIES_PER_CONNECTOR = 3;
     private static final long FAILED_DOCKING_SLOT_COOLDOWN_TICKS = 600L;
     private static final long LOST_ROUTE_SLOT_COOLDOWN_TICKS = 200L;
@@ -233,6 +234,15 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private String title = "";
     // Current shipping schedule status
     private String status = "No shipping schedule";
+    private boolean dockQueueChanged = true;
+    private long dockQueueRegistryRevision = Long.MIN_VALUE;
+    private ShipDockScheduler.Lease dockQueueLease;
+    private final java.util.function.Consumer<ShipDockScheduler.Lease> dockLeaseListener = this::dockLeaseChanged;
+    private void dockLeaseChanged(ShipDockScheduler.Lease lease){
+        dockQueueLease = lease;
+        dockQueueChanged = true;
+        controller.invalidateShipDockApproachAssessments();
+    }
     // Last graph command
     private String lastGraphCommand = "";
     // Current condition progress
@@ -385,7 +395,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             lastDockHeartbeatTick = gameTime;
             heartbeatDockReservation();
         }
-        if (spread > 1 && Math.floorMod(gameTime
+        if (!(phase == Phase.WAITING_FOR_DOCK && dockQueueChanged) && spread > 1 && Math.floorMod(gameTime
                 + Long.hashCode(controller.getBlockPos().asLong()), spread) != 0) {
             return;
         }
@@ -574,7 +584,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private boolean startAutoRefuelIfNeeded() {
         boolean retryingPreviousRefuelPause = phase == Phase.PAUSED
                 && status.startsWith("Auto Refuel paused the schedule");
-        if (!autoRefuel.enabled() || autoRefuelActive || controller.getLevel() == null
+        if (autoRefuelActive || controller.getLevel() == null
                 || phase == Phase.IDLE || phase == Phase.INITIALIZING
                 || phase == Phase.COUPLING || isParkingPhase()
                 || phase == Phase.PAUSED && !retryingPreviousRefuelPause || phase == Phase.DONE) {
@@ -585,8 +595,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if(fuel.infinite() || fuel.capacity() <= 0.0D || controller.logistics().fuelStorageFull()) return false;
         ShipDockRegistry.Dock fuelTarget = currentTargetDock();
         boolean insufficientRange = fuelTarget != null && !fuel.canReach(
-                currentPosition().distanceTo(fuelTarget.approach()), routeSpeed);
-        if(!autoRefuel.shouldRefuel(fuel.ratio()) && !insufficientRange){
+                routeProgressDistance(fuelTarget), routeSpeed);
+        if(!autoRefuel.shouldRefuel(fuel.ratio()) && !insufficientRange && controller.trafficRefuelingTarget() == null){
             return false;
         }
         List<ShipDockRegistry.Dock> candidates = autoRefuelCandidates(fuel);
@@ -649,15 +659,16 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     ) {
         Vec3 origin = currentPosition();
         refreshRouteCache();
+        UUID recommended = controller.trafficRefuelingTarget();
         return routeDockCache.values().stream()
                 .filter(ShipDockRegistry.Dock::refuel)
                 .filter(dock -> ShipDockRegistry.addressMatches(
                         dock.name(), autoRefuel.dockFilter()))
+                .filter(dock -> new com.rieno.gadgetsandgizmos.lib.navigation.FleetSnapshot.Fuel(fuel.ratio(), fuel.remainingTicks(), fuel.infinite())
+                        .canRefuel(origin.distanceTo(dock.approach()), routeSpeed)
+                        && ShipCargoAutomation.dockHasFuelSupply(controller, dock))
                 .sorted(Comparator
-                        .comparing((ShipDockRegistry.Dock dock) -> !fuel.canReach(
-                                origin.distanceTo(dock.approach()), routeSpeed))
-                        .thenComparing(dock -> !ShipCargoAutomation.dockHasFuelSupply(
-                                controller, dock))
+                        .comparing((ShipDockRegistry.Dock dock) -> !dock.id().equals(recommended))
                         .thenComparingDouble((ShipDockRegistry.Dock dock) ->
                                 dock.approach().distanceToSqr(origin))
                         .thenComparing(ShipDockRegistry.Dock::name)
@@ -1819,6 +1830,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if (schedule == null || controller.getLevel() == null) {
             return;
         }
+        controller.applyScmGraphConfigurationFromSchedule();
         ScheduleEntry entry = schedule.entries.get(currentEntry);
         if (entry.instruction instanceof ChangeThrottleInstruction throttle) {
             routeThrottle = Math.max(0.05D, Math.min(1.0D, throttle.getThrottle()));
@@ -2625,12 +2637,37 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private ShipDockScheduler.Lease requestDockLease(
             List<ShipDockRegistry.Dock> candidates
     ) {
+        return requestDockLease(candidates, false);
+    }
+
+    // Heartbeats retain existing access until native occupancy, lane, hull or dock-rule events invalidate it
+    private ShipDockScheduler.Lease currentDockLease(List<ShipDockRegistry.Dock> candidates){
+        var server = controller.getLevel().getServer();
+        var scheduler = ShipDockScheduler.get(server);
+        if(!dockQueueChanged && dockQueueLease != null
+                && dockQueueRegistryRevision == ShipDockRegistry.get(server).revision()
+                && scheduler.touch(ShipDockScheduler.RequestKey.primary(pilotId), server.getTickCount())){
+            return scheduler.lease(ShipDockScheduler.RequestKey.primary(pilotId), server.getTickCount());
+        }
+        return requestDockLease(candidates);
+    }
+
+    // Commit the selected berth before connector activation can overlap another ship's heartbeat
+    private ShipDockScheduler.Lease requestDockLease(
+            List<ShipDockRegistry.Dock> candidates, boolean committingArrival
+    ) {
         if (pilotId == null || controller.getLevel() == null
                 || controller.getLevel().getServer() == null) {
             return new ShipDockScheduler.Lease(null, 0);
         }
+        var scheduler = ShipDockScheduler.get(controller.getLevel().getServer());
+        scheduler.listen(ShipDockScheduler.RequestKey.primary(pilotId), dockLeaseListener);
         Set<ShipDockScheduler.DockSlot> physicallyOccupied = new HashSet<>();
         ShipDockScheduler.DockSlot ownedDock = schedulerOwnedSlot(candidates);
+        ShipDockRegistry.Dock capturedDock = committingArrival || phase == Phase.DOCKING
+                || phase == Phase.NAVIGATING && controller.isShipApproachCaptured(NAVIGATION_COMMAND)
+                ? cachedDock(currentDockId) : null;
+        ShipDockScheduler.DockSlot capturedSlot = capturedDock == null ? null : schedulerSlot(capturedDock);
         long now = controller.getLevel().getServer().getTickCount();
         purgeFailedDockingSlots(now);
         for (ShipDockRegistry.Dock dock : candidates) {
@@ -2638,15 +2675,17 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             for (ShipDockRegistry.ConnectorTarget target : dock.connectorTargets()) {
                 ShipDockRegistry.Dock candidate = dock.withConnector(target);
                 ShipDockScheduler.DockSlot slot = schedulerSlot(candidate);
-                if (!slot.equals(ownedDock) && DockingConnectorAutomation.hasConnectionState(
-                        DockingConnectorAutomation.resolve(
-                                controller.getLevel(), target.subLevelId(), target.pos()))) {
+                var endpoint = DockingConnectorAutomation.resolve(controller.getLevel(), target.subLevelId(), target.pos());
+                boolean occupied = endpoint != null && DockingConnectorAutomation.hasConnectionState(endpoint);
+                if(endpoint != null) scheduler.observeOccupancy(slot, occupied);
+                if (!slot.equals(ownedDock) && occupied) {
                     physicallyOccupied.add(slot);
                 }
             }
         }
         List<ShipDockScheduler.DockSlot> availableSlots = candidates.stream()
                 .flatMap(dock -> schedulerSlots(dock).stream())
+                .filter(slot -> capturedSlot == null || capturedSlot.equals(slot))
                 .filter(slot -> slot.equals(ownedDock)
                         || !failedDockingSlots.containsKey(slot))
                 .toList();
@@ -2656,14 +2695,19 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             var report = controller.assessShipDockApproach(endpoint);
             if(report != null) access.put(schedulerSlot(endpoint), report);
         }
-        return ShipDockScheduler.get(controller.getLevel().getServer()).requestPreferred(
+        var priority = dockRequestPriority(candidates, ownedDock != null);
+        if(committingArrival) priority = new ShipDockScheduler.RequestPriority(priority.distanceBlocks(), 0L, true);
+        dockQueueLease = scheduler.requestPreferred(
                 controller.getLevel().getServer(),
                 new ShipDockScheduler.RequestKey(pilotId, "dock"),
                 availableSlots,
                 physicallyOccupied,
                 ownedDock,
-                dockRequestPriority(candidates, ownedDock != null),
+                priority,
                 vesselEnvelope(), access);
+        dockQueueChanged = false;
+        dockQueueRegistryRevision = ShipDockRegistry.get(controller.getLevel().getServer()).revision();
+        return dockQueueLease;
     }
 
     // Get the conservative vessel envelope
@@ -2909,6 +2953,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             List<ShipDockRegistry.Dock> candidates,
             ShipDockScheduler.Lease lease
     ) {
+        if(controller.isShipApproachCaptured(NAVIGATION_COMMAND) && currentDockId != null){
+            phase = Phase.NAVIGATING;
+            status = "Waiting for docking clearance on the assigned lane";
+            return;
+        }
         if (controller.getLevel() == null || candidates.isEmpty()) {
             return;
         }
@@ -2916,9 +2965,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if (waitingDock == null) {
             return;
         }
-        LandingZoneRequest holdingRequest = requestLandingZoneLease(
-                "holding", candidates, currentHoldingDockId, currentHoldingZoneId, false);
-        LandingZoneLeaseTarget holdingTarget = landingZoneForLease(holdingRequest);
+        LandingZoneLeaseTarget holdingTarget = waitingDock.approachPath().configured() ? null : landingZoneForLease(requestLandingZoneLease(
+                "holding", candidates, currentHoldingDockId, currentHoldingZoneId, false));
         if (holdingTarget != null) {
             waitingDock = holdingTarget.dock();
             currentHoldingDockId = holdingTarget.dock().id();
@@ -2959,7 +3007,12 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             waitForDockAvailability();
             return;
         }
-        ShipDockScheduler.Lease lease = requestDockLease(candidates);
+        boolean changed = dockQueueChanged || dockQueueLease == null
+                || dockQueueRegistryRevision != ShipDockRegistry.get(controller.getLevel().getServer()).revision();
+        var scheduler = ShipDockScheduler.get(controller.getLevel().getServer());
+        ShipDockScheduler.Lease lease = changed ? requestDockLease(candidates)
+                : scheduler.lease(ShipDockScheduler.RequestKey.primary(pilotId), controller.getLevel().getServer().getTickCount());
+        if(!lease.granted() && lease.queuePosition() == 0){ changed = true; lease = requestDockLease(candidates); }
         if (lease.granted()) {
             ShipDockRegistry.Dock target = dockForLease(candidates, lease);
             if (target != null) {
@@ -2967,14 +3020,14 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 return;
             }
         }
+        if(!changed) return;
         ShipDockRegistry.Dock waitingDock = navigationCandidate(candidates);
         if (waitingDock == null) {
             waitForDockAvailability();
             return;
         }
-        LandingZoneRequest holdingRequest = requestLandingZoneLease(
-                "holding", candidates, currentHoldingDockId, currentHoldingZoneId, false);
-        LandingZoneLeaseTarget holdingTarget = landingZoneForLease(holdingRequest);
+        LandingZoneLeaseTarget holdingTarget = waitingDock.approachPath().configured() ? null : landingZoneForLease(requestLandingZoneLease(
+                "holding", candidates, currentHoldingDockId, currentHoldingZoneId, false));
         if (holdingTarget != null) {
             waitingDock = holdingTarget.dock();
             currentHoldingDockId = holdingTarget.dock().id();
@@ -2984,7 +3037,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         }
         currentDockId = waitingDock.id();
         long now = controller.getLevel().getGameTime();
-        if (intervalElapsed(now, lastTargetRefreshTick, 20L)) {
+        if (changed || lastTargetRefreshTick == Long.MIN_VALUE) {
             issueQueueHoverNav(waitingDock, lease, holdingTarget);
         }
         status = "Waiting for " + waitingDock.name()
@@ -3001,7 +3054,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             return false;
         }
         Vec3 target = holdingTarget == null
-                ? dockHoldingPosition(dock, lease.holdingPlacement())
+                ? dockHoldingPosition(dock, lease)
                 : landingZoneTarget(holdingTarget.zone());
         lastTargetRefreshTick = controller.getLevel().getGameTime();
         return controller.executeShipControlGraphCommand(
@@ -3010,22 +3063,31 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                         "x", target.x, "y", target.y, "z", target.z,
                         "speed", Math.min(routeSpeed, 8.0D),
                         "follow_distance", QUEUE_HOLD_CAPTURE_RADIUS,
-                        "avoid_collisions", 1.0D)));
+                        "avoid_collisions", 1.0D, "lock_rotation", 1.0D)));
     }
 
     // Acquire the dock on arrival
     private boolean acquireDockAtArrival(ShipDockRegistry.Dock currentDock) {
+        boolean captured = phase == Phase.NAVIGATING && controller.isShipApproachCaptured(NAVIGATION_COMMAND);
         List<ShipDockRegistry.Dock> candidates = pendingDockCandidatesResolved();
         if (candidates.isEmpty()) {
             candidates = List.of(currentDock);
         }
-        ShipDockScheduler.Lease lease = requestDockLease(candidates);
+        ShipDockScheduler.Lease lease = requestDockLease(candidates, true);
         if (!lease.granted()) {
+            if(captured){
+                status = "Waiting for docking clearance at " + currentDock.name();
+                return false;
+            }
             enterDockQueue(candidates, lease);
             return false;
         }
         ShipDockRegistry.Dock reassigned = dockForLease(candidates, lease);
         if (reassigned == null) {
+            if(captured){
+                status = "Waiting for docking clearance at " + currentDock.name();
+                return false;
+            }
             waitForDockAvailability();
             return false;
         }
@@ -3033,6 +3095,10 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 && (currentDock.connectorPos() == null
                 || schedulerSlot(currentDock).equals(schedulerSlot(reassigned)));
         if (!sameDock) {
+            if(captured){
+                status = "Waiting for docking clearance at " + currentDock.name();
+                return false;
+            }
             startReservedRoute(reassigned);
             return false;
         }
@@ -3053,6 +3119,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if (phase == Phase.IDLE || phase == Phase.PAUSED || phase == Phase.DONE) {
             return;
         }
+        if(phase == Phase.WAITING_FOR_DOCK || phase == Phase.UNDOCKING){
+            var scheduler = ShipDockScheduler.get(controller.getLevel().getServer());
+            if(!scheduler.touch(ShipDockScheduler.RequestKey.primary(pilotId), controller.getLevel().getServer().getTickCount())) dockQueueChanged = true;
+            return;
+        }
         // Coarse transit intentionally owns no connector lease. Provision the slot only at handoff.
         if (phase == Phase.TRANSITING
                 || phase == Phase.UNDOCKING && routeTerminalTransitPending) return;
@@ -3068,7 +3139,9 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             }
         }
         if (!candidates.isEmpty()) {
-            ShipDockScheduler.Lease lease = requestDockLease(candidates);
+            ShipDockScheduler.Lease lease = currentDockLease(candidates);
+            if(phase == Phase.NAVIGATING && controller.isShipApproachCaptured(NAVIGATION_COMMAND)) return;
+            if(phase == Phase.DOCKING && controller.scmIgnoreCollisionsDuringDocking()) return;
             if (phase != Phase.NAVIGATING && phase != Phase.WAITING_FOR_DOCK && phase != Phase.DOCKING) {
                 return;
             }
@@ -3142,6 +3215,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         }
         ShipDockScheduler.get(controller.getLevel().getServer()).release(
                 ShipDockScheduler.RequestKey.primary(pilotId));
+        dockQueueLease = null; dockQueueChanged = true;
     }
 
     // Release every reservation owned by this ship
@@ -3151,6 +3225,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             return;
         }
         ShipDockScheduler.get(controller.getLevel().getServer()).release(pilotId);
+        dockQueueLease = null; dockQueueChanged = true;
     }
 
     // Release one reservation channel owned by this ship
@@ -3220,6 +3295,10 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     // Check if the route reservation was lost
     private boolean routeReservationLost(ShipDockRegistry.Dock dock, long now) {
         if (dock == null) {
+            return false;
+        }
+        if(phase == Phase.NAVIGATING && controller.isShipApproachCaptured(NAVIGATION_COMMAND)){
+            lastRouteProgressTick = now;
             return false;
         }
         double distance = routeProgressDistance(dock);
@@ -3380,6 +3459,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 < UNDOCK_SETTLE_TICKS) {
             return;
         }
+        if(!controller.releaseShipDockBerth()) return;
         if (queueAfterUndocking) {
             queueAfterUndocking = false;
             controller.executeShipControlGraphCommand(
@@ -3538,7 +3618,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             return;
         }
         if (intervalElapsed(now, lastTargetRefreshTick, 20L)) {
-            if(dock.approachPath().configured()){
+            if(dock.approachPath().configured() && !controller.isShipApproachCaptured(NAVIGATION_COMMAND)){
                 var report = controller.assessShipDockApproach(dock);
                 if(report != null && !report.reachable()){
                     issueDockingRecoveryHold();
@@ -3718,7 +3798,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         }
         boolean stalled = lastDockingProgressTick != Long.MIN_VALUE
                 && now - lastDockingProgressTick > DOCKING_STALL_TICKS;
-        if (stalled || now - phaseStartedTick > 600L) {
+        if (stalled || now - phaseStartedTick > DOCKING_PROCEDURE_TICKS) {
             recoverFromFailedDocking(dock, now);
         }
     }
@@ -3726,8 +3806,18 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     // Get the size-aware dock holding position
     private Vec3 dockHoldingPosition(
             ShipDockRegistry.Dock dock,
-            ShipDockScheduler.HoldingPlacement placement
+            ShipDockScheduler.Lease lease
     ) {
+        if(dock.approachPath().configured()){
+            var approach = dock.approachPath().route(dock.connectorWorldPosition(), dock.connectorFacing(), dock.connectorUp(), false);
+            if(approach.size() >= 2) return com.rieno.gadgetsandgizmos.lib.navigation.DockQueuePlanning.behindEntrance(
+                    approach, lease.queuePosition(), vesselEnvelope().horizontalRadius(), Math.abs(lease.holdingPlacement().lateral()),
+                    Math.max(0, vesselEnvelope().bottomOffset() - .5D));
+        }
+        return dockHoldingPosition(dock, lease.holdingPlacement());
+    }
+
+    private Vec3 dockHoldingPosition(ShipDockRegistry.Dock dock, ShipDockScheduler.HoldingPlacement placement){
         ShipDockScheduler.HoldingPlacement safe = placement == null
                 ? new ShipDockScheduler.HoldingPlacement(16.0D, -10.0D, 0.0D)
                 : placement;
@@ -3836,6 +3926,12 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         SablePathfinder.RouteTerminal terminal = scheduleRouteTerminal(dock);
         Vec3 target = terminal.position();
         String targetPoint = "center_of_mass";
+        if(usesPhysicalDocking(dock) && dock.approachPath().configured()){
+            if(refreshShipDockingConnector(dock) < 0) return false;
+            var connector = controller.getShipDockingConnector(currentShipConnectorIndex);
+            if(connector == null) return false;
+            targetPoint = "docking_connector:" + connector.index();
+        }
         if(usesPhysicalDocking(dock) && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)
                 && !dock.approachPath().configured()){
             if(refreshShipDockingConnector(dock) < 0) return false;
@@ -3977,7 +4073,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if(!accepted){
             issueDockingRecoveryHold();
             status = "Waiting for departure clearance";
-        }
+        }else status = "Following the dock departure route";
         return accepted;
     }
 
@@ -4582,7 +4678,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                         standOff * 0.5D));
         double verticalOffset = Math.max(1.5D, envelope.bottomOffset() + 1.0D);
         if(dock.hasDockingConnector() && dock.approachPath().configured()){
-            List<Vec3> approach = controller.selectShipApproachRoute(NAVIGATION_COMMAND, dock, false, currentPosition());
+            List<Vec3> approach = controller.previewShipApproachRoute(dock);
             if(!approach.isEmpty()) return new SablePathfinder.RouteTerminal(approach.getFirst(),
                     controller.getShipControlMode().usesSurfaceNavigation() ? 0.1D : captureRadius);
         }

@@ -368,34 +368,23 @@ public final class DiagnosticTabletData {
     }
 
     // Store the binding
-    public record Binding(String type, @Nullable UUID subLevelId, BlockPos pos, String label) {
-        // Initialize the binding
-        public Binding {
+    public record Binding(String type, @Nullable UUID subLevelId, BlockPos pos, String label, String dimension){
+        public Binding(String type, @Nullable UUID subLevelId, BlockPos pos, String label){
+            this(type, subLevelId, pos, label, com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.current());
+        }
+        public Binding{
             type = type == null ? "" : type.trim();
             pos = pos == null ? BlockPos.ZERO : pos.immutable();
             label = label == null ? "" : label.trim();
+            dimension = dimension == null ? "" : dimension.trim();
         }
-
-        // Write the binding data
-        CompoundTag toTag() {
-            CompoundTag tag = new CompoundTag();
-            tag.putString("Type", type);
-            tag.putLong("Pos", pos.asLong());
-            tag.putString("Label", label);
-            if (subLevelId != null) {
-                tag.putUUID("SubLevel", subLevelId);
-            }
-            return tag;
+        public com.rieno.gadgetsandgizmos.lib.tablet.TabletBinding reference(){
+            return new com.rieno.gadgetsandgizmos.lib.tablet.TabletBinding(type, subLevelId, pos, label, dimension);
         }
-
-        // Read the binding data
-        static @Nullable Binding fromTag(CompoundTag tag) {
-            if (tag == null || !tag.contains("Pos")) {
-                return null;
-            }
-            return new Binding(tag.getString("Type"),
-                    tag.hasUUID("SubLevel") ? tag.getUUID("SubLevel") : null,
-                    BlockPos.of(tag.getLong("Pos")), tag.getString("Label"));
+        CompoundTag toTag(){ return reference().toTag(); }
+        static @Nullable Binding fromTag(CompoundTag tag){
+            var binding = com.rieno.gadgetsandgizmos.lib.tablet.TabletBinding.fromTag(tag);
+            return binding == null ? null : new Binding(binding.type(), binding.subLevelId(), binding.pos(), binding.label(), binding.dimension());
         }
     }
 }

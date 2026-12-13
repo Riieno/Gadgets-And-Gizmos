@@ -23,10 +23,20 @@ public record WorldHologramSettings(int radius, float height, float size, boolea
     }
 
     public WorldHologramSettings{
-        radius = Math.clamp(radius, 1, 9);
+        radius = Math.clamp(radius, 1, maxChunkRange());
         yOffset = Math.clamp(yOffset, -512, 512);
         height = Float.isFinite(height) ? Math.clamp(height, 0, 32) : 2;
         size = Float.isFinite(size) ? Math.clamp(size, 0.5F, 16) : 4;
+    }
+
+    public static int maxChunkRange(){
+        return com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER_SPEC.isLoaded()
+                ? com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.worldHologramMaxChunkRange.get() : 9;
+    }
+
+    public WorldHologramSettings bounded(){
+        return new WorldHologramSettings(radius, height, size, players, hostile, passive, yOffset, ships,
+                matchOrientation, ownedSubLevel, lockOrientation);
     }
 
     // Retain defaults when loading an older or incomplete block tag

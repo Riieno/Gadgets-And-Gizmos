@@ -214,7 +214,8 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         if (!tabletRemoteAccess) return super.stillValid(player);
         return contentHolder != null && contentHolder.getLevel() != null
                 && !contentHolder.isRemoved()
-                && contentHolder.getLevel().getBlockEntity(contentHolder.getBlockPos()) == contentHolder;
+                && contentHolder.getLevel().getBlockEntity(contentHolder.getBlockPos()) == contentHolder
+                && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.canReach(player.level(), contentHolder);
     }
 
     // Keep player slots aligned with the advanced controller inventory panel
@@ -450,7 +451,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         if(!enabled || !com.rieno.gadgetsandgizmos.config.CTConfigs.SERVER.nodeGraphProfiler.get()
                 || controller == null || !stillValid(player)
                 || !ShipPermissions.allows(player, controller, com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.ACC_GRAPH)
-                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()),
                 com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containingId(controller), controller.getBlockPos())){
             stopGraphProfiling();
             return;
@@ -486,7 +487,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         graphProfilerTick = tick;
         var controller = getMenuConfigTargetBlockEntity();
         if(controller == null || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player,
-                player.serverLevel(), com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containingId(controller), controller.getBlockPos())){
+                com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()), com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containingId(controller), controller.getBlockPos())){
             stopGraphProfiling();
             return;
         }
@@ -532,7 +533,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         }
         if(controller.isRemoved() || !stillValid(player) || !ShipPermissions.allows(player, controller,
                 com.rieno.gadgetsandgizmos.lib.scm.ShipPermission.ACC_GRAPH)
-                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()),
                 com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containingId(controller), controller.getBlockPos())){
             watchScmConfiguration(false, false);
             return;

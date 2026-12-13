@@ -114,6 +114,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
     private long lastSafetyReconcileTick = Long.MIN_VALUE;
     // Tracks whether reconciliation is requested
     private boolean reconciliationRequested = true;
+    private final Set<LoadedTargetChunk> loadedTargetChunks = new LinkedHashSet<>();
+    private record LoadedTargetChunk(String dimension, int x, int z){}
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -251,9 +253,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         if (!targetRead.authoritative()) {
             return false;
         }
-        UUID linkerId = targetRead.linkerId();
-        LinkerRecord record = linkerId == null ? null : trackedLinkers.get(linkerId);
-        return record == null || Objects.equals(record.dimensionId, level.dimension().location().toString());
+        observeLinker(level, linker);
+        return true;
     }
 
     // Sync the controller
@@ -302,7 +303,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             invalidateTargetIndex();
             changed = true;
         }
-        if (!Objects.equals(record.dimensionId, locator.dimensionId)) {
+        if (!Objects.equals(record.dimensionId, locator.dimensionId)
+                && !(controller instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source)) {
             if (changed) {
                 setDirty();
             }
@@ -354,6 +356,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         reconciliationRequested = false;
         lastSafetyReconcileTick = gameTick;
 
+        Set<LoadedTargetChunk> loadedChunks = Set.copyOf(loadedTargetChunks);
+        loadedTargetChunks.clear();
         boolean dirty = false;
         // ------------------------------------TRACKED LINKERS------------------------------------
         Iterator<Map.Entry<UUID, LinkerRecord>> iterator = trackedLinkers.entrySet().iterator();
@@ -436,12 +440,31 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             if (reconcileResult.changed()) {
                 dirty = true;
             }
+            if(!reconcileResult.itemChanged() && record.targets.stream().anyMatch(target ->
+                    target.currentLocalPos != null
+                    && (loadedChunks.contains(new LoadedTargetChunk(
+                    target.dimensionId.isBlank() ? record.dimensionId : target.dimensionId,
+                    target.currentLocalPos.getX() >> 4, target.currentLocalPos.getZ() >> 4))
+                    || target.faces.stream().anyMatch(face -> {
+                        var support = attachedBlockPosition(target.currentLocalPos, face.face());
+                        return loadedChunks.contains(new LoadedTargetChunk(
+                                target.dimensionId.isBlank() ? record.dimensionId : target.dimensionId,
+                                support.getX() >> 4, support.getZ() >> 4));
+                    })))){
+                controller.onLinkedTargetsLoaded();
+            }
         }
 
         // -----------------------------------------------------SAVE TRACKER-----------------------------------------------------
         if (dirty) {
             setDirty();
         }
+    }
+
+    public void targetChunkLoaded(ServerLevel level, net.minecraft.world.level.ChunkPos chunk){
+        if(shuttingDown) return;
+        loadedTargetChunks.add(new LoadedTargetChunk(level.dimension().location().toString(), chunk.x, chunk.z));
+        requestReconciliation();
     }
 
     // Request the reconciliation
@@ -480,16 +503,13 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         for (Map.Entry<UUID, LinkerRecord> entry : trackedLinkers.entrySet()) {
             UUID linkerId = entry.getKey();
             LinkerRecord linker = entry.getValue();
-            if (!Objects.equals(linker.dimensionId, dimensionId)) {
-                continue;
-            }
-            boolean controllerMoved = linker.controller != null
+            boolean controllerMoved = linker.controller != null && Objects.equals(linker.controller.dimensionId, dimensionId)
                     && linker.controller.movesWithAssemblyBounds(assemblyBounds);
             boolean allUnattachedTargetsMoved = linker.controller == null
                     && !linker.targets.isEmpty()
-                    && linker.targets.stream().allMatch(target -> target.movesWithAssemblyBounds(assemblyBounds));
+                    && linker.targets.stream().allMatch(target -> Objects.equals(target.dimensionId.isBlank() ? linker.dimensionId : target.dimensionId, dimensionId) && target.movesWithAssemblyBounds(assemblyBounds));
             boolean targetsMoved = linker.targets.stream().anyMatch(
-                    target -> target.movesWithAssemblyBounds(assemblyBounds));
+                    target -> Objects.equals(target.dimensionId.isBlank() ? linker.dimensionId : target.dimensionId, dimensionId) && target.movesWithAssemblyBounds(assemblyBounds));
             if (controllerMoved) {
                 changed |= linker.controller.remapAssemblyLocation(
                         resultingLevel, destinationScope, transform);
@@ -499,6 +519,10 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 changed = true;
             }
             if (targetsMoved) {
+                if(changedDimension) for(TargetRecord target : linker.targets)
+                    if(Objects.equals(target.dimensionId.isBlank() ? dimensionId : target.dimensionId, dimensionId)
+                            && target.movesWithAssemblyBounds(assemblyBounds)) target.dimensionId = resultingLevel.dimension().location().toString();
+                invalidateTargetIndex();
                 movedTargetLinkers.add(linkerId);
             }
         }
@@ -565,10 +589,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         List<ContraptionNetworkLinkerData.LinkedTarget> links = new ArrayList<>();
         for (LinkerRecord record : trackedLinkers.values()) {
             ServerLevel recordLevel = resolveLevel(level.getServer(), record.dimensionId);
-            if (recordLevel != level) {
-                continue;
-            }
             for (TargetRecord target : record.targets) {
+                if(!Objects.equals(target.dimensionId.isBlank() ? record.dimensionId : target.dimensionId, level.dimension().location().toString())) continue;
                 target.resolve(level);
                 ContraptionNetworkLinkerData.LinkedTarget linkedTarget = target.toLinkedTarget();
                 if (matcher.matches(linkedTarget, target.worldCenter())) {
@@ -590,12 +612,12 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         for (Map.Entry<UUID, LinkerRecord> entry : trackedLinkers.entrySet()) {
             LinkerRecord record = entry.getValue();
             ServerLevel recordLevel = resolveLevel(level.getServer(), record.dimensionId);
-            if (recordLevel != level) {
-                continue;
-            }
             List<TargetRecord> nextRecords = new ArrayList<>();
             Set<String> removedNodeIds = new LinkedHashSet<>();
             for (TargetRecord target : record.targets) {
+                if(!Objects.equals(target.dimensionId.isBlank() ? record.dimensionId : target.dimensionId, level.dimension().location().toString())){
+                    nextRecords.add(target); continue;
+                }
                 if (target.resolve(level)) {
                     dirty = true;
                 }
@@ -667,11 +689,10 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         }
         String baseNodeId = ContraptionNetworkLinkerData.baseNodeIdFromTargetId(reference.targetId());
         for (IndexedTarget indexed : indexedTargets(baseNodeId)) {
-            if (resolveLevel(level.getServer(), indexed.dimensionId()) != serverLevel) {
-                continue;
-            }
+            ServerLevel destination = (ServerLevel)com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(level, indexed.dimensionId());
+            if(destination == null || !reference.dimension().isBlank() && !reference.dimension().equals(indexed.dimensionId())) continue;
             TargetRecord target = indexed.target();
-            boolean changed = target.resolve(serverLevel);
+            boolean changed = target.resolve(destination);
             boolean identityChanged = false;
             String previousNodeId = target.nodeId;
             String nextNodeId = target.rebuildNodeId();
@@ -711,7 +732,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             for (TargetRecord target : linker.targets) {
                 Set<String> identities = new LinkedHashSet<>(target.nodeAliases);
                 identities.add(target.nodeId);
-                IndexedTarget indexed = new IndexedTarget(linker.dimensionId, target);
+                IndexedTarget indexed = new IndexedTarget(target.dimensionId.isBlank() ? linker.dimensionId : target.dimensionId, target);
                 for (String identity : identities) {
                     if (identity == null || identity.isBlank()) {
                         continue;
@@ -1087,6 +1108,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             for (int idx = 0; idx < targetsTag.size(); idx++) {
                 TargetRecord target = TargetRecord.load(targetsTag.getCompound(idx));
                 if (target != null) {
+                    if(target.dimensionId.isBlank()) target.dimensionId = record.dimensionId;
                     record.targets.add(target);
                 }
             }
@@ -1251,6 +1273,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
     // Handle the target record
     private static final class TargetRecord {
+        private String dimensionId = "";
         // Current node id
         private String nodeId = "";
         // Tracked node aliases
@@ -1289,6 +1312,10 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         private final Map<Direction, Long> missingFaceSinceTicks =
                 new java.util.EnumMap<>(Direction.class);
 
+        private ServerLevel dimensionLevel(ServerLevel fallback){
+            return fallback == null ? null : (ServerLevel)com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.loadedDimension(fallback, dimensionId);
+        }
+
         // Capture the target record
         private static TargetRecord capture(Level level, ContraptionNetworkLinkerData.LinkedTarget target) {
             TargetRecord record = new TargetRecord();
@@ -1299,7 +1326,11 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
         // Refresh the linked target
         private boolean refreshFromLinkedTarget(Level level, ContraptionNetworkLinkerData.LinkedTarget target,
                                                 boolean preserveTrackedLocation) {
-            boolean changed = false;
+            String nextDimension = target.dimension().isBlank() ? level.dimension().location().toString() : target.dimension();
+            boolean changed = !dimensionId.equals(nextDimension);
+            dimensionId = nextDimension;
+            Level destination = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.loadedDimension(level, dimensionId);
+            if(destination != null) level = destination;
             if (target.scope().usesFaces() && pendingFaceQuarterTurns != 0
                     && !Objects.equals(target.faces(), faces)) {
                 target = rotateTargetFaces(target, pendingFaceQuarterTurns);
@@ -1372,6 +1403,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Ensure the tracking point
         private boolean ensureTrackingPoint(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return false;
             if(!BlockTracking.isAvailable()) return false;
             if (level == null || currentLocalPos == null) {
                 return false;
@@ -1413,6 +1446,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     level, destinationScope, scope, previousPos, faces, assemblyBounds, transform);
             currentLocalPos = nextPos.immutable();
             currentSubLevelId = nextSubLevelId;
+            dimensionId = level.dimension().location().toString();
             Vec3 anchor = resolveAnchor(level, currentSubLevelId, currentLocalPos);
             anchorX = anchor.x;
             anchorY = anchor.y;
@@ -1430,6 +1464,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Remove the tracking point
         private void removeTrackingPoint(ServerLevel level) {
+            level = dimensionLevel(level);
             if (level == null || trackingPointId == null) {
                 return;
             }
@@ -1438,6 +1473,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Write the tracking point
         private void writeTrackingPoint(ServerLevel level) {
+            level = dimensionLevel(level);
             if (level == null || trackingPointId == null || currentLocalPos == null) {
                 return;
             }
@@ -1447,6 +1483,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Resolve the target record
         private boolean resolve(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return false;
             // ------------------------------------TRACKING POINT------------------------------------
             if (BlockTracking.isAvailable() && level != null && trackingPointId != null) {
                 BlockTracking.Point trackingPoint = BlockTracking.read(level, trackingPointId);
@@ -1583,6 +1621,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Get the current plane orientation
         private @Nullable Direction currentPlaneOrientation(ServerLevel level) {
+            level = dimensionLevel(level);
             if (level == null || currentLocalPos == null || !scope.usesFaces()) {
                 return null;
             }
@@ -1604,7 +1643,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                 ContraptionNetworkLinkerData.LinkedTarget target, int quarterTurns) {
             return new ContraptionNetworkLinkerData.LinkedTarget(
                     target.blockPos(), target.subLevelId(), target.blockId(), target.label(),
-                    target.mode(), target.scope(), rotateFaces(target.faces(), quarterTurns));
+                    target.mode(), target.scope(), rotateFaces(target.faces(), quarterTurns)).withDimension(target.dimension());
         }
 
         // Rotate the faces
@@ -1635,6 +1674,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Check if this is destroyed
         private boolean isDestroyed(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return false;
             if (currentLocalPos == null) {
                 return true;
             }
@@ -1677,6 +1718,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Prune missing face supports
         private boolean pruneMissingFaceSupports(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return false;
             if (!scope.usesFaces() || currentLocalPos == null || faces.isEmpty()) {
                 return false;
             }
@@ -1717,6 +1760,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Restore the face plane
         private void restoreFacePlane(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return;
             if (!scope.usesFaces() || currentLocalPos == null) {
                 return;
             }
@@ -1773,6 +1818,8 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
 
         // Get the target level
         private @Nullable Level targetLevel(ServerLevel level) {
+            level = dimensionLevel(level);
+            if(level == null) return null;
             if (currentSubLevelId == null) {
                 return level;
             }
@@ -1822,7 +1869,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     nextLabel,
                     reference.compatModeId(),
                     currentSubLevelId,
-                    currentLocalPos);
+                    currentLocalPos).withDimension(dimensionId).withFace(selectedFace == null ? null : rotatePendingFace(selectedFace));
         }
 
         // Convert the target record to linked target
@@ -1834,7 +1881,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     label,
                     mode,
                     scope,
-                    faces);
+                    faces).withDimension(dimensionId);
         }
 
         // Get the world center
@@ -1852,13 +1899,14 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
                     blockId,
                     label,
                     currentSubLevelId,
-                    currentLocalPos == null ? BlockPos.ZERO : currentLocalPos);
+                    currentLocalPos == null ? BlockPos.ZERO : currentLocalPos).withDimension(dimensionId);
         }
 
         // Save the target record
         private CompoundTag save() {
             CompoundTag tag = new CompoundTag();
             tag.putString(NODE_ID_KEY, nodeId);
+            if(!dimensionId.isBlank()) tag.putString(DIMENSION_KEY, dimensionId);
             ListTag aliasesTag = new ListTag();
             for (String alias : nodeAliases) {
                 aliasesTag.add(net.minecraft.nbt.StringTag.valueOf(alias));
@@ -1909,6 +1957,7 @@ public final class ContraptionNetworkLinkerTracker extends SavedData {
             }
             TargetRecord record = new TargetRecord();
             record.nodeId = tag.getString(NODE_ID_KEY);
+            record.dimensionId = tag.getString(DIMENSION_KEY);
             ListTag aliasesTag = tag.getList(NODE_ALIASES_KEY, Tag.TAG_STRING);
             for (int idx = 0; idx < aliasesTag.size(); idx++) {
                 record.rememberNodeId(aliasesTag.getString(idx));

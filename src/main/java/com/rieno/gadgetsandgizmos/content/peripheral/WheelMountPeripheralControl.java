@@ -14,7 +14,7 @@ import com.rieno.gadgetsandgizmos.lib.script.ScriptFunctionBinding;
 import com.rieno.gadgetsandgizmos.lib.script.ScriptMethodDoc;
 import com.rieno.gadgetsandgizmos.compat.computercraft.api.PeripheralTypeDoc;
 import com.rieno.gadgetsandgizmos.lib.control.IDirectControlReceiver;
-import com.rieno.gadgetsandgizmos.compat.computercraft.WheelMountControlBridge;
+import com.rieno.gadgetsandgizmos.lib.control.WheelMountControl;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -92,7 +92,7 @@ public class WheelMountPeripheralControl extends ScriptBlockPeripheral<BlockEnti
         float rightValue = requireUnitValue(right, "right");
         float brakeValue = requireUnitValue(brake, "brake");
 
-        WheelMountControlBridge bridge = bridgeOrThrow();
+        WheelMountControl bridge = bridgeOrThrow();
         bridge.ct$setDirectInputs(leftValue, rightValue, brakeValue);
 
         if (blockEntity instanceof IDirectControlReceiver receiver) {
@@ -115,7 +115,7 @@ public class WheelMountPeripheralControl extends ScriptBlockPeripheral<BlockEnti
     @ScriptMethodDoc(name = "getStatus", signature = "getStatus(): table",
             description = "Returns the status.")
     public final Map<String, Object> getStatus() throws ScriptException {
-        WheelMountControlBridge bridge = bridgeOrThrow();
+        WheelMountControl bridge = bridgeOrThrow();
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("left", bridge.ct$getLeftOverride());
         status.put("right", bridge.ct$getRightOverride());
@@ -129,10 +129,10 @@ public class WheelMountPeripheralControl extends ScriptBlockPeripheral<BlockEnti
     // Apply the direct signal
     private void applyDirectSignal(String channel, double val, String name) throws ScriptException {
         float signal = requireUnitValue(val, name);
-        if (!(blockEntity instanceof IDirectControlReceiver receiver)) {
-            throw new ScriptException("wheel mount direct receiver not available");
-        }
-        receiver.applyDirectControllerSignal(channel, signal);
+        var wheel = bridgeOrThrow();
+        wheel.ct$setDirectInputs("yaw_left".equals(channel) ? signal : wheel.ct$getLeftOverride(),
+                "yaw_right".equals(channel) ? signal : wheel.ct$getRightOverride(),
+                "throttle_down".equals(channel) ? signal : wheel.ct$getBrakeOverride());
     }
 
     // Get the require unit value
@@ -147,10 +147,9 @@ public class WheelMountPeripheralControl extends ScriptBlockPeripheral<BlockEnti
     }
 
     // Get the bridge or throw
-    private WheelMountControlBridge bridgeOrThrow() throws ScriptException {
-        if (blockEntity instanceof WheelMountControlBridge bridge) {
-            return bridge;
-        }
+    private WheelMountControl bridgeOrThrow() throws ScriptException {
+        var bridge = WheelMountControl.of(blockEntity);
+        if(bridge != null) return bridge;
         throw new ScriptException("wheel mount control bridge unavailable");
     }
 

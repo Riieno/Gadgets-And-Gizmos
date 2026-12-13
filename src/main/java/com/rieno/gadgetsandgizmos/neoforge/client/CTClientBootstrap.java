@@ -121,6 +121,7 @@ public final class CTClientBootstrap {
         CTClientConfigScreen.register(modContainer);
         CTPartialModels.init();
         ControllerModelParts.init();
+        AdvancedControllerModelClient.register(modEventBus);
         AccClientInput.register();
         com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.register(modEventBus,
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "contraption_network_linker"),

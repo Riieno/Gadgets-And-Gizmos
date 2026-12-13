@@ -42,6 +42,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.Source,
         com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source,
         com.rieno.gadgetsandgizmos.lib.power.ElectricalConsumer,
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.Source,
         com.rieno.gadgetsandgizmos.lib.control.ControlModuleCarrier, com.rieno.gadgetsandgizmos.lib.multiblock.MultiblockOutlineTargets.Source,
         com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers,
         com.rieno.gadgetsandgizmos.lib.blockentity.RemovableBlockLayers, com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers, BlockHoverDetails{
@@ -71,6 +72,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
             new com.rieno.gadgetsandgizmos.lib.control.ComputeCoolantFlow(this, () -> powerCluster);
     public net.neoforged.neoforge.fluids.capability.IFluidHandler coolantFlow(){ return coolantFlow; }
     private int requestedPower;
+    private int dimensionalLinkPower;
     private boolean loading;
     private long inventoryRevision;
     @Override public long inventoryRevision(){ return inventoryRevision; }
@@ -92,6 +94,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         com.rieno.gadgetsandgizmos.lib.control.ComputeMediaIndicators.track(this);
         com.rieno.gadgetsandgizmos.lib.control.ComputeClusterMonitor.track(this);
         com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.track(this);
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.track(this);
     }
     @Override public boolean computeMonitorEnabled(){
         return com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON_SPEC.isLoaded()
@@ -127,13 +130,24 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         requestedPower = energyPerTick;
     }
     @Override public net.neoforged.neoforge.energy.IEnergyStorage electricalInput(){ return thermal.energyInput(); }
+    @Override public net.neoforged.neoforge.energy.IEnergyStorage dimensionalLinkEnergy(){ return thermal.energy(); }
+    @Override public int dimensionalLinkEnergyPerTick(){ return EnderLinkItem.energyPerTick(); }
+    @Override public boolean dimensionalLinkAvailable(){ return enabled() && !thermal.shutdown(); }
+    @Override public void dimensionalLinkDemand(int cost, List<? extends com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.Source> cluster){
+        dimensionalLinkPower = cost;
+        powerCluster = cluster.stream().filter(com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source.class::isInstance)
+                .map(com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.Source.class::cast).toList();
+        synchronizePower();
+    }
+    @Override public void dimensionalLinkChanged(boolean active){ syncModule(2); }
+    public boolean hasEnderLink(){ return com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.installedCluster(this); }
     @Override public List<? extends BlockEntity> electricalMembers(){
         return powerCluster.stream().filter(BlockEntity.class::isInstance).map(BlockEntity.class::cast).toList();
     }
     @Override public double requiredVoltage(){ return 240; }
     @Override public double demandWatts(){
-        return overclockSettings().enabled() && !thermal.shutdown()
-                ? com.rieno.gadgetsandgizmos.lib.control.ComputePowerDemand.watts(requestedPower, powerSettings()) : 0;
+        return !thermal.shutdown() ? com.rieno.gadgetsandgizmos.lib.control.ComputePowerDemand.watts(
+                (int)Math.min(Integer.MAX_VALUE, (long)(overclockSettings().enabled() ? requestedPower : 0) + dimensionalLinkPower), powerSettings()) : 0;
     }
     @Override public void synchronizePower(){
         if(com.rieno.gadgetsandgizmos.lib.power.powergrid.PowerGridUnits.available())
@@ -322,27 +336,32 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         mediaUsage[index] = status; syncModule();
     }
     @Override public List<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers.Light> lightLayers(){
-        var lights = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers.Light>();
-        for(int layer = 0; layer < inventories().size(); layer++) for(int slot = 0; slot < 5; slot++){
-            var stack = inventory(layer).getStackInSlot(slot);
-            if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem item) || !item.media()) continue;
-            if(!(layer == 1 ? upperModuleState() : getBlockState()).getValue(ComputeModuleBlock.SLOT_LIT.get(slot))) continue;
-            double x = slot == 4 ? 2 : 13 - slot * 2;
-            double offset = layer == 1 || getBlockState().getValue(ComputeModuleBlock.ON_SCM) ? .5D : 0;
-            lights.add(new com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityLightLayers.Light(x / 16, 5D / 16, 1D / 16, 1D / 16,
-                    offset, getBlockState().getValue(ComputeModuleBlock.FACING), com.rieno.gadgetsandgizmos.lib.control.ComputeMediaIndicators.color(mediaUsage[layer * 5 + slot])));
-        }
-        return List.copyOf(lights);
+        return List.of();
     }
     @Override public List<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.ItemLayer> itemLayers(){
         var layers = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.ItemLayer>();
         for(int layer = 0; layer < inventories().size(); layer++){
             ItemStack stack = inventory(layer).getStackInSlot(4);
-            if(stack.isEmpty()) continue;
+            if(stack.isEmpty() || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalLinkUpgrade
+                    || com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(stack, GravitationalAttunementEnchantment.KEY)) continue;
             double offset = layer == 1 || getBlockState().getValue(ComputeModuleBlock.ON_SCM) ? .5D : 0;
+            double right = .5D;
             layers.add(new com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.ItemLayer(stack,
-                    new net.minecraft.world.phys.Vec3(4.5D / 16, 3.5D / 16 + offset, 1.25D / 16),
-                    getBlockState().getValue(ComputeModuleBlock.FACING), new net.minecraft.world.phys.Vec3(5D / 14, 5D / 14, 1), 90));
+                    new net.minecraft.world.phys.Vec3((4.5D - right) / 16, 3.5D / 16 + offset, 1.25D / 16),
+                    getBlockState().getValue(ComputeModuleBlock.FACING), new net.minecraft.world.phys.Vec3(4D / 14, 4D / 14, 1), 90));
+        }
+        return List.copyOf(layers);
+    }
+    @Override public List<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers.PartialLayer> partialModelLayers(){
+        var layers = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers.PartialLayer>();
+        for(int layer = 0; layer < inventories().size(); layer++){
+            ItemStack media = inventory(layer).getStackInSlot(4);
+            boolean ender = media.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalLinkUpgrade;
+            if(!ender && !com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(media, GravitationalAttunementEnchantment.KEY)) continue;
+            double offset = layer == 1 || getBlockState().getValue(ComputeModuleBlock.ON_SCM) ? .5D : 0;
+            layers.add(new com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers.PartialLayer(
+                    ResourceLocation.fromNamespaceAndPath("createthrusters", "block/compute_module/" + (ender ? "ender_upgrade" : "book")), new Vec3(0, offset, 0),
+                    getBlockState().getValue(ComputeModuleBlock.FACING)));
         }
         return List.copyOf(layers);
     }
@@ -425,6 +444,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
 
     @Override public void onLoad(){
         super.onLoad();
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.track(this);
         com.rieno.gadgetsandgizmos.lib.sound.AmbientSoundSources.track(this);
         BlockShapeInteractionTarget.register(this);
         if(level == null || level.isClientSide) return;
@@ -443,6 +463,16 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     }
 
     // Resolve both standalone modules and the live snapshot beneath an embedded ACC
+    @Override public void setRemoved(){
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.untrack(this);
+        super.setRemoved();
+    }
+
+    @Override public void onChunkUnloaded(){
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.untrack(this);
+        super.onChunkUnloaded();
+    }
+
     public static @Nullable ComputeModuleBlockEntity find(Level level, BlockPos pos){
         var module = com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.find(level, pos);
         return module instanceof ComputeModuleBlockEntity compute ? compute : null;
@@ -480,6 +510,8 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     private void inventoryChanged(int slot){
         inventoryRevision++;
         if(loading || level == null || level.isClientSide) return;
+        com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.invalidate(this);
+        level.invalidateCapabilities(worldPosition);
         boolean upper = slot >= 5;
         int idx = slot % 5;
         ItemStack installed = (upper ? upperInventory : inventory).getStackInSlot(idx);
@@ -498,9 +530,12 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
 
     private void syncModule(){ syncModule(3); }
     private void syncModule(int flags){
+        if(level == null || level.isClientSide || isRemoved()
+                || level instanceof net.minecraft.server.level.ServerLevel server && !server.getServer().isRunning()) return;
+        BlockEntity owner = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.loadedBlockEntity(level,
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.containingId(this), worldPosition);
+        if(owner == null) return;
         setChanged();
-        if(level == null || level.isClientSide) return;
-        BlockEntity owner = level.getBlockEntity(worldPosition);
         if(owner == this) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), flags);
         else if(com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.save(this)) return;
         else if(owner instanceof com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntityProvider controller)

@@ -505,10 +505,10 @@ final class VectorBearingMountedAssembly {
     // Get the base anchor
     private Vector3d getBaseAnchor(VectorBearingBlockEntity bearing, Direction facing) {
         Vector3d baseNormal = directionVector(facing);
-        return new Vector3d(bearing.getBlockPos().getX() + 0.5D,
+        return com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.offsetAnchor(bearing, new Vector3d(bearing.getBlockPos().getX() + 0.5D,
                 bearing.getBlockPos().getY() + 0.5D,
                 bearing.getBlockPos().getZ() + 0.5D)
-                .add(baseNormal.mul(0.5D));
+                .add(baseNormal.mul(0.5D)));
     }
 
     // Get the child anchor

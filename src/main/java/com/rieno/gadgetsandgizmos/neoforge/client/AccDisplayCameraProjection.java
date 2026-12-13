@@ -66,6 +66,7 @@ public final class AccDisplayCameraProjection{
                               Font font, PoseStack stack, MultiBufferSource buffers, float z){
         if(HologramRenderScope.isActive()) return;
         if(ClientViewOwnership.isReserved() || ViewSceneRenderer.isCapturing() || display == null || ref == null || width < 32 || height < 12) return;
+        if(!ref.isInDimension(display.getLevel())) return;
         var src = ref.resolve(Minecraft.getInstance().level);
         if(!(src instanceof ControlledViewSource camera)) return;
         long now = Util.getMillis();

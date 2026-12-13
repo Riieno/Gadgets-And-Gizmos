@@ -72,7 +72,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 // Own one connected ACC display surface and the presentation data shared across its panels
 public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.ControlDisplay, MultiblockOutlineTargets.Source,
         com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.Tickable,
-        com.rieno.gadgetsandgizmos.lib.network.BlockEntitySnapshotChannel.Source {
+        com.rieno.gadgetsandgizmos.lib.network.BlockEntitySnapshotChannel.Source,
+        com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.Access {
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -227,6 +228,7 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     @Override
     public void onLoad(){
         super.onLoad();
+        com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.register(this);
         initialize();
         requestClientSnapshot();
         displayTopologyChanged(level, worldPosition);
@@ -1274,15 +1276,24 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         return canControlCamera(player, ref)
                 && com.rieno.gadgetsandgizmos.lib.view.ViewBlockInteractions.interact(player, ref);
     }
+    @Override public boolean canStreamView(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference ref){
+        return !isRemoved() && level != null && !level.isClientSide && canControlCamera(player, ref);
+    }
     private boolean canControlCamera(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference ref){
         AccDisplayBlockEntity root = networkRoot();
         if(root == null || player == null || !root.playerIsNear(player)
                 || ref == null || !(ref.equals(root.displayedCamera()) || root.displaysWidgetCamera(ref))) return false;
-        var source = ref.resolve(player.level());
+        var owner = root.boundController();
+        if(owner instanceof BlockEntity entity && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(
+                entity, root.level.dimension().location().toString()) == null) return false;
+        Level sourceLevel = owner instanceof BlockEntity entity
+                ? com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(entity, ref.dimension().toString())
+                : root.level != null && root.level.dimension().location().equals(ref.dimension()) ? root.level : null;
+        var source = ref.resolve(sourceLevel);
         if(!(source instanceof com.rieno.gadgetsandgizmos.lib.view.GraphViewSource camera)) return false;
         if(!com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
                 SimulatedHelper.getContainingSubLevelId(root), root.getBlockPos())
-                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player, com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.root(sourceLevel),
                 ref.subLevelId(), ref.blockPos())) return false;
         return true;
     }
@@ -2499,9 +2510,11 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         }
         CompoundTag selectedSource = frame.contains("ExternalSourceData")
                 ? frame.getCompound("ExternalSourceData") : node.data().getCompound("SourceData");
-        frame.put("External", externalFrame(node, selectedSource,
-                Math.max(1, (int) Math.round(frame.getDouble("ContentWidth"))),
-                Math.max(1, (int) Math.round(frame.getDouble("ContentHeight")))));
+        var layout = com.rieno.gadgetsandgizmos.lib.display.DisplayContentLayout.resolve(
+                frame.getDouble("ContentX"), frame.getDouble("ContentY"), frame.getDouble("ContentWidth"),
+                frame.getDouble("ContentHeight"), frame.getDouble("ContentScale"), frame.getDouble("ContentRotation"),
+                320, 180, surfacePixelWidth(), contentPixelHeight());
+        frame.put("External", externalFrame(node, selectedSource, layout.width(), layout.height()));
         src.put("Frame", frame);
     }
 
@@ -2591,6 +2604,13 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     // Resolve the support behind a saved linker plane
     private @Nullable BlockEntity linkedExternalSource(AdvancedGraphDocument.Node node, CompoundTag src) {
         if (level == null || !src.contains("BlockPos")) return null;
+        var owner = boundController();
+        if(owner instanceof BlockEntity entity && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(
+                entity, this.level.dimension().location().toString()) == null) return null;
+        Level level = owner instanceof BlockEntity entity
+                ? com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(entity, src.getString("Dimension"))
+                : com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this.level, src.getString("Dimension"));
+        if(level == null) return null;
         java.util.UUID subLevelId = src.hasUUID("SubLevelId") ? src.getUUID("SubLevelId") : null;
         BlockPos pos = BlockPos.of(src.getLong("BlockPos"));
         BlockEntity direct = BlockEntityLookupApi.findLoadedExact(level, subLevelId, pos);
@@ -2599,7 +2619,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         if (direct instanceof UniversalDisplayAdapterBlockEntity
                 || AccDisplaySourceRegistry.source(direct) != null) return direct;
 // End consumer integration: display_AccDisplayBlockEntity_13
-        if (!com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(src.getString("BlockId"))) return direct;
+        if (!com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(src.getString("BlockId"))
+                && !ContraptionNetworkLinkerData.isFaceProxyId(src.getString("NodeId"))) return direct;
         ControllerDiscoveryNode target = ControllerDiscoveryNode.fromTag(src);
         if (target == null) return direct;
         Direction face = target.nodeId().equals(node.data().getString("Source"))
@@ -2759,6 +2780,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
         if (!target.contains("BlockPos")) {
             return false;
         }
+        if(!target.getString("Dimension").isBlank()
+                && !target.getString("Dimension").equals(level.dimension().location().toString())) return false;
         java.util.UUID ownSubLevel = SimulatedHelper.getContainingSubLevelId(this);
         java.util.UUID targetSubLevel = target.hasUUID("SubLevelId")
                 ? target.getUUID("SubLevelId") : null;
@@ -2766,7 +2789,8 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
             return false;
         }
         BlockPos targetPos = BlockPos.of(target.getLong("BlockPos"));
-        ControllerDiscoveryNode linked = com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(target.getString("BlockId")) ? ControllerDiscoveryNode.fromTag(target) : null;
+        ControllerDiscoveryNode linked = com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.isPlane(target.getString("BlockId"))
+                || ContraptionNetworkLinkerData.isFaceProxyId(target.getString("NodeId")) ? ControllerDiscoveryNode.fromTag(target) : null;
         Direction face = linked == null ? null
                 : AdvancedContraptionControllerBlockEntity.selectedDataTargetFace(node, linked);
         BlockPos linkedSupport = face == null ? null : targetPos.relative(face.getOpposite());

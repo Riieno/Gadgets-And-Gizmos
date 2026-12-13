@@ -118,7 +118,13 @@ public class AnalogueContraptionControllerRenderer implements BlockEntityRendere
                     : be instanceof AdvancedContraptionControllerBlockEntity
                     ? ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_BODY
                     : ControllerModelParts.ANALOGUE_CONTRAPTION_CONTROLLER_BODY;
-            ModelParts.render(body, state, ms, bufferSource.getBuffer(RenderType.cutoutMipped()), light, overlay);
+            boolean alternate = be instanceof AdvancedContraptionControllerBlockEntity
+                    && !(state.getBlock() instanceof com.rieno.gadgetsandgizmos.content.CreativeAdvancedContraptionControllerBlock)
+                    && AdvancedControllerModelClient.enabled();
+            ModelParts.render(alternate ? ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_NEW_BODY : body,
+                    state, ms, bufferSource.getBuffer(RenderType.cutoutMipped()), light, overlay);
+            if(alternate) ModelParts.render(ControllerModelParts.ADVANCED_CONTRAPTION_CONTROLLER_TRANSLUCENT_LID,
+                    state, ms, bufferSource.getBuffer(RenderType.translucent()), light, overlay);
         }finally{
             ms.popPose();
         }

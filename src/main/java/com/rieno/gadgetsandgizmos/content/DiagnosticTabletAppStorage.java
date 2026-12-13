@@ -72,35 +72,14 @@ public final class DiagnosticTabletAppStorage {
     public static void addBinding(MinecraftServer server, UUID tabletId, ResourceLocation appId,
                                   DiagnosticTabletData.Binding binding, boolean select) {
         if (tabletId == null || appId == null || binding == null) return;
-        TabletStorageApi.storage().updateApp(tabletId, appId, data -> {
-            ListTag tags = data.getList("Bindings", Tag.TAG_COMPOUND);
-            ListTag next = new ListTag();
-            for (int idx = 0; idx < tags.size(); idx++) {
-                DiagnosticTabletData.Binding existing = DiagnosticTabletData.Binding.fromTag(
-                        tags.getCompound(idx));
-                if (existing != null && !sameTarget(existing, binding)) next.add(existing.toTag());
-            }
-            next.add(binding.toTag());
-            while (next.size() > 128) next.remove(0);
-            data.put("Bindings", next);
-            if (select) data.put("SelectedBinding", binding.toTag());
-            return data;
-        });
+        com.rieno.gadgetsandgizmos.lib.tablet.TabletBindings.save(tabletId, appId,
+                binding.reference(), select);
     }
 
     // Select the binding
     public static boolean selectBinding(MinecraftServer server, UUID tabletId,
                                         ResourceLocation appId, String key) {
-        for (DiagnosticTabletData.Binding binding : bindings(server, tabletId, appId)) {
-            if (key(binding).equals(key)) {
-                TabletStorageApi.storage().updateApp(tabletId, appId, data -> {
-                    data.put("SelectedBinding", binding.toTag());
-                    return data;
-                });
-                return true;
-            }
-        }
-        return false;
+        return com.rieno.gadgetsandgizmos.lib.tablet.TabletBindings.select(tabletId, appId, key);
     }
 
     // Remove the binding
@@ -139,7 +118,7 @@ public final class DiagnosticTabletAppStorage {
                 if (binding == null) continue;
                 DiagnosticTabletData.Binding renamed = key(binding).equals(key)
                         ? new DiagnosticTabletData.Binding(binding.type(), binding.subLevelId(),
-                        binding.pos(), finalLabel) : binding;
+                        binding.pos(), finalLabel, binding.dimension()) : binding;
                 next.add(renamed.toTag());
                 if (key(binding).equals(key)
                         && key(DiagnosticTabletData.Binding.fromTag(data.getCompound("SelectedBinding"))).equals(key)) {
@@ -266,15 +245,13 @@ public final class DiagnosticTabletAppStorage {
     // Handle key
     public static String key(DiagnosticTabletData.Binding binding) {
         if (binding == null) return "";
-        return (binding.subLevelId() == null ? "world" : binding.subLevelId().toString())
-                + ":" + binding.pos().asLong();
+        return binding.reference().key();
     }
 
     // Check if this uses the same target
     private static boolean sameTarget(DiagnosticTabletData.Binding first,
                                       DiagnosticTabletData.Binding second) {
-        return first.pos().equals(second.pos())
-                && java.util.Objects.equals(first.subLevelId(), second.subLevelId());
+        return first.reference().sameTarget(second.reference());
     }
 
     // Store the workspace target

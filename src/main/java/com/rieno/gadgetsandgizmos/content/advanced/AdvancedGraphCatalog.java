@@ -133,14 +133,12 @@ public final class AdvancedGraphCatalog {
         register("event_tick", "events", GraphPortOrder.ports(), GraphPortOrder.ports("exec", "exec"), false);
         REGISTRY.register(com.rieno.gadgetsandgizmos.lib.graph.LuaGraphNode.definition("createthrusters"));
         register("camera", "controller", GraphPortOrder.ports(
-                "interact_with_hit", "exec", "target", "target", "max_ray_length", "number", "rays_per_second", "number",
-                "filter", "any", "mode", "string", "orientation_mode", "string",
+                "target", "target", "max_ray_length", "number", "rays_per_second", "number",
+                "filter", "any", "mode", "string", "orientation_mode", "string", "fov", "number", "flashlight", "boolean",
                 "auto_tracking", "boolean", "lock_target", "boolean"),
-                com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.ports(), true);
-        Map<String, String> cameraControls = new LinkedHashMap<>(GraphPortOrder.ports("exec", "exec", "target", "target"));
-        cameraControls.putAll(com.rieno.gadgetsandgizmos.lib.view.GraphViewControls.inputs());
-        register("control_camera", "controller", cameraControls,
-                GraphPortOrder.ports("exec", "exec", "target", "target"), true);
+                cameraOutputs(), true);
+        register("control_camera", "controller", GraphPortOrder.ports("exec", "exec", "target", "target"),
+                GraphPortOrder.ports("exec", "exec"), true);
         register("acc_display_camera_source", "hud", GraphPortOrder.ports(
                 "target", "target", "source", "target", "name", "string", "active", "boolean"), GraphPortOrder.ports(), true);
         register("event_graph_ready", "events", GraphPortOrder.ports(),
@@ -395,6 +393,8 @@ public final class AdvancedGraphCatalog {
         register("split_list", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports(), false);
         register("break_out", "data", GraphPortOrder.ports("value", "any"), GraphPortOrder.ports(), false);
         register(AdvancedControllerDisplayLinks.TYPE, "data", GraphPortOrder.ports(), GraphPortOrder.ports("data", "map"), false);
+        register("display_link_output", "data", GraphPortOrder.ports("exec", "exec", "target", "target", "lines", "list"),
+                GraphPortOrder.ports("exec", "exec", "success", "boolean"), false);
         register("get_block_data", "data", GraphPortOrder.ports("target", "target", "merge_like_ports", "boolean"),
                 GraphPortOrder.ports("data", "map"), false);
         var target = TargetGraphNodes.targetDefinition("createthrusters");
@@ -875,6 +875,12 @@ public final class AdvancedGraphCatalog {
     }
 
     // Initialize the advanced graph catalog
+    private static Map<String, String> cameraOutputs(){
+        Map<String, String> ports = new LinkedHashMap<>(GraphPortOrder.ports("target", "target"));
+        ports.putAll(com.rieno.gadgetsandgizmos.lib.view.ViewRaycast.ports());
+        return ports;
+    }
+
     private AdvancedGraphCatalog() {
     }
 
@@ -1504,6 +1510,11 @@ public final class AdvancedGraphCatalog {
                 }
             }
         }
+        if("camera".equals(node.type())){
+            ports = new LinkedHashMap<>(ports); ports.entrySet().removeIf(entry -> "exec".equals(entry.getValue()));
+        }else if("control_camera".equals(node.type())){
+            ports = new LinkedHashMap<>(ports); ports.keySet().retainAll(Set.of("exec", "target"));
+        }
         return com.rieno.gadgetsandgizmos.lib.graph.GraphNodePresentationRegistry.orderedInputs(node.type(), ports);
     }
 
@@ -1537,6 +1548,11 @@ public final class AdvancedGraphCatalog {
             }
         }
         Map<String, String> ports = mergePorts(baseOutputs, dynamicOutputs, node, true);
+        if("control_camera".equals(node.type())){
+            ports = new LinkedHashMap<>(ports); ports.keySet().retainAll(Set.of("exec"));
+        }else if("camera".equals(node.type())){
+            ports = new LinkedHashMap<>(ports); ports.entrySet().removeIf(entry -> "exec".equals(entry.getValue())); ports.put("target", "target");
+        }
         if(Set.of("camera", "controller_tracker", "portable_tracker").contains(node.type())){
             ports = EntityTelemetryApi.availableFields(ports);
         }
@@ -1777,6 +1793,7 @@ public final class AdvancedGraphCatalog {
             case "get_block_data" -> "Get Data";
             case "set_block_data" -> "Set Data";
             case "display_link_input" -> "Display Link Input";
+            case "display_link_output" -> "Display Link Output";
             case "hud_element" -> "HUD Element";
             case "advanced_hud_element" -> "Advanced HUD Element";
             case "acc_display_widget" -> "ACC Display Widget";

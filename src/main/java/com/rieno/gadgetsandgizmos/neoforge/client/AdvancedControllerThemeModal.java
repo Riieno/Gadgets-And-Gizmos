@@ -32,6 +32,7 @@ final class AdvancedControllerThemeModal{
     static UiRect create(){ return new UiRect(13, 165, 88, 16); }
     static UiRect header(){ return new UiRect(0, 0, WIDTH, 20); }
     static UiRect confirm(){ return new UiRect(307, 196, 18, 18); }
+    static UiRect fontToggle(){ return new UiRect(120, 196, 178, 18); }
     static UiRect preset(int offset){ return new UiRect(9, 31 + offset, ROW_WIDTH, ROW_PAINT_HEIGHT); }
     static UiRect remove(UiRect row){ return new UiRect(row.x() + 2, row.y() + 1, 15, 15); }
     static UiRect color(int index, int offset){ return new UiRect(120 + index % 2 * 102, 59 + offset, ROW_WIDTH, ROW_PAINT_HEIGHT); }
@@ -51,6 +52,13 @@ final class AdvancedControllerThemeModal{
         }else{
             graphics.fill(rename().x(), rename().y(), rename().right(), rename().bottom(), 0x66000000);
         }
+    }
+
+    static void drawFontToggle(GuiGraphics graphics, Font font, boolean custom, int mouseX, int mouseY){
+        UiRect bounds = fontToggle();
+        graphics.fill(bounds.x(), bounds.y(), bounds.right(), bounds.bottom(), 0x55000000);
+        if(bounds.contains(mouseX, mouseY)) highlight(graphics, bounds);
+        text(graphics, font, label(custom ? "font_custom" : "font_minecraft"), bounds, 1, 0xFFFFFFFF);
     }
 
     static void drawPreset(GuiGraphics graphics, Font font, UiRect row, String name, boolean selected, boolean removable, int mouseX, int mouseY){

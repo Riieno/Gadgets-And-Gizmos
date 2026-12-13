@@ -1021,6 +1021,11 @@ public class RcsThrusterBlockEntity extends KineticBlockEntity
     // Handle the throttle changed
     private void throttleChanged() {
         if(unloading || isRemoved()) return;
+        com.rieno.gadgetsandgizmos.lib.control.ControlChangeBatch.publish(this, this::publishThrottleChange);
+    }
+
+    private void publishThrottleChange(){
+        if(unloading || isRemoved()) return;
         refreshStressLoad();
         setChanged();
         if (level != null && !level.isClientSide) {

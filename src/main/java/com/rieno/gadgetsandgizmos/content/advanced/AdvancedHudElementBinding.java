@@ -121,7 +121,7 @@ public final class AdvancedHudElementBinding {
                 yield num == Math.rint(num) ? Long.toString(Math.round(num))
                         : Double.toString(num);
             }
-            default -> val.payload().toString();
+            default -> val.readPayload().toString();
         };
     }
 
@@ -204,7 +204,7 @@ public final class AdvancedHudElementBinding {
             else resolved.remove("DropdownOptions");
             var widget = values == null ? null : values.apply("widget");
             if(widget != null && "widget".equals(widget.type())){
-                for(var raw : widget.payload().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND)){
+                for(var raw : widget.readPayload().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND)){
                     var entry = (CompoundTag)raw;
                     if(resolved.getString("InteractionId").equals(entry.getString("InteractionId")) && entry.contains("SelectedKey")){
                         resolved.putString("SelectedKey", entry.getString("SelectedKey"));

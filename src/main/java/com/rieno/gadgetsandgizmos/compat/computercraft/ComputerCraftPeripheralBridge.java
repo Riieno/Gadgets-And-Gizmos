@@ -42,6 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 final class ComputerCraftPeripheralBridge{
     private static final List<WeakReference<ComputerCraftPeripheralBridge>> ACTIVE = new CopyOnWriteArrayList<>();
     private static boolean installed;
+    private static long dimensionalRevision = Long.MIN_VALUE;
     private static final Map<AdvancedContraptionControllerBlockEntity, ComputerCraftPeripheralBridge> SHARED = new WeakHashMap<>();
     private final WeakReference<AdvancedContraptionControllerBlockEntity> controller;
     final ComputerCraftPeripheralHub hub;
@@ -72,7 +73,7 @@ final class ComputerCraftPeripheralBridge{
         var device = hub.catalog().stream().filter(val -> val.accepts(name)).findFirst().orElse(null);
         if(device == null) return null;
         for(String reference : device.references()){
-            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), null, selections.get(reference));
+            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller, null, selections.get(reference));
             if(resolved == null) continue;
             var target = resolved.level().getBlockEntity(resolved.pos());
             if(net.neoforged.fml.ModList.get().isLoaded("create")) target = DisplayTargets.root(target);
@@ -93,7 +94,10 @@ final class ComputerCraftPeripheralBridge{
     }
 
     private static void tick(ServerTickEvent.Post evt){
-        if(evt.getServer().getTickCount() % 10 != 0) return;
+        long revision = com.rieno.gadgetsandgizmos.lib.control.ComputeDimensionalLinks.revision();
+        boolean accessChanged = revision != dimensionalRevision;
+        dimensionalRevision = revision;
+        if(!accessChanged && evt.getServer().getTickCount() % 10 != 0) return;
         synchronized(ComputerCraftPeripheralBridge.class){ SHARED.keySet().removeIf(AdvancedContraptionControllerBlockEntity::isRemoved); }
         for(var ref : ACTIVE){
             var bridge = ref.get();
@@ -140,7 +144,7 @@ final class ComputerCraftPeripheralBridge{
             if(linked.mode() == ContraptionNetworkLinkerData.LinkMode.SCM) continue;
             var target = new ControllerDiscoveryNode(ContraptionNetworkLinkerData.nodeIdForTarget(linked),
                     linked.mode().discoveryKind(), "", linked.blockId(), linked.label(),
-                    linked.subLevelId(), linked.blockPos());
+                    linked.subLevelId(), linked.blockPos()).withDimension(linked.dimension());
             if(linked.scope().usesFaces()){
                 for(var face : linked.faces()){
                     CompoundTag data = new CompoundTag();
@@ -186,7 +190,7 @@ final class ComputerCraftPeripheralBridge{
         var controller = this.controller.get();
         if(controller == null) return;
         var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(
-                controller.getLevel(), node, selected);
+                controller, node, selected);
         if(resolved == null || !(resolved.level() instanceof ServerLevel level)) return;
         var be = level.getBlockEntity(resolved.pos());
         if(be == controller || be == null || be.isRemoved()) return;

@@ -80,7 +80,7 @@ public final class CTCreativeTabs {
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN = REGISTRAR.register("main",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.createthrusters.main"))
-                    .icon(() -> firstAvailable(CTItems.ADVANCED_CONTRAPTION_CONTROLLER, CTItems.PHYSICS_GOGGLES, CTItems.PHYSICS_STAFF))
+                    .icon(CTCreativeTabs::mainIcon)
                     .displayItems((params, output) -> buildContents(stack -> {
                         if (!stack.isEmpty()) {
                             output.accept(stack);
@@ -174,6 +174,7 @@ public final class CTCreativeTabs {
         // -----------------------------------------------------ITEMS-----------------------------------------------------
         row = addSectionBanner(displayItems, ITEMS_SECTION, row);
         int itemCount = 0;
+        itemCount += accept(displayItems, searchItems, CTItems.ENDER_LINK);
         for(var upgrade : CTItems.COMPUTE_UPGRADES.values()) itemCount += accept(displayItems, searchItems, upgrade);
         itemCount += accept(displayItems, searchItems, CTItems.BLACKSTONE_ALLOY);
         itemCount += accept(displayItems, searchItems, CTItems.BLACKSTONE_SHEET);
@@ -308,6 +309,15 @@ public final class CTCreativeTabs {
         displayItems.accept(stack);
         searchItems.accept(stack.copy());
         return 1;
+    }
+
+    // Keep the mod's menu icon on the original ACC appearance.
+    private static ItemStack mainIcon(){
+        ItemStack icon = firstAvailable(CTItems.ADVANCED_CONTRAPTION_CONTROLLER, CTItems.PHYSICS_GOGGLES, CTItems.PHYSICS_STAFF);
+        if(icon.is(CTItems.ADVANCED_CONTRAPTION_CONTROLLER.get()))
+            icon.set(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA,
+                    new net.minecraft.world.item.component.CustomModelData(1));
+        return icon;
     }
 
     // Find the first available item

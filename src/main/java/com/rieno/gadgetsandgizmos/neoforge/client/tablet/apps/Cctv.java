@@ -28,6 +28,8 @@ import java.util.List;
 
 // Present camera bindings and keep individual controls available beside the live grid
 public final class Cctv implements TabletAppClientRenderer{
+    private static final com.rieno.gadgetsandgizmos.lib.view.ViewCaptureProfile FEED_PROFILE =
+            new com.rieno.gadgetsandgizmos.lib.view.ViewCaptureProfile(10, 256);
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -91,7 +93,7 @@ public final class Cctv implements TabletAppClientRenderer{
         int viewHeight = Math.max(1, ctx.height() - viewTop - chinHeight - 8);
         int controlsTop = viewTop + viewHeight + 4;
         state.panel.button(ctx, 4, 5, listWidth - 8, 20, LocalizedText.get("createthrusters.text.bind_camera"), true,
-                () -> ctx.actions().send("begin_reader", "pair"));
+                () -> ctx.ui().beginReader("pair"));
         state.panel.button(ctx, viewLeft, 5, 62, 20, state.grid ? LocalizedText.get("createthrusters.aileron_bearing.head_mode.single") : LocalizedText.get("createthrusters.text.grid_2x2"), !cameras.isEmpty(),
                 () -> { state.grid = !state.grid; state.controls.mouseReleased(); });
         int pages = Math.max(1, (cameras.size() + 3) / 4);
@@ -129,8 +131,9 @@ public final class Cctv implements TabletAppClientRenderer{
             if(ref != null) visible.add(new ViewFeedGrid.Entry(key, tag.getString("Name"), ref,
                     tag.getBoolean("Available") && ref.resolve(Minecraft.getInstance().level) != null));
         }
-        state.feeds.render(ctx.graphics(), ctx.font(), ctx.left() + viewLeft, ctx.top() + viewTop,
-                viewWidth, viewHeight, visible, state.selected);
+        com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.withProfile(FEED_PROFILE,
+                () -> state.feeds.render(ctx.graphics(), ctx.font(), ctx.left() + viewLeft, ctx.top() + viewTop,
+                        viewWidth, viewHeight, visible, state.selected));
         state.controllable = selected != null && selected.getBoolean("Available");
         if(state.controllable){
             ViewReference ref = ViewReference.fromTag(selected);

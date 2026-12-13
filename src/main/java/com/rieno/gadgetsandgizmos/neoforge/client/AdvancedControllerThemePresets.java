@@ -51,6 +51,8 @@ final class AdvancedControllerThemePresets {
             "hacker", "high_contrast", "mocha");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static UUID fontPlayer;
+    private static Boolean fontChoice;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -174,6 +176,53 @@ final class AdvancedControllerThemePresets {
             });
         }catch(Exception err){
             LOGGER.warn("Could not save ACC theme selection to {}", directory, err);
+            return false;
+        }
+    }
+
+    static boolean customFonts(){
+        Path themes = directory();
+        UUID player = Minecraft.getInstance().getUser().getProfileId();
+        if(fontChoice == null || !player.equals(fontPlayer)){
+            fontChoice = themes == null || customFonts(themes.getParent(), player);
+            fontPlayer = player;
+        }
+        return fontChoice;
+    }
+
+    static boolean customFonts(Path directory, UUID player){
+        if(directory == null || player == null) return true;
+        try{
+            JsonObject document = JsonFileOperations.read(directory, PREFERENCES_ID);
+            if(document == null || !document.has("customFonts") || !document.get("customFonts").isJsonObject()) return true;
+            JsonElement value = document.getAsJsonObject("customFonts").get(player.toString());
+            return value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean() || value.getAsBoolean();
+        }catch(Exception err){
+            LOGGER.warn("Could not load ACC font preference from {}", directory, err);
+            return true;
+        }
+    }
+
+    static boolean rememberCustomFonts(boolean enabled){
+        Path themes = directory();
+        UUID player = Minecraft.getInstance().getUser().getProfileId();
+        if(themes == null || !rememberCustomFonts(themes.getParent(), player, enabled)) return false;
+        fontChoice = enabled;
+        fontPlayer = player;
+        return true;
+    }
+
+    static boolean rememberCustomFonts(Path directory, UUID player, boolean enabled){
+        if(directory == null || player == null) return false;
+        try{
+            return JsonFileOperations.upsert(directory, PREFERENCES_ID, document -> {
+                JsonObject fonts = document.has("customFonts") && document.get("customFonts").isJsonObject()
+                        ? document.getAsJsonObject("customFonts") : new JsonObject();
+                fonts.addProperty(player.toString(), enabled);
+                document.add("customFonts", fonts);
+            });
+        }catch(Exception err){
+            LOGGER.warn("Could not save ACC font preference to {}", directory, err);
             return false;
         }
     }

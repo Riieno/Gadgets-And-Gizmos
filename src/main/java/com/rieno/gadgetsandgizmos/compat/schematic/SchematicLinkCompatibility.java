@@ -58,6 +58,19 @@ public final class SchematicLinkCompatibility{
 
     // Retain links alongside ordinary safe configuration without storing inventories or energy
     private static void registerSchemas(){
+        register("flight_control_proxy", new OptionalTypeMatcher("ace.flight.block.FlightControlRedstoneProxyBlockEntity")::test,
+                new Schema(Set.of("proxyId", "ChannelInputs", "linkedBlocks", "faceAssignments", "ControllerInputs", "ControllerHubs"),
+                        List.of(), Set.of("proxyId"), List.of(), Set.of()));
+        register("flight_control_computer", new OptionalTypeMatcher("ace.flight.block.FlightControlComputerBlockEntity")::test,
+                new Schema(Set.of("linkedThrusters", "linkedMounts", "linkedFlapBearings", "linkedControllers", "mode",
+                        "workDryRun", "workingDefaultEnabled", "considerGravity", "airframeMode", "fixedWingClimbDegrees",
+                        "fixedWingCruiseHeight", "sonicBoomEnabled", "sonicBoomSpeedThreshold", "sonicBoomVolumeMultiplier"), List.of()));
+        register("flight_control_vector_configuration", new OptionalTypeMatcher("ace.flight.block.SmartVectorThrusterBlockEntity")::test,
+                new Schema(Set.of("defaultEnabled", "controlMode", "proxyLinks", "proxyClaimed", "flameEffect", "hasNozzle", "flameMode", "flameColor",
+                        "maxThrust", "halfAngleDeg", "flameLenMult", "soundVolScale", "nozzleRotDegS", "smallIdleYawDeg", "smallIdlePitchDeg",
+                        "thrustLimMult", "tcx", "tcy", "tcz", "clusterControllerOffsetX", "clusterControllerOffsetY", "clusterControllerOffsetZ",
+                        "clusterLocalX", "clusterLocalY", "ocx", "ocy", "ocz", "osmx", "osmy", "osmz", "oltx", "olty", "oltz"),
+                        List.of(ref(List.of("proxyLinks"), "", null, PositionFormat.VECTOR)), Set.of("proxyId"), List.of(), Set.of()));
         register("mounted_heads", be -> be instanceof VectorBearingBlockEntity || be instanceof ScissorPistonBlockEntity,
                 new Schema(Set.of("MountedSubLevel", "MountedLocalPos", "MountedAssemblyPresent"),
                         List.of(ref(List.of(), "MountedLocalPos", "MountedSubLevel", PositionFormat.LONG))));

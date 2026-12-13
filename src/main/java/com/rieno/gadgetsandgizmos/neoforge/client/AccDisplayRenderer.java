@@ -161,12 +161,17 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         var state = blockEntity.getBlockState();
         long now = net.minecraft.Util.getMillis();
         boolean live = ClientRenderDistance.within(blockEntity, 12D * 16);
+        int width = blockEntity.surfacePixelWidth(), height = blockEntity.surfacePixelHeight();
         boolean refresh = DisplayFrameSchedule.shouldRender(display.frame != null,
-                display.state != state, display.frame != frame, live && hasLiveContent(frame),
+                display.state != state || display.width != width || display.height != height,
+                display.frame != frame, live && hasLiveContent(frame),
                 now, display.lastFrame, 50L);
         display.geometry(frame, false).render(poseStack, buffer, refresh, target -> display.feeds.record(
                 () -> renderContent(blockEntity, partialTick, new PoseStack(), target)));
-        if(refresh){ display.frame = frame; display.state = state; display.lastFrame = now; }
+        if(refresh){
+            display.frame = frame; display.state = state; display.lastFrame = now;
+            display.width = width; display.height = height;
+        }
         if(live && !ViewSceneRenderer.isCapturing()) display.feeds.refresh();
         display.feeds.retain();
         if(!refresh){
@@ -183,11 +188,16 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         var frame = blockEntity.displayFrame();
         var state = blockEntity.getBlockState();
         long now = net.minecraft.Util.getMillis();
-        boolean refresh = DisplayFrameSchedule.shouldRender(display.secondaryFrame != null, display.secondaryState != state,
+        int width = blockEntity.surfacePixelWidth(), height = blockEntity.surfacePixelHeight();
+        boolean refresh = DisplayFrameSchedule.shouldRender(display.secondaryFrame != null,
+                display.secondaryState != state || display.secondaryWidth != width || display.secondaryHeight != height,
                 display.secondaryFrame != frame, hasLiveContent(frame), now, display.lastSecondaryFrame, 50L);
         display.geometry(frame, true).render(poses, buffers, refresh,
                 target -> renderContent(blockEntity, partialTick, new PoseStack(), target));
-        if(refresh){ display.secondaryFrame = frame; display.secondaryState = state; display.lastSecondaryFrame = now; }
+        if(refresh){
+            display.secondaryFrame = frame; display.secondaryState = state; display.lastSecondaryFrame = now;
+            display.secondaryWidth = width; display.secondaryHeight = height;
+        }
 // Consumer integration: display_AccDisplayRenderer_3
         AccHologramWidgetClient.record(blockEntity);
 // End consumer integration: display_AccDisplayRenderer_3
@@ -218,9 +228,11 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         private CompoundTag frame;
         private net.minecraft.world.level.block.state.BlockState state;
         private long lastFrame;
+        private int width, height;
         private CompoundTag secondaryFrame;
         private net.minecraft.world.level.block.state.BlockState secondaryState;
         private long lastSecondaryFrame;
+        private int secondaryWidth, secondaryHeight;
         private AABB bounds;
         private CompoundTag boundsFrame;
         private net.minecraft.world.level.block.state.BlockState boundsState;
@@ -670,6 +682,15 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         if("camera".equals(frame.getString("Format"))){
             if(com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.isCapturing()) return;
             var ref = com.rieno.gadgetsandgizmos.lib.view.ViewReference.fromTag(frame.getCompound("ViewSource"));
+            if(ref != null && !ref.isInDimension(display.getLevel())){
+                ListTag lines = new ListTag();
+                for(var line : com.rieno.gadgetsandgizmos.lib.client.render.StyledText.wrap(font,
+                        Component.translatable("gadgetsngizmos.camera.cross_dimension").getString(),
+                        "regular", Math.max(1, width - 12)))
+                    lines.add(net.minecraft.nbt.StringTag.valueOf(line.getString()));
+                renderDisplayText(lines, 0, width, height, 0xFFADC3D4, poseStack, buffer, 1);
+                return;
+            }
             if(ref == null || !com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.drawVisible(
                     ref, width, height, CONTENT_Z, poseStack, buffer)){
                 drawCentered("Waiting for camera", width, height / 2, 0xFFADC3D4, poseStack, buffer);

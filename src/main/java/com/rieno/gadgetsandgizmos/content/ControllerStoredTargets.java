@@ -96,13 +96,13 @@ final class ControllerStoredTargets{
                 (saved, incoming) -> new ContraptionNetworkLinkerData.LinkedTarget(saved.blockPos(), saved.subLevelId(),
                         saved.blockId(), saved.label().isBlank() ? incoming.label() : saved.label(), saved.mode(), saved.scope(),
                         TargetBindingCopies.merge(saved.faces(), incoming.faces(),
-                                face -> face.face().getSerializedName() + ":" + face.signalKey(), (a, b) -> a)));
+                                face -> face.face().getSerializedName() + ":" + face.signalKey(), (a, b) -> a)).withDimension(saved.dimension()));
     }
 
     private static Identity identity(ContraptionNetworkLinkerData.LinkedTarget target){
-        return new Identity(target.blockPos(), target.subLevelId(), target.blockId(), target.mode(), target.scope());
+        return new Identity(target.blockPos(), target.subLevelId(), target.blockId(), target.mode(), target.scope(), target.dimension());
     }
 
     private record Identity(BlockPos pos, UUID subLevelId, String blockId,
-                            ContraptionNetworkLinkerData.LinkMode mode, ContraptionNetworkLinkerData.TargetScope scope){}
+                            ContraptionNetworkLinkerData.LinkMode mode, ContraptionNetworkLinkerData.TargetScope scope, String dimension){}
 }

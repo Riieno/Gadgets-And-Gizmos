@@ -197,6 +197,8 @@ public final class CTConfigs {
 
     // Keep visual and input settings on the client
     public static final class Client {
+        // Select the alternative ACC body, translucent lid and local selection shape
+        public final ModConfigSpec.BooleanValue newAdvancedControllerModel;
         // Minimum zoom for ACC node body controls, labels and ports
         public final ModConfigSpec.DoubleValue accNodeDetailZoomThreshold;
         // Refresh rate for each visible camera feed
@@ -235,6 +237,10 @@ public final class CTConfigs {
         // Initialize the client
         private Client(ModConfigSpec.Builder builder) {
             builder.comment("Client-side visuals and UX").push("client");
+            newAdvancedControllerModel = builder
+                    .comment("Use the new Advanced Contraption Controller model and texture, including its translucent lid and matching selection outline. Disabled keeps the original model. Changes rebuild client chunk geometry; server collision is unchanged.")
+                    .translation("createthrusters.configuration.newAdvancedControllerModel")
+                    .define("newAdvancedControllerModel", true);
             accNodeDetailZoomThreshold = builder
                     .comment("Minimum graph zoom at which ACC node body controls, ports and labels are rendered. 0 always shows details; 1 is 100% zoom. Changes apply immediately.")
                     .translation("createthrusters.configuration.accNodeDetailZoomThreshold")
@@ -404,6 +410,7 @@ public final class CTConfigs {
         public final ModConfigSpec.IntValue scmTrafficStandoffReleaseTicks;
         public final ModConfigSpec.DoubleValue scmHeadOnPassingDistance;
         public final ModConfigSpec.DoubleValue scmCruiseAltitudeMaxClimb;
+        public final ModConfigSpec.DoubleValue scmMinimumCruiseHeight;
         public final ModConfigSpec.DoubleValue scmVectorNozzleMaxStep;
         public final ModConfigSpec.DoubleValue scmVectorNozzleSmoothing;
         public final ModConfigSpec.DoubleValue scmFaceIntegralRate;
@@ -445,6 +452,10 @@ public final class CTConfigs {
                     .comment("Distance in blocks to a head-on conflict at which both ships move to their own right to pass. 0 disables passing.")
                     .translation("createthrusters.configuration.scmHeadOnPassingDistance")
                     .defineInRange("scmHeadOnPassingDistance", 32.0D, 0.0D, 256.0D);
+            scmMinimumCruiseHeight = builder
+                    .comment("Minimum flight cruise clearance in blocks above the surveyed terrain, measured below the ship hull. Docking and final arrival retain their required heights.")
+                    .translation("createthrusters.configuration.scmMinimumCruiseHeight")
+                    .defineInRange("scmMinimumCruiseHeight", 20.0D, 0.0D, 256.0D);
             scmCruiseAltitudeMaxClimb = builder
                     .comment("Highest climb in blocks a blocked aircraft searches for a clear cruising altitude. 0 disables climbing.")
                     .translation("createthrusters.configuration.scmCruiseAltitudeMaxClimb")
@@ -665,6 +676,7 @@ public final class CTConfigs {
         public final ModConfigSpec.DoubleValue rcsThrusterMaxSuPerNozzle;
         public final ModConfigSpec.BooleanValue requiresCpu, requiresRam, requiresSsd, moduleOverclocking;
         public final ModConfigSpec.DoubleValue simulatedWorkMultiplier;
+        public final ModConfigSpec.IntValue enderLinkFePerTick;
         public final ModConfigSpec.IntValue overclockFePerQuantum, overclockTemperatureFeAtSeething, overclockLoadFeAtLimit, boilerDefaultsVersion;
         public final ModConfigSpec.DoubleValue computeTier1Watts, computeTier2Watts, computeTier3Watts, computeFePerWatt;
         public final ModConfigSpec.DoubleValue ocDemandPerUpgrade, ocHeatDemandPerCpu, ocTier2DemandMultiplier, ocTier3DemandMultiplier,
@@ -686,6 +698,7 @@ public final class CTConfigs {
         public final ModConfigSpec.BooleanValue enableCommandNodes;
         // Hide buried ores in server-generated world hologram data
         public final ModConfigSpec.BooleanValue worldHologramObfuscateOres;
+        public final ModConfigSpec.IntValue worldHologramMaxChunkRange;
         // Enable thruster particles
         public final ModConfigSpec.BooleanValue enableThrusterParticles;
         // Allow experimental shared thruster multiblocks
@@ -764,6 +777,8 @@ public final class CTConfigs {
             builder.pop();
             builder.comment("Compute module and cluster operating rules").push("compute_module");
             simulatedWorkMultiplier = builder.comment("Gameplay cost multiplier for cached graph, Lua and SCM work after baseline balancing. Simple graphs fit the built-in CPU; normal upgrades add capacity; overclocking is an optional boost. Does not scale cooling, FE tariffs or RAM/SSD capacity.").defineInRange("simulatedWorkMultiplier", 24D, .01D, 1000D);
+            enderLinkFePerTick = builder.comment("Passive FE consumed per tick per installed Ender Link. Charged once per physical compute cluster, shared by its ACCs. Zero disables the energy cost.")
+                    .translation("createthrusters.configuration.enderLinkFePerTick").defineInRange("enderLinkFePerTick", 500, 0, 1000000000);
             requiresCpu = builder.comment("Require enough CPU capacity for ACC workloads.").translation("createthrusters.configuration.requiresCpu").define("requiresCpu", true);
             requiresRam = builder.comment("Require enough installed RAM for ACC graphs.").translation("createthrusters.configuration.requiresRam").define("requiresRam", true);
             requiresSsd = builder.comment("Require enough fixed SSD capacity to save ACC graphs.").translation("createthrusters.configuration.requiresSsd").define("requiresSsd", true);
@@ -824,6 +839,10 @@ public final class CTConfigs {
             builder.pop();
 
             builder.comment("World Hologram Projector").push("world_hologram_projector");
+            worldHologramMaxChunkRange = builder
+                    .comment("Maximum side length in chunks for World Hologram Projector scans. 9 means 9x9 chunks.")
+                    .translation("createthrusters.configuration.worldHologramMaxChunkRange")
+                    .defineInRange("maxChunkRange", 9, 1, 31);
             worldHologramObfuscateOres = builder
                     .comment("Obfuscate Ores: replace ores below each column's surface with stone or deepslate before sending hologram data to clients.")
                     .translation("createthrusters.configuration.obfuscateOres")

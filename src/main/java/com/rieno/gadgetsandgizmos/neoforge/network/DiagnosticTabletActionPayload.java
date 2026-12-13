@@ -140,8 +140,12 @@ public record DiagnosticTabletActionPayload(boolean placed, InteractionHand hand
             switch (payload.actionId()) {
                 case "mode_cycle" -> state = state.withMode(
                         TabletInteractionMode.fromId(payload.value()), "");
-                case "begin_reader" -> state = state.withMode(
-                        TabletInteractionMode.READER, payload.value());
+                case "begin_reader" -> {
+                    if(blockTablet != null) return;
+                    if(com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.usesReaderMode(payload.appId())
+                            && !com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.readerAction(payload.appId(), payload.value())) return;
+                    state = state.withMode(TabletInteractionMode.READER, payload.value());
+                }
                 case "begin_push" -> state = state.withMode(
                         TabletInteractionMode.PUSH, payload.value());
                 case "clear_selections" -> DiagnosticTabletAppStorage.clearSelections(

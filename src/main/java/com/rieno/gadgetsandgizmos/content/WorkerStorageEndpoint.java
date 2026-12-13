@@ -215,12 +215,18 @@ if (blockEntity instanceof ShippingManifestBlockEntity manifest) {
     // Resolve storage or machine endpoints explicitly targeted by the ACC linker
     public static List<WorkerStorageEndpoint> linked(AdvancedContraptionControllerBlockEntity controller,
                                                      boolean includeMachines) {
+        return linked(controller, includeMachines, false);
+    }
+    public static List<WorkerStorageEndpoint> linked(AdvancedContraptionControllerBlockEntity controller,
+            boolean includeMachines, boolean dimensionalStorage){
         if (controller == null || controller.getLevel() == null) return List.of();
         Map<UUID, WorkerStorageEndpoint> endpoints = new LinkedHashMap<>();
         for (ContraptionNetworkLinkerData.LinkedTarget target
                 : controller.getLinkedTargets()) {
             if (target.mode() != ContraptionNetworkLinkerData.LinkMode.SCM) continue;
-            List<LinkedPosition> positions = linkedPositions(controller.getLevel(), target);
+            Level access = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(controller, target.dimension());
+            if(access == null || !dimensionalStorage && access != controller.getLevel()) continue;
+            List<LinkedPosition> positions = linkedPositions(access, target);
             if (includeMachines) positions = expandProcessingPositions(positions);
             for (LinkedPosition linked : positions) {
                 String targetReference = ContraptionNetworkLinkerData.nodeIdForTarget(target);
@@ -1165,12 +1171,17 @@ if (blockEntity instanceof ShipDockBlockEntity) {
         return uses;
     }
 
+    public BlockEntity storageBlock(){ return SimulatedHelper.findLoadedBlockEntityExact(level, subLevelId, pos); }
+
     // Resolve block or face linker targets to their capability-bearing position
     private static List<LinkedPosition> linkedPositions(Level ownerLevel,
                                                         ContraptionNetworkLinkerData.LinkedTarget target) {
+        if(!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(ownerLevel, target.subLevelId(), target.blockPos())) return List.of();
         BlockEntity exact = SimulatedHelper.findLoadedBlockEntityExact(
                 ownerLevel, target.subLevelId(), target.blockPos());
-        Level targetLevel = exact != null && exact.getLevel() != null ? exact.getLevel() : ownerLevel;
+        Level targetLevel = exact != null && exact.getLevel() != null ? exact.getLevel()
+                : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.targetLevel(ownerLevel, target.subLevelId());
+        if(targetLevel == null) return List.of();
         BlockPos targetPos = exact == null ? target.blockPos() : exact.getBlockPos();
         if (!(targetLevel.getBlockState(targetPos).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface)
                 || target.faces().isEmpty()) {

@@ -50,7 +50,7 @@ public final class PropulsionVectorThrusterGraphData {
 
     // Add the readable ports
     public static void addReadablePorts(Map<String, String> ports, Object target) {
-        if (!(target instanceof PropulsionVectorThrusterAngleAccess)) {
+        if (com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target) == null) {
             return;
         }
         ports.put(VECTOR_ANGLE_X, "number");
@@ -62,7 +62,7 @@ public final class PropulsionVectorThrusterGraphData {
 
     // Add the writable ports
     public static void addWritablePorts(Map<String, String> ports, Object target) {
-        if (!(target instanceof PropulsionVectorThrusterAngleAccess)) {
+        if (com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target) == null) {
             return;
         }
         ports.put(VECTOR_ANGLE_X, "number");
@@ -71,10 +71,10 @@ public final class PropulsionVectorThrusterGraphData {
 
     // Read the propulsion vector thruster graph data
     public static AdvancedGraphDocument.Value read(Object target, String field) {
-        if (!(target instanceof PropulsionVectorThrusterAngleAccess access)) {
+        if (com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target) == null) {
             return null;
         }
-        Map<String, Object> angles = access.createThrusters$getVectorAngles();
+        Map<String, Object> angles = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target).getVectorAngles();
         return switch (field) {
             case VECTOR_ANGLE_X -> AdvancedGraphDocument.Value.number(number(angles, "targetX"));
             case VECTOR_ANGLE_Y -> AdvancedGraphDocument.Value.number(number(angles, "targetY"));
@@ -87,7 +87,7 @@ public final class PropulsionVectorThrusterGraphData {
 
     // Write the propulsion vector thruster graph data
     public static boolean write(Object target, String field, AdvancedGraphDocument.Value val) {
-        if (!(target instanceof PropulsionVectorThrusterAngleAccess access) || val == null
+        if (com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target) == null || val == null
                 || !VECTOR_ANGLE_X.equals(field) && !VECTOR_ANGLE_Y.equals(field)) {
             return false;
         }
@@ -95,10 +95,10 @@ public final class PropulsionVectorThrusterGraphData {
         if (!Double.isFinite(requested)) {
             return false;
         }
-        Map<String, Object> angles = access.createThrusters$getVectorAngles();
+        Map<String, Object> angles = com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target).getVectorAngles();
         double xDegrees = VECTOR_ANGLE_X.equals(field) ? requested : number(angles, "targetX");
         double yDegrees = VECTOR_ANGLE_Y.equals(field) ? requested : number(angles, "targetY");
-        access.createThrusters$setVectorAngles(xDegrees, yDegrees);
+        com.rieno.gadgetsandgizmos.lib.compat.propulsion.PropulsionThrusterControl.vector(target).setVectorAngles(xDegrees, yDegrees);
         return true;
     }
 

@@ -32,6 +32,9 @@ final class ControllerSchematicPayload {
     static final String LINKER_DATA_TAG = "LinkerData";
     static final String CONTROLLER_KIND_TAG = "ControllerKind";
     static final String PLACEMENT_PREPARED_TAG = "PlacementPrepared";
+    private static final java.util.Set<String> MANIFEST_KEYS = java.util.Set.of(
+            ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID, ControllerManifestStore.TAG_CONTROLLER_MANIFEST_REVISION,
+            ControllerManifestStore.TAG_CONTROLLER_MANIFEST_HASH, ControllerManifestStore.TAG_CONTROLLER_MANIFEST_STORAGE_VERSION);
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -88,6 +91,11 @@ final class ControllerSchematicPayload {
         return payload;
     }
 
+    // Client previews retain local scene data without resolving references to another world's database
+    static CompoundTag previewMetadata(CompoundTag saved){
+        return com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagCopies.copyExcept(saved, MANIFEST_KEYS);
+    }
+
     // Expand reference-only schematic data before a copied block can adopt its source identity
     static CompoundTag copyMetadata(CompoundTag saved, @Nullable Level level, HolderLookup.Provider provider){
         var snapshot = ControllerManifestStore.loadControllerFromMetadata(saved, level);
@@ -104,10 +112,7 @@ final class ControllerSchematicPayload {
             CompoundTag root = ContraptionNetworkLinkerData.copyAuthoritativeRootForSchematic(linker);
             if(!root.isEmpty()) payload.put(LINKER_DATA_TAG, root);
         }
-        CompoundTag copy = saved.copy();
-        for(String key : java.util.List.of(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID,
-                ControllerManifestStore.TAG_CONTROLLER_MANIFEST_REVISION, ControllerManifestStore.TAG_CONTROLLER_MANIFEST_HASH,
-                ControllerManifestStore.TAG_CONTROLLER_MANIFEST_STORAGE_VERSION)) copy.remove(key);
+        CompoundTag copy = previewMetadata(saved);
         if(!write(copy, payload)) throw new IllegalArgumentException("The schematic controller graph could not be copied");
         return copy;
     }

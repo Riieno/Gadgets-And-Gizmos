@@ -196,6 +196,7 @@ public final class ShippingRouteOverlayService {
     public static void onServerStopped(ServerStoppedEvent evt) {
         SUBSCRIPTIONS.clear();
         ShipControlModuleRuntime.clearScheduledRouteHazardJobs();
+        ShipControlModuleRuntime.clearTrafficCoordinators();
     }
 
     // Send one visible route snapshot

@@ -220,6 +220,30 @@ public final class DockingConnectorAutomation {
         return dockingConnector.isLocked() || dockingConnector.hasOtherConnector();
     }
 
+    // Convert native connector events into scheduler occupancy deltas on the owning server thread
+    public static void publishOccupancy(BlockEntity connector, boolean occupied){
+        if(connector == null || connector.getLevel() == null || connector.getLevel().isClientSide) return;
+        var server = connector.getLevel().getServer();
+        if(server == null) return;
+        if(!server.isSameThread()){
+            server.execute(() -> publishOccupancy(connector, hasConnectionState(connector)));
+            return;
+        }
+        if(!(connector instanceof com.rieno.gadgetsandgizmos.lib.compat.simulated.DockingConnectorBindingAccess binding)
+                || binding.createthrusters$getShipDockId() == null) return;
+        var scheduler = com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler.get(server);
+        if(occupied){
+            // A native pair is built in two callbacks; reassess after both peers can identify their owner.
+            scheduler.invalidateDockAccess(binding.createthrusters$getShipDockId());
+            return;
+        }
+        var body = com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.containing(connector);
+        String key = connector.getLevel().dimension().location() + "|" + (body == null ? "world" : body.getUniqueId())
+                + "|" + connector.getBlockPos().asLong();
+        scheduler.observeOccupancy(
+                new com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler.DockSlot(binding.createthrusters$getShipDockId(), key), occupied);
+    }
+
     // Set the powered
     public static boolean setPowered(@Nullable BlockEntity connector, boolean powered) {
         return com.rieno.gadgetsandgizmos.lib.compat.simulated.SimulatedDockingApi.setPowered(connector, powered);

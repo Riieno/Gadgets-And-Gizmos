@@ -138,6 +138,11 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
     // Handle contraption network linker item use on the target
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
+        try(var binding = com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.open(ctx.getLevel())){
+            return useOnInDimension(ctx);
+        }
+    }
+    private InteractionResult useOnInDimension(UseOnContext ctx){
         Player player = ctx.getPlayer();
         if (player == null) {
             return InteractionResult.PASS;
@@ -299,6 +304,12 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
         if (diagram == null || player == null) {
             return InteractionResult.PASS;
         }
+        try(var binding = com.rieno.gadgetsandgizmos.lib.control.DimensionBindingScope.open(diagram.level())){
+            return bindContraptionDiagram(diagram, subLevel, player, hand);
+        }
+    }
+
+    private InteractionResult bindContraptionDiagram(Entity diagram, SubLevel subLevel, Player player, InteractionHand hand){
         Level level = diagram.level();
         ItemStack stack = player.getItemInHand(hand);
         if (CTInteractionGestures.shouldOpenConfigMenu(player)) {

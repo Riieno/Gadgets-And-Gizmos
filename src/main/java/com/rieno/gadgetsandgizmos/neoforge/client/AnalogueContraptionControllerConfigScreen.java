@@ -1685,6 +1685,11 @@ public class AnalogueContraptionControllerConfigScreen extends AbstractSimiConta
     }
 
     // Apply the discovery results
+    public static void applyDiscoveryResults(BlockPos controllerPos, UUID controllerSubLevelId, List<ControllerDiscoveryNode> nodes,
+            List<com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription> descriptions){
+        applyDiscoveryResults(controllerPos, controllerSubLevelId, nodes);
+    }
+
     public static void applyDiscoveryResults(BlockPos controllerPos, UUID controllerSubLevelId, List<ControllerDiscoveryNode> nodes) {
         Screen current = Minecraft.getInstance().screen;
         if (!(current instanceof AnalogueContraptionControllerConfigScreen screen)) {
@@ -1760,7 +1765,7 @@ public class AnalogueContraptionControllerConfigScreen extends AbstractSimiConta
                 src.blockId(),
                 nextLabel.isBlank() ? src.label() : nextLabel,
                 src.subLevelId(),
-                src.blockPos());
+                src.blockPos()).withDimension(src.dimension());
         if (!nextGroup.isBlank()) {
             modifier.knownDiscoveryGroupIds.add(nextGroup);
         }
@@ -4239,7 +4244,7 @@ public class AnalogueContraptionControllerConfigScreen extends AbstractSimiConta
         }
         String label = option.label() == null || option.label().isBlank() ? base.label() : option.label();
         return new ControllerDirectTargetReference(targetId, base.targetTypeId(), base.groupId(), label,
-                base.subLevelId(), base.blockPos());
+                base.subLevelId(), base.blockPos()).withDimension(base.dimension());
     }
 
     // Get the direct target for main input option
@@ -4284,7 +4289,7 @@ public class AnalogueContraptionControllerConfigScreen extends AbstractSimiConta
                         node.blockId(),
                         node.label() + " [" + info.frequencyLabel() + "]",
                         node.subLevelId(),
-                        node.blockPos());
+                        node.blockPos()).withDimension(node.dimension());
                 if (!shouldIncludeDiscoveryNode(withFreqLabel, info)) {
                     continue;
                 }

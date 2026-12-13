@@ -51,10 +51,23 @@ public final class PaidTabletApps{
         TabletAppRegistry.register(MANIFEST, (ctx, action) -> execute(ctx, action, ManifestApp::execute));
         TabletAppRegistry.register(BLOCKMATES, (ctx, action) -> execute(ctx, action, BlockmatesApp::execute));
         TabletAppRegistry.register(CCTV, (ctx, action) -> execute(ctx, action, CctvApp::execute));
+        registerReader(BLOCKMATES, "pair");
+        registerReader(CCTV, "pair");
         TabletAppRegistry.register(SmartConversionApp.APP, (ctx, action) -> execute(ctx, action, SmartConversionApp::execute));
         SmartConversionApp.register();
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerAutomationRuntime.setTransferLimit(
                 () -> com.rieno.gadgetsandgizmos.config.TabletAppsServerConfig.TRANSFER.get());
+    }
+
+    private static void registerReader(TabletAppDefinition app, String action){
+        com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.register(app.id(), action, selection -> {
+            var ctx = selection.source(); var target = selection.target();
+            com.rieno.gadgetsandgizmos.content.DiagnosticTabletAppStorage.addSelection(ctx.player().server, ctx.sourceTabletId(), app.id(),
+                    new DiagnosticTabletData.Binding(target.type(), target.subLevelId(), target.pos(), target.label()));
+            var result = TabletAppRegistry.handler(app.id()).execute(ctx,
+                    new TabletAction(app.id(), DiagnosticTabletData.read(ctx.tablet()).tab(), action, java.util.Map.of()));
+            return new com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.Result(result.success(), !result.success(), result.message());
+        });
     }
 
     public static boolean canonical(TabletAppDefinition app){

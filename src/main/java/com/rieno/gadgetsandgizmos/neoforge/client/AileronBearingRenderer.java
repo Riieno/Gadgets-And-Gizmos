@@ -52,6 +52,7 @@ public class AileronBearingRenderer extends KineticBlockEntityRenderer<AileronBe
     @Override
     protected void renderSafe(AileronBearingBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
+        com.rieno.gadgetsandgizmos.lib.client.render.BearingLinkRenderer.render(be, partialTicks, ms, buffer, light, overlay);
         if (!VisualizationManager.supportsVisualization(be.getLevel())) {
             renderShaft(be, ms, buffer, light);
         }

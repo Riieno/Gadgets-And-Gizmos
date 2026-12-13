@@ -28,11 +28,17 @@ public final class ControllerModelParts{
     public static final ResourceLocation ADVANCED_CONTRAPTION_CONTROLLER_BODY = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/advanced_contraption_controller/block");
     public static final ResourceLocation CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER_BODY = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/creative_advanced_contraption_controller/block");
 
+    public static final ResourceLocation ADVANCED_CONTRAPTION_CONTROLLER_NEW_BODY = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/advanced_contraption_controller/block_new");
+    public static final ResourceLocation ADVANCED_CONTRAPTION_CONTROLLER_LID = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/advanced_contraption_controller/lid");
+    public static final ResourceLocation ADVANCED_CONTRAPTION_CONTROLLER_TRANSLUCENT_LID = ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "block/advanced_contraption_controller/lid_translucent");
+
     private ControllerModelParts(){}
     public static void init(){ init(true); }
     public static void init(boolean portable){
         ModelParts.request(ANALOGUE_CONTRAPTION_CONTROLLER_BODY);
         ModelParts.request(ADVANCED_CONTRAPTION_CONTROLLER_BODY);
+        ModelParts.request(ADVANCED_CONTRAPTION_CONTROLLER_NEW_BODY);
+        ModelParts.request(ADVANCED_CONTRAPTION_CONTROLLER_TRANSLUCENT_LID);
         ModelParts.request(CREATIVE_ADVANCED_CONTRAPTION_CONTROLLER_BODY);
         if(!portable) return;
         ModelParts.request(ANALOGUE_CONTROLLER_BASE);

@@ -265,7 +265,7 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                 ColorEffectPreset effect = be.colorEffect();
                 int beamColor = be.getBeamColor();
                 float reach = focused ? FOCUSED_PLUME_REACH : 7.5F;
-                MetaballPlumeRenderer.submitWorld(be, level, origin, dir, power, reach * scale * (float)be.getClusterPlumeScale(),
+                MetaballPlumeRenderer.submitWorldClipped(be, level, origin, dir, power, reach * scale * (float)be.getClusterPlumeScale(),
                                 (focused ? .54F : .65F) * scale,
                                 progress -> beamColorAt(colors, effect, focused ? beamColor : fuelColors.sample((float) progress),
                                                 colorTime, (float) progress),
@@ -273,10 +273,7 @@ public class ThrusterRenderer implements BlockEntityRenderer<ThrusterBlockEntity
                                 CTConfigs.CLIENT.usePlumeMetaballRendering.get(),
                                 focused ? MetaballPlumeRenderer.Profile.ION : MetaballPlumeRenderer.Profile.AFTERBURNER,
                                 effect.additive() ? MetaballPlumeRenderer.BlendMode.ADDITIVE : MetaballPlumeRenderer.BlendMode.DEFAULT,
-                                (from, to) -> {
-                                        Vec3 motion = to.subtract(from);
-                                        return WorldParticleCollision.clipMotion(level, from, motion).distanceToSqr(motion) > 1.0E-8;
-                                });
+                                (from, to) -> WorldParticleCollision.clipPlumeSegment(level, from, to));
         }
 
         // Resolve the same live nozzle color for the model and the volume.

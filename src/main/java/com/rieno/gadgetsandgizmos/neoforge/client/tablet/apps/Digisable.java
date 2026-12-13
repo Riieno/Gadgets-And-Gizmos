@@ -172,11 +172,11 @@ public final class Digisable implements TabletAppClientRenderer{
             ctx.refresh().run();
         });
         if("sublevels".equals(ctx.tab().id())) state.panel.paintedButton(ctx, SMALL_BUTTON, 149, 23, 69, 11,
-                LocalizedText.get("createthrusters.text.delete_from_world"), ctx.data().getBoolean("DeleteAllowed"), () -> ctx.actions().send("begin_reader", "delete"));
+                LocalizedText.get("createthrusters.text.delete_from_world"), ctx.data().getBoolean("DeleteAllowed"), () -> ctx.ui().beginReader("delete"));
         boolean reader = ctx.ui().interactionMode() == TabletInteractionMode.READER;
         state.panel.paintedButton(ctx, MODE, 271, 24, 43, 8, "", true, () -> {
             if(reader) ctx.ui().setInteractionMode(TabletInteractionMode.STANDARD);
-            else ctx.actions().send("begin_reader", "schematics".equals(ctx.tab().id()) ? "pair_network" : "store");
+            else ctx.ui().beginReader("schematics".equals(ctx.tab().id()) ? "pair_network" : "store");
         });
         text(ctx, reader ? LocalizedText.get("createthrusters.text.reader") : ctx.ui().interactionMode() == TabletInteractionMode.PUSH ? LocalizedText.get("createthrusters.text.push") : LocalizedText.get("createthrusters.text.standard"),
                 273, 24, 39, 8, .85F, reader ? 0xFF31B9EF : TEXT, true);
@@ -239,7 +239,7 @@ public final class Digisable implements TabletAppClientRenderer{
                 if(state.materials && state.selected != null) ctx.actions().send("materials", state.selected.toString());
             }, false);
             button(ctx, state, 155, LocalizedText.get("createthrusters.text.pair_network"), ctx.data().getBoolean("SchematicsAllowed"),
-                    () -> ctx.actions().send("begin_reader", "pair_network"), false);
+                    () -> ctx.ui().beginReader("pair_network"), false);
         }else{
             field(ctx, LocalizedText.get("createthrusters.text.position"), picked ? "%d, %d, %d".formatted(Mth.floor(selected.getDouble("X")),
                     Mth.floor(selected.getDouble("Y")), Mth.floor(selected.getDouble("Z"))) : LocalizedText.get("createthrusters.text.not_selected"), 62);
@@ -260,10 +260,10 @@ public final class Digisable implements TabletAppClientRenderer{
         }
         if(schematics){
             state.panel.paintedButton(ctx, SMALL_BUTTON, 12, 156, 29, 10, LocalizedText.get("createthrusters.text.save"), ctx.data().getBoolean("SchematicsAllowed"),
-                    () -> ctx.actions().send("begin_reader", "save_schematic"));
+                    () -> ctx.ui().beginReader("save_schematic"));
             state.panel.paintedButton(ctx, SMALL_BUTTON, 47, 156, 42, 10, LocalizedText.get("createthrusters.text.open_directory"), true, ClientSchematicFiles::openDirectory);
         }else state.panel.paintedButton(ctx, PRIMARY_BUTTON, 12, 155, 77, 11, LocalizedText.get("createthrusters.text.store_from_world"), ctx.data().getBoolean("StoreAllowed"),
-                () -> ctx.actions().send("begin_reader", "store"));
+                () -> ctx.ui().beginReader("store"));
     }
 
     // Keep materials, availability and construction progress in the center pane

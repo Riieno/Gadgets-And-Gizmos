@@ -39,6 +39,11 @@ public final class CameraInteractionClient implements ViewInteractionClient.Inpu
         var mc = Minecraft.getInstance();
         if(mc.player == null || mc.level == null) return false;
         var cursor = ViewInteractionContext.cursor(mc.player);
+        if(cursor != null){
+            var ref = cursor.target().reference();
+            var controller = SimulatedHelper.findBlockEntity(mc.level, ref.subLevelId(), ref.blockPos(), com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity.class);
+            if(controller != null && AccHologramControls.useFromCamera(controller, down)) return true;
+        }
         if(down && cursor != null){
             var ref = cursor.target().reference();
             var display = SimulatedHelper.findBlockEntity(mc.level, ref.subLevelId(), ref.blockPos(), com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity.class);
@@ -75,6 +80,7 @@ public final class CameraInteractionClient implements ViewInteractionClient.Inpu
         return false;
     }
     @Override public void release(){
+        AccHologramControls.release();
         // Consumer integration: addon_camera_release
         AnalogueJoystickClientHandler.releaseUse();
         // End consumer integration: addon_camera_release

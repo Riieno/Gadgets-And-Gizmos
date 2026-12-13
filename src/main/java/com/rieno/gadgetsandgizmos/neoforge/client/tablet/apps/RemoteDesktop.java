@@ -27,7 +27,7 @@ public final class RemoteDesktop extends PaintedDeviceCardsRenderer{
     public RemoteDesktop(){ this(null); }
     public RemoteDesktop(ColorPickerModal.TextureAppearance colors){ super(ARTWORK, colors); }
 
-    @Override protected void addDevice(TabletAppClientContext ctx){ ctx.actions().send("begin_reader", ""); }
+    @Override protected void addDevice(TabletAppClientContext ctx){ ctx.ui().beginReader(""); }
     @Override protected void renameDevice(TabletAppClientContext ctx, String key, String name){ ctx.actions().send("rename_controller", key + "|" + name); }
     @Override protected void removeDevice(TabletAppClientContext ctx, String key){ ctx.actions().send("remove_controller", key); }
     @Override protected void colorDevice(TabletAppClientContext ctx, String key, int color){

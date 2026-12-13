@@ -105,6 +105,7 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
     private String currentChannelId = AnalogueControlChannel.PITCH_UP.id();
     // Current content position
     private BlockPos contentPos;
+    private String contentDimension;
     // Current content sub-level id
     private UUID contentSubLevelId;
 
@@ -231,13 +232,15 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
         MenuOpenHeader header = MenuOpenHeader.decode(extraData);
         contentPos = header.pos();
         contentSubLevelId = header.subLevelId();
+        var reference = com.rieno.gadgetsandgizmos.lib.menuconfig.MenuBlockReference.decode(extraData);
+        contentDimension = reference.dimension();
         readExtraOpenData(extraData);
 
         if (playerInventory == null || playerInventory.player == null) {
             return null;
         }
         var level = playerInventory.player.level();
-        BlockEntity blockEntity = SimulatedHelper.findBlockEntity(level, contentSubLevelId, contentPos);
+        BlockEntity blockEntity = reference.resolveClient(level, contentPos, contentSubLevelId);
         return blockEntity instanceof AnalogueContraptionControllerBlockEntity controller ? controller : null;
     }
 
@@ -252,6 +255,11 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
             return contentHolder.getBlockPos();
         }
         return contentPos;
+    }
+
+    public String getContentDimension(){
+        return contentDimension != null ? contentDimension : contentHolder != null && contentHolder.getLevel() != null
+                ? contentHolder.getLevel().dimension().location().toString() : "";
     }
 
     // Get the content sublevel id
@@ -339,9 +347,10 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
         for (ControllerDiscoveryNode node : getInitialStoredTargets()) targets.putIfAbsent(node.nodeId(), node);
         for (ControllerDiscoveryNode node : getInitialLinkerTargets()) targets.putIfAbsent(node.nodeId(), node);
         var target = getMenuConfigTargetBlockEntity();
-        if(target != null) for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.connected(target,
+        if(target != null && target.getLevel() != null && !target.getLevel().isClientSide) for(var node : com.rieno.gadgetsandgizmos.lib.control.ControlDeviceRegistry.connected(target,
                 target.getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP)) targets.putIfAbsent(node.nodeId(), node);
-        return List.copyOf(targets.values());
+        return targets.values().stream().map(node -> node.dimension().isBlank()
+                ? node.withDimension(getContentDimension()) : node).toList();
     }
 
     // Create the ghost inventory

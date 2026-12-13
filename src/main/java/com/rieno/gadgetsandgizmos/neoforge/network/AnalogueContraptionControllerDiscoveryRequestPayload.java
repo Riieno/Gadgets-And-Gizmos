@@ -77,8 +77,16 @@ public record AnalogueContraptionControllerDiscoveryRequestPayload(BlockPos pos,
                 return;
             }
 
+            if(serverPlayer.containerMenu instanceof AnalogueContraptionControllerMenu menu && !menu.stillValid(serverPlayer)) return;
+            var nodes = controller.getAssignableTargets();
+            var descriptions = new java.util.ArrayList<com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription>();
+            for(var node : nodes){
+                var description = com.rieno.gadgetsandgizmos.lib.discovery.ControllerTargetDescription.describe(controller, node,
+                        com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity.selectedDataTargetFace(null, node));
+                if(description != null) descriptions.add(description);
+            }
             PacketDistributor.sendToPlayer(serverPlayer,
-                    new AnalogueContraptionControllerDiscoveryResultsPayload(payload.pos(), payload.subLevelId(), controller.getAssignableTargets()));
+                    new AnalogueContraptionControllerDiscoveryResultsPayload(payload.pos(), payload.subLevelId(), nodes, descriptions));
         });
     }
 

@@ -58,6 +58,9 @@ public final class ScmConfigurationProfile {
     private String vehicleType = "auto";
     private String steeringType = ScmSteeringMode.AUTO.id();
     private String ikGait = ScmLeggedGait.QUADRUPED.id();
+    private com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning pidTuning = new com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning();
+    public com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning pidTuning(){ return pidTuning; }
+    public void setPidTuning(com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning tuning){ pidTuning = java.util.Objects.requireNonNull(tuning); }
 
     public String vehicleType() { return vehicleType; }
 
@@ -556,6 +559,7 @@ public final class ScmConfigurationProfile {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Version", VERSION);
         tag.put("Logistics", logistics.toTag());
+        tag.put("PidTuning", pidTuning.toTag());
         tag.putString("VehicleType", vehicleType);
         tag.putString("SteeringType", steeringType);
         tag.putString("IkGait", ikGait);
@@ -587,6 +591,7 @@ public final class ScmConfigurationProfile {
             return profile;
         }
         profile.logistics = LogisticsBindings.fromTag(tag.getCompound("Logistics"));
+        profile.pidTuning = com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning.fromTag(tag.getCompound("PidTuning"));
         profile.mapId = tag.hasUUID("MapId") ? tag.getUUID("MapId") : null;
         profile.orientationOverride = ScmOrientation.fromTag(tag.getCompound("Orientation")).orElse(null);
         profile.setVehicleType(tag.contains("VehicleType") ? tag.getString("VehicleType") : "auto");

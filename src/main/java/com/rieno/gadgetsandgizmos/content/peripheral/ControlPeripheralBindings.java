@@ -19,6 +19,8 @@ public final class ControlPeripheralBindings{
     private ControlPeripheralBindings(){}
 
     public static ScriptPeripheralBinding resolve(BlockEntity target){
+        if(target instanceof com.rieno.gadgetsandgizmos.content.WorldHologramProjectorBlockEntity projector)
+            return new com.rieno.gadgetsandgizmos.lib.script.WorldSurveyPeripheral<>(projector);
 // Consumer integration: addon_ControlPeripheralBindings_1
 if(target instanceof com.rieno.gadgetsandgizmos.content.AccDisplayBlockEntity || target instanceof com.rieno.gadgetsandgizmos.content.UniversalDisplayAdapterBlockEntity)
             return new ScriptPeripheralBinding(){ @Override public String getType(){ return "monitor";

@@ -100,6 +100,7 @@ final class AdvancedGraphScreenSupport {
                 && (node.type().contains("target") || node.type().startsWith("linker_face")
                 || node.type().startsWith("acc_display_")
                 || "camera".equals(node.type()) || "control_camera".equals(node.type())
+                || "display_link_output".equals(node.type())
                 || "get_block_data".equals(node.type()) || "set_block_data".equals(node.type()));
     }
 

@@ -53,6 +53,7 @@ public class ThrusterBearingRenderer extends SwivelBearingRenderer {
     @Override
     protected void renderSafe(SwivelBearingBlockEntity be, float partialTicks, PoseStack ms,
                               MultiBufferSource buffer, int light, int overlay) {
+        com.rieno.gadgetsandgizmos.lib.client.render.BearingLinkRenderer.render(be, partialTicks, ms, buffer, light, overlay);
         if (VisualizationManager.supportsVisualization((LevelAccessor) be.getLevel())) {
             return;
         }

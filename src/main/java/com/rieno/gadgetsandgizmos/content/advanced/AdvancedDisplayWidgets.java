@@ -25,7 +25,7 @@ public final class AdvancedDisplayWidgets{
         CompoundTag appearance = canvasAppearance(node.data(), display, null);
         if(!display || level == null) return appearance;
         CompoundTag binding = GraphTargetSelection.resolveBinding(node.data().getCompound("TargetData"),
-                target == null ? null : target.type(), target == null ? null : target.payload());
+                target == null ? null : target.type(), target == null ? null : target.readPayload());
         if(!binding.contains("BlockPos")) return appearance;
         var resolved = com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(level, node, com.rieno.gadgetsandgizmos.lib.discovery.ControllerDiscoveryNode.fromTag(binding));
 var block = com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.find(

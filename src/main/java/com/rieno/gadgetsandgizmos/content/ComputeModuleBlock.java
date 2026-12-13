@@ -58,13 +58,13 @@ public class ComputeModuleBlock extends HorizontalDirectionalBlock implements co
             BooleanProperty.create("slot_2_installed"), BooleanProperty.create("slot_3_installed"),
             BooleanProperty.create("slot_4_installed"));
     public static final SlotInteractionLayout SLOTS = new SlotInteractionLayout(List.of(
-            new AABB(13D / 16, 2D / 16, -1D / 16, 14D / 16, 5D / 16, 1D / 16),
-            new AABB(11D / 16, 2D / 16, -1D / 16, 12D / 16, 5D / 16, 1D / 16),
-            new AABB(9D / 16, 2D / 16, -1D / 16, 10D / 16, 5D / 16, 1D / 16),
-            new AABB(7D / 16, 2D / 16, -1D / 16, 8D / 16, 5D / 16, 1D / 16),
-            new AABB(2D / 16, 3D / 16, -1.25D / 16, 7D / 16, 4D / 16, 1D / 16)));
-    private static final VoxelShape BODY = Shapes.or(Block.box(0, 0, 0, 16, 8, 16),
-            Block.box(-2.1, 2, 4.5, 0, 10, 11.5), Block.box(16, 2, 4.5, 18.1, 10, 11.5));
+            new AABB(13D / 16, 2D / 16, 0, 14D / 16, 5D / 16, 2D / 16),
+            new AABB(11D / 16, 2D / 16, 0, 12D / 16, 5D / 16, 2D / 16),
+            new AABB(9D / 16, 2D / 16, 0, 10D / 16, 5D / 16, 2D / 16),
+            new AABB(7D / 16, 2D / 16, 0, 8D / 16, 5D / 16, 2D / 16),
+            new AABB(2D / 16, 3D / 16, 0, 7D / 16, 4D / 16, 2D / 16)));
+    private static final VoxelShape BODY = Shapes.or(Block.box(0, 0, 0, 16, 8, 10),
+            Block.box(0, 0, 10, 8, 8, 16), Block.box(8, .5D, 10, 15, 7.5D, 15));
     private static final java.util.Map<Direction, List<java.util.function.IntFunction<VoxelShape>>> MODULE_SHAPES = moduleShapes();
     private static final com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache STACKED_SHAPES =
             new com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeCache(1024);

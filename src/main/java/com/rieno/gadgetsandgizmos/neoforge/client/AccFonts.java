@@ -21,6 +21,7 @@ final class AccFonts{
     static Font code(Font base){ return scoped(base, CODE); }
 
     private static Font scoped(Font base, ResourceLocation family){
+        if(!AdvancedControllerThemePresets.customFonts()) return base;
         GuiFonts.linearFiltering(family, true);
         GuiFonts.linearFiltering(CODE, true);
         return GuiFonts.remap(base, Map.of(Style.DEFAULT_FONT, family, UNIFORM, CODE));

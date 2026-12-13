@@ -167,6 +167,8 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     private boolean keepStable;
     // Max tilt in degrees
     private double maxTiltDegrees = DEFAULT_MAX_TILT_DEGREES;
+    private double tiltSpeed = com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.DEFAULT_TILT_SPEED;
+    private boolean tiltSpeedConfigured;
     // Computer x in degrees
     private double computerXDegrees;
     // Computer z in degrees
@@ -488,7 +490,11 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
         double deltaX = targetXDegrees - appliedXDegrees;
         double deltaZ = targetZDegrees - appliedZDegrees;
         double errorDegrees = Math.hypot(deltaX, deltaZ);
-        if (errorDegrees <= TILT_SNAP_EPSILON_DEGREES) {
+        if(tiltSpeedConfigured){
+            double fraction = com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.rateFraction(deltaX, deltaZ, tiltSpeed, 1.0D / 20);
+            appliedXDegrees += deltaX * fraction;
+            appliedZDegrees += deltaZ * fraction;
+        } else if (errorDegrees <= TILT_SNAP_EPSILON_DEGREES) {
             appliedXDegrees = targetXDegrees;
             appliedZDegrees = targetZDegrees;
         } else {
@@ -499,6 +505,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
             if (scmTiltResponse > 0.0D && activeControlMode == ControlMode.COMPUTER) {
                 blend = Math.max(blend, scmTiltResponse);
             }
+            blend = com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.stepFraction(deltaX, deltaZ, blend, tiltSpeed, 1.0D / 20);
             appliedXDegrees += deltaX * blend;
             appliedZDegrees += deltaZ * blend;
         }
@@ -1011,10 +1018,21 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
         return computerZDegrees;
     }
 
+    public double getTiltSpeed(){ return tiltSpeed; }
+    public void setTiltSpeed(double value){
+        if(!Double.isFinite(value)) throw new IllegalArgumentException("Tilt speed must be finite");
+        double next = Mth.clamp(value, 0, com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.MAX_TILT_SPEED);
+        if(tiltSpeedConfigured && tiltSpeed == next) return;
+        tiltSpeedConfigured = true;
+        tiltSpeed = next; setChanged(); sendData();
+    }
+    public void refreshBearingOffset(){ mountedAssembly.releaseJoint(); }
+
     // Get the graph readable data
     @Override
     public Map<String, String> graphReadableData() {
         Map<String, String> data = new LinkedHashMap<>();
+        data.put("tilt_speed", "number");
         data.put("tilt_x", "number");
         data.put("tilt_z", "number");
         data.put("computer_tilt_x", "number");
@@ -1034,6 +1052,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     @Override
     public Map<String, String> graphWritableData() {
         Map<String, String> data = new LinkedHashMap<>();
+        data.put("tilt_speed", "number");
         data.put("tilt_x", "number");
         data.put("tilt_z", "number");
         data.put("stabilize_axis", "string");
@@ -1058,6 +1077,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     @Override
     public AdvancedGraphDocument.Value readGraphData(String field) {
         return switch (field) {
+            case "tilt_speed" -> AdvancedGraphDocument.Value.number(tiltSpeed);
             case "tilt_x" -> AdvancedGraphDocument.Value.number(appliedXDegrees);
             case "tilt_z" -> AdvancedGraphDocument.Value.number(appliedZDegrees);
             case "computer_tilt_x" -> AdvancedGraphDocument.Value.number(computerXDegrees);
@@ -1078,6 +1098,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     @Override
     public boolean writeGraphData(String field, AdvancedGraphDocument.Value val) {
         switch (field) {
+            case "tilt_speed" -> { setTiltSpeed(val.asNumber()); return true; }
             case "propulsion_direction" -> {
                 return thrustDirection.setDirection(val.asString());
             }
@@ -1719,6 +1740,8 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
         tag.putString("StabilizeAxis", stabilizeAxis.name());
         tag.putBoolean("KeepStable", keepStable);
         tag.putDouble("MaxTiltDegrees", maxTiltDegrees);
+        tag.putDouble("TiltSpeed", tiltSpeed);
+        tag.putBoolean("TiltSpeedConfigured", tiltSpeedConfigured);
         for (Direction dir : Direction.Plane.HORIZONTAL) {
             tag.put(frequencyKey(dir), frequencyBindings.get(dir).toTag(provider));
         }
@@ -1728,6 +1751,8 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
         super.write(tag, provider, clientPacket);
+        tag.putDouble("TiltSpeed", tiltSpeed);
+        tag.putBoolean("TiltSpeedConfigured", tiltSpeedConfigured);
         bearingAssembly.controls().write(tag);
         tag.putString("ControlMode", controlMode.name());
         tag.putString("StabilizeAxis", stabilizeAxis.name());
@@ -1791,6 +1816,11 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
         keepStable = tag.getBoolean("KeepStable");
         maxTiltDegrees = Mth.clamp(tag.contains("MaxTiltDegrees") ? tag.getDouble("MaxTiltDegrees") : DEFAULT_MAX_TILT_DEGREES,
                 MIN_MAX_TILT_DEGREES, MAX_MAX_TILT_DEGREES);
+        tiltSpeed = tag.contains("TiltSpeed") && Double.isFinite(tag.getDouble("TiltSpeed"))
+                ? Mth.clamp(tag.getDouble("TiltSpeed"), 0, com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.MAX_TILT_SPEED)
+                : com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.DEFAULT_TILT_SPEED;
+        tiltSpeedConfigured = tag.getBoolean("TiltSpeedConfigured")
+                || tag.contains("TiltSpeed") && tiltSpeed != com.rieno.gadgetsandgizmos.lib.kinetics.BearingMotion.DEFAULT_TILT_SPEED;
         computerXDegrees = tag.getDouble("ComputerXDegrees");
         computerZDegrees = tag.getDouble("ComputerZDegrees");
         computerOverrideActive = tag.getBoolean("ComputerOverrideActive");
@@ -2006,6 +2036,7 @@ public class VectorBearingBlockEntity extends KineticBlockEntity implements Asse
     // Add the goggle tooltip
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        com.rieno.gadgetsandgizmos.lib.kinetics.BearingAttachments.addTooltip(this, tooltip);
         tooltip.add(CTTooltipHelper.title(Component.translatable("block.createthrusters.vector_bearing")));
         tooltip.add(CTTooltipHelper.line(Component.translatable("createthrusters.goggle.vector_bearing.mode"),
                 CTTooltipHelper.value(controlMode.name().toLowerCase(Locale.ROOT), ChatFormatting.AQUA)));

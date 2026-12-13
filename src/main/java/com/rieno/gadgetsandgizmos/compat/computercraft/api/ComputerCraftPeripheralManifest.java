@@ -26,7 +26,8 @@ public final class ComputerCraftPeripheralManifest {
             "ThrusterPeripheral",
             "UniversalDisplayAdapterPeripheral",
             "VectorBearingPeripheral",
-            "WheelMountPeripheral"
+            "WheelMountPeripheral",
+            "WorldHologramPeripheral"
     ).stream().map(name ->
             "com.rieno.gadgetsandgizmos.compat.computercraft." + name), Stream.of(
             "com.rieno.gadgetsandgizmos.mixin.BasicNavigationTablePeripheralMixin",

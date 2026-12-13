@@ -60,6 +60,8 @@ interface ShipControlService{
     ScmControlTelemetry goggleControlTelemetry();
     void tick();
     default long simulatedLoadNanos(){ return 0; }
+    default CompoundTag pidTelemetry(){ return new CompoundTag(); }
+    default void refreshPidTuning(){}
     boolean initializeControlModule();
     boolean rebuildConfiguredControlMap();
     void setDisplayProgressPreference(boolean enabled);
@@ -79,8 +81,15 @@ interface ShipControlService{
             Map<String, Double> parameters,
             Map<String, String> textParameters
     );
+    default boolean execute(String commandId, String nodeType, Map<String, Double> parameters,
+            Map<String, String> textParameters, com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission submission){
+        return execute(commandId, nodeType, parameters, textParameters);
+    }
     List<Vec3> selectApproachRoute(String id, ShipDockRegistry.Dock dock, boolean departing, Vec3 externalTarget);
+    default List<Vec3> previewApproachRoute(ShipDockRegistry.Dock dock){ return List.of(); }
     ShipDockScheduler.AccessReport assessDockApproach(ShipDockRegistry.Dock dock);
+    default void invalidateDockApproachAssessments(){}
+    default boolean releaseDockBerth(){ return true; }
     SplineRouteTraversal refreshApproachMovement(String key, ShipDockRegistry.Dock dock, Vec3 position,
             List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles);
     UUID dockRequestOwnerId();
@@ -120,6 +129,7 @@ interface ShipControlService{
     UUID ensureConfigurationMapId();
     boolean isConfigurationTarget(ScmConfigurationProfile.UnitReference reference);
     @Nullable UUID configurationRootSubLevelId();
+    default @Nullable UUID trafficRefuelingTarget(){ return null; }
     List<ShipControlModuleRuntime.ConfigurationPreviewBlock> configurationPreviewBlocks(int maximumBlocks);
     List<UUID> configurationViewSubLevelIds();
     boolean isConfigurationScanning();

@@ -37,6 +37,7 @@
     "SablePlotChunkUnloadGuardMixin",
     "SableSubLevelContainerRemovalSafetyMixin",
     "SwivelBearingPlateParentAccessor",
+    "SwivelBearingLinkShapeMixin",
     "SimulatedServiceUtilAeroLevititeFallbackMixin",
     "SlidingDoorDirectControlMixin",
     "SpeedControllerDirectControlMixin",

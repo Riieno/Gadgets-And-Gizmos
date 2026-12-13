@@ -80,12 +80,13 @@ public final class ControllerRedstoneCompat {
     // Ensure the compat target
     public static @Nullable ControllerDirectTargetReference ensureCompatTarget(@Nullable Level ownerLevel,
                                                                                @Nullable ControllerDirectTargetReference target) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         target = resolveMovingTarget(ownerLevel, target);
         if (target == null || !target.isBound() || !target.compatModeId().isBlank()) {
             return target;
         }
         if (ownerLevel == null || target.blockPos() == null
-                || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.ensureTargetLoaded(
+                || !com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(
                 ownerLevel, target.subLevelId(), target.blockPos())) {
             return target;
         }
@@ -104,6 +105,7 @@ public final class ControllerRedstoneCompat {
     // Sample the target
     public static double sampleTarget(@Nullable Level ownerLevel, String channelId,
                                       @Nullable ControllerDirectTargetReference target) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         // -----------------------------------------------------TARGET CHECKS-----------------------------------------------------
         if (ownerLevel == null || target == null || !target.isBound() || target.blockPos() == null) {
             return 0.0D;
@@ -201,6 +203,7 @@ if (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && 
     // Read physical redstone independently of the controller's own output records
     public static double sampleRedstoneTarget(@Nullable Level ownerLevel,
                                               @Nullable ControllerDirectTargetReference target){
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         target = resolveMovingTarget(ownerLevel, target);
         if(ownerLevel == null || target == null || !target.isBound() || target.blockPos() == null) return 0.0D;
         if(!com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isTargetLoaded(ownerLevel, target.subLevelId(), target.blockPos())) return 0.0D;
@@ -220,12 +223,14 @@ if (com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null && 
     public static double sampleWrittenTarget(@Nullable Level ownerLevel,
                                              @Nullable ControllerDirectTargetReference target,
                                              String sourceId) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         return sampleWrittenTarget(ownerLevel, target, sourceId, false);
     }
 
     public static double sampleWrittenRedstoneTarget(@Nullable Level ownerLevel,
                                                      @Nullable ControllerDirectTargetReference target,
                                                      String sourceId) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         return sampleWrittenTarget(ownerLevel, target, sourceId, true);
     }
 
@@ -287,6 +292,7 @@ if (!redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsand
                                    @Nullable BlockEntity targetBe,
                                    String sourceId,
                                    float value) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         writeTarget(ownerLevel, target, targetBe, sourceId, value, false);
     }
 
@@ -296,6 +302,7 @@ if (!redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsand
                                            @Nullable BlockEntity targetBe,
                                            String sourceId,
                                            int strength) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         writeTarget(ownerLevel, target, targetBe, sourceId, Mth.clamp(strength, 0, 15) / 15.0f, true);
     }
 
@@ -308,6 +315,8 @@ if (!redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsand
                 || sourceId == null || sourceId.isBlank()) {
             return;
         }
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target.dimension());
+        if(ownerLevel == null) return;
         // ------------------------------------TARGET RESOLUTION------------------------------------
         ControllerDirectTargetReference resolvedTarget = resolveMovingTarget(ownerLevel, target);
         if (resolvedTarget == null || resolvedTarget.blockPos() == null) {
@@ -427,8 +436,15 @@ if (redstoneOnly && (DIRECT_ADAPTER.equals(compatMode) || (com.rieno.gadgetsandg
         if (ownerLevel == null || sourceId == null || sourceId.isBlank()) {
             return;
         }
-        ContraptionNetworkLinkerPlaneBlockEntity.clearSource(ownerLevel, sourceId);
-        ContraptionNetworkLinkerSignalBus.clearSource(ownerLevel, sourceId);
+        if(ownerLevel.getServer() != null){
+            for(var dimension : ownerLevel.getServer().getAllLevels()){
+                ContraptionNetworkLinkerPlaneBlockEntity.clearSource(dimension, sourceId);
+                ContraptionNetworkLinkerSignalBus.clearSource(dimension, sourceId);
+            }
+        }else{
+            ContraptionNetworkLinkerPlaneBlockEntity.clearSource(ownerLevel, sourceId);
+            ContraptionNetworkLinkerSignalBus.clearSource(ownerLevel, sourceId);
+        }
         AeroworksControllerCompat.clearSource(sourceId);
     }
 
@@ -566,6 +582,7 @@ if ((com.rieno.gadgetsandgizmos.registry.CTBlockEntities.RCS_THRUSTER != null &&
     // Resolve the moving target
     public static @Nullable ControllerDirectTargetReference resolveMovingTarget(@Nullable Level ownerLevel,
                                                                                  @Nullable ControllerDirectTargetReference target) {
+        ownerLevel = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(ownerLevel, target == null ? "" : target.dimension());
         if (ownerLevel == null || target == null || !target.isBound() || ownerLevel.getServer() == null) {
             return target;
         }

@@ -42,6 +42,10 @@ final class ScmLiveSubLevelPreviewRenderer {
         JOINTS_AND_ACTUATORS("Joints and Actuators"),
         DOCKING_CONNECTORS("Docking Connectors"),
         HULL_DOORS("Hull Doors"),
+        STORAGE("Storage Blocks"),
+        SENSORS("Sensors"),
+        CONTROLLERS("Controllers"),
+        LIGHTS("Lights"),
         REDSTONE("Redstone");
 
         private final String label;
@@ -104,6 +108,8 @@ final class ScmLiveSubLevelPreviewRenderer {
             List.of(ScmLiveSubLevelPreviewRenderer::renderOptionalBlockEntityDetails));
     private final Set<Filter> visibleFilters = EnumSet.of(Filter.ALL);
     private final Set<Filter> wireframeExcludedFilters = EnumSet.noneOf(Filter.class);
+    private final com.rieno.gadgetsandgizmos.lib.client.ui.TypeVisibilityFilter<String> blockTypes =
+            new com.rieno.gadgetsandgizmos.lib.client.ui.TypeVisibilityFilter<>();
 
     ScmLiveSubLevelPreviewRenderer() {
         preview.setFullBright(true);
@@ -237,6 +243,19 @@ final class ScmLiveSubLevelPreviewRenderer {
         preview.setVisibilityPredicate(this::matchesVisibleFilter);
     }
 
+    // Invalidate presentation and picking only when a type list changes
+    void setBlockTypeFilters(Set<String> allowed, Set<String> blocked){
+        if(blockTypes.replace(allowed, blocked)) preview.setVisibilityPredicate(this::matchesVisibleFilter);
+    }
+
+    // Build menu choices from the retained scene only when the filter menu is opened
+    java.util.Map<String, String> blockTypeChoices(){
+        var choices = new java.util.TreeMap<String, String>();
+        for(var block : preview.blocks()) choices.putIfAbsent(BuiltInRegistries.BLOCK.getKey(block.state().getBlock()).toString(),
+                block.state().getBlock().getName().getString());
+        return choices;
+    }
+
     void setWireframe(boolean wireframe) {
         preview.setWireframe(wireframe);
     }
@@ -272,6 +291,7 @@ final class ScmLiveSubLevelPreviewRenderer {
 
     private boolean matchesVisibleFilter(SubLevelPreviewRenderer.PreviewBlock block) {
         if(block.state().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface) return false;
+        if(!blockTypes.visible(BuiltInRegistries.BLOCK.getKey(block.state().getBlock()).toString())) return false;
         if (visibleFilters.contains(Filter.ALL)) return true;
         return matchesAny(block, visibleFilters);
     }
@@ -287,6 +307,10 @@ final class ScmLiveSubLevelPreviewRenderer {
                 case JOINTS_AND_ACTUATORS -> isJointOrActuator(block.state());
                 case DOCKING_CONNECTORS -> isDockingConnector(block.state());
                 case HULL_DOORS -> ShipDoorApi.isFullSizeDoor(block.state());
+                case STORAGE -> containsAny(blockPath(block.state()), "tank", "chest", "barrel", "vault", "storage", "battery", "container");
+                case SENSORS -> containsAny(blockPath(block.state()), "sensor", "detector", "lidar", "radar", "camera", "observer", "gauge");
+                case CONTROLLERS -> containsAny(blockPath(block.state()), "controller", "computer", "control_module", "console", "control_panel", "steering", "seat");
+                case LIGHTS -> block.state().getLightEmission() > 0 || containsAny(blockPath(block.state()), "lamp", "lantern", "light", "torch");
                 case REDSTONE -> isRedstone(block.state());
             }) return true;
         }

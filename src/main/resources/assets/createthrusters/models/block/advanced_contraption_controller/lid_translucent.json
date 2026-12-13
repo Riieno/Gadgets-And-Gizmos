@@ -1,0 +1,7 @@
+{
+  "parent": "createthrusters:block/advanced_contraption_controller/lid",
+  "render_type": "minecraft:translucent",
+  "textures": {
+    "1": "createthrusters:block/advanced_contraption_controller/advanced_contraption_controller_base_new"
+  }
+}

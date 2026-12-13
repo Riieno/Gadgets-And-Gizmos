@@ -11,7 +11,7 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 import com.rieno.gadgetsandgizmos.CreateThrusters;
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.client.ui.ItemIconButton;
-import com.rieno.gadgetsandgizmos.registry.CTBlocks;
+import com.rieno.gadgetsandgizmos.registry.CTCreativeTabs;
 import com.simibubi.create.infrastructure.gui.OpenCreateMenuButton;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -54,7 +54,7 @@ public final class CTClientConfigScreen {
             if(!(listener instanceof OpenCreateMenuButton anchor)) continue;
             evt.addListener(new ItemIconButton(anchor.getX() - anchor.getWidth() - 4, anchor.getY(),
                     anchor.getWidth(), anchor.getHeight(), Component.translatable("createthrusters.menu.config"),
-                    CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get().asItem().getDefaultInstance(),
+                    CTCreativeTabs.MAIN.get().getIconItem(),
                     button -> Minecraft.getInstance().setScreen(com.rieno.gadgetsandgizmos.lib.client.render.GuiTextShadows.manage(
                             new BaseConfigScreen(evt.getScreen(), CreateThrusters.MOD_ID)))));
             return;

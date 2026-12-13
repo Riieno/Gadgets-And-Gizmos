@@ -17,6 +17,9 @@ import com.rieno.gadgetsandgizmos.lib.hologram.HologramRegion;
 import com.rieno.gadgetsandgizmos.lib.hologram.SurfaceHologramCache;
 import com.rieno.gadgetsandgizmos.lib.hologram.HologramSlice;
 import com.rieno.gadgetsandgizmos.lib.hologram.SurfaceHologramSampler;
+import com.rieno.gadgetsandgizmos.lib.hologram.WorldSurvey;
+import com.rieno.gadgetsandgizmos.lib.hologram.WorldSurveyApi;
+import com.rieno.gadgetsandgizmos.lib.hologram.WorldSurveyProvider;
 import com.rieno.gadgetsandgizmos.lib.physics.TransientLightBeam;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmOrientation;
@@ -54,7 +57,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // Keep projector settings persistent and stream bounded server-owned terrain to nearby viewers
-public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity implements BlockEntityDataProvider{
+public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity implements BlockEntityDataProvider, WorldSurveyProvider{
     /*--------------------------------------------------------##---------------------------------------------------------
 
 =======================================================================================================================
@@ -91,6 +94,9 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
     private double surfaceY;
     private TransientLightBeam projectionLight;
     private long nextRefresh;
+    private WorldSurvey exportedSurvey;
+    private WorldHologramSettings exportedSettings;
+    private Map<String, Object> exportedData;
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -105,6 +111,27 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
     @Override public void addBehaviours(List<BlockEntityBehaviour> behaviours){}
     public WorldHologramSettings settings(){ return settings; }
     public ScmOrientation projectionOrientation(){ return projectionOrientation; }
+
+    @Override public WorldSurvey survey(){
+        ServerLevel server = SableLevelApi.serverLevel(level);
+        if(server == null || isRemoved()) throw new IllegalStateException("Projector is unavailable");
+        return WorldSurveyApi.capture(server, worldCenter(), settings.radius());
+    }
+
+    @Override public Map<String, Object> surveyData(){
+        WorldSurvey snapshot = survey();
+        if(snapshot == exportedSurvey && settings == exportedSettings && exportedData != null) return exportedData;
+        Map<String, Object> data = new java.util.LinkedHashMap<>(snapshot.data());
+        Map<String, Object> configuration = new java.util.LinkedHashMap<>();
+        DATA_PORTS.keySet().forEach(field -> configuration.put(field, readGraphValue(field).value()));
+        data.put("Settings", Map.copyOf(configuration));
+        data.put("position", WorldSurvey.coordinates(worldCenter()));
+        data.put("dimension", level.dimension().location().toString());
+        exportedSurvey = snapshot;
+        exportedSettings = settings;
+        exportedData = Map.copyOf(data);
+        return exportedData;
+    }
 
     // Resolve root coordinates even while the projector is carried by a nested Sable sublevel
     public Vec3 worldCenter(){
@@ -128,6 +155,7 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
 
     // Notify viewers once for a GUI edit or a batch from the controller's Set Data node
     private boolean applySettings(WorldHologramSettings val){
+        val = val.bounded();
         if(settings.equals(val)) return false;
         settings = val;
         refreshProjectionOrientation();
@@ -136,11 +164,26 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
         return true;
     }
 
-    @Override public Map<String, String> graphReadableData(){ return DATA_PORTS; }
+    @Override public Map<String, String> graphReadableData(){
+        Map<String, String> ports = new java.util.LinkedHashMap<>(DATA_PORTS);
+        for(String field : List.of("data", "heightmap", "blockmap", "entities", "sublevels", "Heightmap", "Blockmap", "Entities", "Sublevels", "SubLevels")) ports.put(field, "map");
+        return Map.copyOf(ports);
+    }
     @Override public Map<String, String> graphWritableData(){ return DATA_PORTS; }
 
     @Override public GraphValue readGraphValue(String field){
         if(field == null) return null;
+        if(List.of("data", "heightmap", "blockmap", "entities", "sublevels", "Heightmap", "Blockmap", "Entities", "Sublevels", "SubLevels").contains(field)){
+            if(SableLevelApi.serverLevel(level) == null) return GraphValue.map(Map.of());
+            if("data".equals(field)) return GraphValue.map(surveyData());
+            String key = switch(field.toLowerCase(java.util.Locale.ROOT)){
+                case "heightmap" -> "Heightmap";
+                case "blockmap" -> "Blockmap";
+                case "entities" -> "Entities";
+                default -> "Sublevels";
+            };
+            return GraphValue.of(surveyData().get(key));
+        }
         return switch(field){
             case "radius" -> GraphValue.number(settings.radius());
             case "height" -> GraphValue.number(settings.height());
@@ -174,7 +217,7 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
             if("boolean".equals(val.type()) && !(val.value() instanceof Boolean)) continue;
             accepted = true;
             next = switch(field){
-                case "radius" -> new WorldHologramSettings((int)Math.round(Math.clamp(val.asNumber(), 1, 9)), next.height(), next.size(), next.players(), next.hostile(), next.passive(), next.yOffset(), next.ships(), next.matchOrientation(), next.ownedSubLevel(), next.lockOrientation());
+                case "radius" -> new WorldHologramSettings((int)Math.round(Math.clamp(val.asNumber(), 1, WorldHologramSettings.maxChunkRange())), next.height(), next.size(), next.players(), next.hostile(), next.passive(), next.yOffset(), next.ships(), next.matchOrientation(), next.ownedSubLevel(), next.lockOrientation());
                 case "height" -> new WorldHologramSettings(next.radius(), (float)Math.clamp(val.asNumber(), 0, 32), next.size(), next.players(), next.hostile(), next.passive(), next.yOffset(), next.ships(), next.matchOrientation(), next.ownedSubLevel(), next.lockOrientation());
                 case "size" -> new WorldHologramSettings(next.radius(), next.height(), (float)Math.clamp(val.asNumber(), 0.5, 16), next.players(), next.hostile(), next.passive(), next.yOffset(), next.ships(), next.matchOrientation(), next.ownedSubLevel(), next.lockOrientation());
                 case "y_offset" -> new WorldHologramSettings(next.radius(), next.height(), next.size(), next.players(), next.hostile(), next.passive(), (int)Math.round(Math.clamp(val.asNumber(), -512, 512)), next.ships(), next.matchOrientation(), next.ownedSubLevel(), next.lockOrientation());
@@ -197,6 +240,7 @@ public final class WorldHologramProjectorBlockEntity extends SmartBlockEntity im
     public void tick(){
         super.tick();
         if(!(level instanceof ServerLevel server)) return;
+        if(settings.radius() > WorldHologramSettings.maxChunkRange()) applySettings(settings.bounded());
         long now = level.getGameTime();
         if(now % 20 == 0 && refreshProjectionOrientation()){ setChanged(); sendData(); }
         if(projectionLight == null) projectionLight = new TransientLightBeam(CTBlocks.PLUME_LIGHT.get().defaultBlockState());

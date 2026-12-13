@@ -234,6 +234,15 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
                 BlockPos.ZERO, null, DiagnosticTabletData.read(stack)));
     }
 
+    // Resolve Reader completion before inventory synchronization reaches the held item
+    public static void openReaderResult(InteractionHand hand, ItemStack stack, UUID tabletId){
+        if(!(stack.getItem() instanceof DiagnosticTabletItem)) return;
+        var state = DiagnosticTabletData.read(stack);
+        if(tabletId == null || !tabletId.equals(state.tabletId())) return;
+        DiagnosticTabletData.write(stack, state.withMode(TabletInteractionMode.STANDARD, ""));
+        openItem(hand, stack);
+    }
+
     // Ask for a schematic name after Reader mode selects the source ship
     public static void openSchematicSave(InteractionHand hand, ItemStack stack, UUID tabletId, UUID sourceId){
         if(!(stack.getItem() instanceof DiagnosticTabletItem) || sourceId == null) return;
@@ -2696,9 +2705,7 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
             return;
         }
         if (readerAction(action) && !placed) {
-            state = state.withMode(TabletInteractionMode.READER, action);
-            send("begin_reader", action);
-            onClose();
+            beginReaderMode(action);
             return;
         }
         if (keyboardAction(action)) {
@@ -2937,6 +2944,7 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
                     @Override public boolean projected(){ return surfaceProjection(); }
                     @Override public boolean placed(){ return placed; }
                     @Override public TabletInteractionMode interactionMode(){ return state.mode(); }
+                    @Override public void beginReader(String pendingAction){ sendClientAppAction("begin_reader", pendingAction); }
                     @Override public void setInteractionMode(TabletInteractionMode mode){
                         if(mode == null) return;
                         state = state.withMode(mode, "");
@@ -3315,19 +3323,22 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
     // Handle the reader action
     private boolean readerAction(String action) {
         TabletAppDefinition app = selectedApp();
-        return READER_ACTIONS.contains(action)
-                && (isBuiltInApp(app, "scm") || isBuiltInApp(app, "redstone_link"));
+        return app != null && com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.readerAction(app.id(), action)
+                || READER_ACTIONS.contains(action) && (isBuiltInApp(app, "scm") || isBuiltInApp(app, "redstone_link"));
     }
 
     // Check if this uses reader mode
     private static boolean usesReaderMode(TabletAppDefinition app) {
-        return isBuiltInApp(app, "rdp") || isBuiltInApp(app, "scm")
+        return app != null && com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.usesReaderMode(app.id())
+                || isBuiltInApp(app, "rdp") || isBuiltInApp(app, "scm")
                 || isBuiltInApp(app, "redstone_link") || isBuiltInApp(app, "nfc")
                 || app != null && com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.readerEnabled(app.id());
     }
 
     // Get the reader action
     private static String readerActionFor(TabletAppDefinition app) {
+        if(app != null && com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.usesReaderMode(app.id()))
+            return com.rieno.gadgetsandgizmos.lib.tablet.TabletReaderApps.defaultAction(app.id());
         if(app != null && com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.DIGISABLE.id().equals(app.id())) return "store";
         if(app != null && com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.BLOCKMATES.id().equals(app.id())) return "pair";
         if(app != null && com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.CCTV.id().equals(app.id())) return "pair";

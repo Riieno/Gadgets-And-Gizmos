@@ -22,9 +22,6 @@ import dan200.computercraft.api.peripheral.IPeripheral;
 import dan200.computercraft.core.apis.TermMethods;
 import dan200.computercraft.core.terminal.Terminal;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.IntArrayTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
@@ -159,38 +156,12 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
         if (state == null || !state.computers.hasComputers()) {
             return new CompoundTag();
         }
-        state.resize(root.networkWidth(), root.networkHeight(), root);
+        state.resize(root.surfacePixelWidth(), root.surfacePixelHeight(), root);
         if(!state.terminal.hasOutput()) return new CompoundTag();
         Terminal terminal = state.terminal;
         var snapshot = com.rieno.gadgetsandgizmos.lib.compat.computercraft.TerminalPreview.snapshot(terminal);
-        if(snapshot.hasHexColors()){
-            var frame = snapshot.displayFrame("CC:Tweaked"); frame.putBoolean("PreserveAspect", false); return frame;
-        }
-        CompoundTag frame = new CompoundTag();
-        frame.putString("Format", "terminal");
-        frame.putString("Source", "CC:Tweaked");
-        frame.putInt("Width", terminal.getWidth());
-        frame.putInt("Height", terminal.getHeight());
-        frame.putInt("CursorX", terminal.getCursorX());
-        frame.putInt("CursorY", terminal.getCursorY());
-        frame.putBoolean("CursorBlink", terminal.getCursorBlink());
-        ListTag lines = new ListTag();
-        ListTag foreground = new ListTag();
-        ListTag background = new ListTag();
-        for (int row = 0; row < terminal.getHeight(); row++) {
-            lines.add(StringTag.valueOf(terminal.getLine(row).toString()));
-            foreground.add(StringTag.valueOf(terminal.getTextColourLine(row).toString()));
-            background.add(StringTag.valueOf(terminal.getBackgroundColourLine(row).toString()));
-        }
-        frame.put("Lines", lines);
-        frame.put("Foreground", foreground);
-        frame.put("Background", background);
-        int[] palette = new int[16];
-        for (int idx = 0; idx < palette.length; idx++) {
-            palette[idx] = terminal.getPalette().getRenderColours(idx) | 0xFF000000;
-        }
-        frame.put("Palette", new IntArrayTag(palette));
-        frame.put("Terminal", com.rieno.gadgetsandgizmos.lib.compat.computercraft.TerminalPreview.snapshot(terminal).displayFrame().getCompound("Terminal"));
+        var frame = snapshot.displayFrame("CC:Tweaked");
+        frame.putBoolean("PreserveAspect", false);
         return frame;
     }
 
@@ -200,7 +171,7 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
         if (root == null) root = display;
         State state = STATES.get(root);
         if (state == null || !state.computers.hasComputers() || !state.terminal.hasOutput()) return false;
-        state.resize(root.networkWidth(), root.networkHeight(), root);
+        state.resize(root.surfacePixelWidth(), root.surfacePixelHeight(), root);
         var frame = ScriptTerminalFrames.frame(root.getLevel().getServer(), root);
         int width = frame != null && frame.hasHexColors() ? frame.width() : state.terminal.getWidth();
         int height = frame != null && frame.hasHexColors() ? frame.height() : state.terminal.getHeight();
@@ -218,7 +189,7 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
         if (root == null) root = display;
         State state = STATES.get(root);
         if (state == null || !state.computers.hasComputers() || !state.terminal.hasOutput()) return false;
-        state.resize(root.networkWidth(), root.networkHeight(), root);
+        state.resize(root.surfacePixelWidth(), root.surfacePixelHeight(), root);
         var frame = ScriptTerminalFrames.frame(root.getLevel().getServer(), root);
         int width = frame != null && frame.hasHexColors() ? frame.width() : state.terminal.getWidth();
         int height = frame != null && frame.hasHexColors() ? frame.height() : state.terminal.getHeight();
@@ -266,31 +237,30 @@ public final class AccDisplayPeripheral extends TermMethods implements Documente
         private final ComputerCraftMonitorTerminal terminal;
         // Text scale
         private int textScale = 2;
-        // Current blocks wide
-        private int blocksWide = 1;
-        // Current blocks high
-        private int blocksHigh = 1;
+        // Current viewport width
+        private int pixelWidth = 1;
+        // Current viewport height
+        private int pixelHeight = 1;
 
         // Initialize the state
         private State(AccDisplayBlockEntity root) {
             terminal = new ComputerCraftMonitorTerminal(1, 1, true, root::queueDisplayRefresh);
-            resize(root.networkWidth(), root.networkHeight(), root);
+            resize(root.surfacePixelWidth(), root.surfacePixelHeight(), root);
         }
 
         // Resize the state
-        private void resize(int blocksWide, int blocksHigh, AccDisplayBlockEntity root) {
-            this.blocksWide = Math.max(1, blocksWide);
-            this.blocksHigh = Math.max(1, blocksHigh);
+        private void resize(int pixelWidth, int pixelHeight, AccDisplayBlockEntity root) {
+            this.pixelWidth = Math.max(1, pixelWidth);
+            this.pixelHeight = Math.max(1, pixelHeight);
             resizeForScale(root);
         }
 
         // Resize the scale
         private void resizeForScale(AccDisplayBlockEntity root) {
             double scale = textScale * 0.5D;
-            int width = Math.max(1, (int) Math.round((blocksWide - 0.3125D)
-                    / (scale * 6.0D * 0.015625D)));
-            int height = Math.max(1, (int) Math.round((blocksHigh - 0.3125D)
-                    / (scale * 9.0D * 0.015625D)));
+            var size = com.rieno.gadgetsandgizmos.lib.script.ScriptTerminalSize.fromPixels(
+                    pixelWidth, pixelHeight, scale * com.rieno.gadgetsandgizmos.lib.display.DisplaySurfaceLayout.PIXELS_PER_BLOCK / 64.0D);
+            int width = size.width(), height = size.height();
             if (terminal.getWidth() != width || terminal.getHeight() != height) {
                 terminal.resizeAndClear(width, height);
                 computers.forEach(computer -> computer.queueEvent(

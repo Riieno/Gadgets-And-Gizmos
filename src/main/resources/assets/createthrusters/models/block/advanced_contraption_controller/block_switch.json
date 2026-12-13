@@ -1,0 +1,11 @@
+{
+  "parent": "createthrusters:block/advanced_contraption_controller/block",
+  "loader": "gadgetsngizmos:configurable",
+  "choice": "createthrusters:advanced_controller_model",
+  "legacy": {
+    "parent": "createthrusters:block/advanced_contraption_controller/block"
+  },
+  "alternate": {
+    "parent": "createthrusters:block/advanced_contraption_controller/block_new_complete"
+  }
+}

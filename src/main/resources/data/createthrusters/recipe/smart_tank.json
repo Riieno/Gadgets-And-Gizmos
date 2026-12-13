@@ -1,10 +1,49 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "pattern": ["CCC", "CTC", "CCC"],
-  "key": {
-    "C": { "item": "createthrusters:blackstone_alloy" },
-    "T": { "item": "create:fluid_tank" }
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "create:fluid_tank"
   },
-  "result": { "id": "createthrusters:smart_tank", "count": 1 }
+  "loops": 1,
+  "results": [
+    {
+      "chance": 95.0,
+      "id": "createthrusters:smart_tank"
+    },{
+      "chance": 5.0,
+      "id": "create:fluid_tank"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "create:fluid_tank"
+        },
+        {
+          "item": "createthrusters:blackstone_sheet"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:fluid_tank"
+        }
+      ]
+    },{
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "create:fluid_tank"
+        }
+      ],
+      "results": [
+        {
+          "id": "createthrusters:smart_tank"
+        }
+      ]
+    }
+  ],
+  "transitional_item": {
+    "id": "create:fluid_tank"
+  }
 }

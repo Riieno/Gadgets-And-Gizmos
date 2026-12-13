@@ -120,10 +120,8 @@ public final class AdvancedGraphNodeFactory {
             defaults.put("rays_per_second", graphDefault("number", 20.0D));
             defaults.put("filter", graphDefault("string", ""));
             defaults.put("mode", graphDefault("string", "control_camera".equals(type) ? "Manual" : "Locked"));
-            if("control_camera".equals(type)){
-                defaults.put("fov", graphDefault("number", 70.0D));
-                defaults.put("flashlight", graphDefault("boolean", false));
-            }
+            defaults.put("fov", graphDefault("number", 70.0D));
+            defaults.put("flashlight", graphDefault("boolean", false));
             defaults.put("orientation_mode", graphDefault("string", "local"));
             defaults.put("auto_tracking", graphDefault("boolean", false));
             defaults.put("lock_target", graphDefault("boolean", false));
@@ -878,7 +876,7 @@ public final class AdvancedGraphNodeFactory {
 
     // Keep legacy SCM nodes armed when no explicit input value was saved
     public static void putCameraControlDefaults(String type, CompoundTag data){
-        if(!"control_camera".equals(type)) return;
+        if(!"camera".equals(type) && !"control_camera".equals(type)) return;
         CompoundTag base = createDefaultData(type, null);
         for(String section : List.of("Defaults", "InputOptions")){
             CompoundTag saved = data.getCompound(section);

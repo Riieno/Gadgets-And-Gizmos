@@ -22,7 +22,13 @@ public final class AccComputeStorage{
         var level = controller.getLevel();
         if(level == null || level.getServer() == null) return Map.of();
         Map<String, ScriptFileService.Root> roots = new LinkedHashMap<>();
-        for(var volume : controller.getComputeBudget().volumes(level.getServer(), volumes(controller, player))) roots.put("compute:" + volume.id(), new ScriptFileService.Root(volume.label(), volume.storage(),
+        com.rieno.gadgetsandgizmos.lib.script.ScriptFileStorage rom = net.neoforged.fml.ModList.get().isLoaded("computercraft")
+                ? com.rieno.gadgetsandgizmos.lib.compat.computercraft.ComputerCraftRomStorage.create(level.getServer())
+                : new com.rieno.gadgetsandgizmos.lib.script.ScriptResourceStorage(level.getServer().getResourceManager(),
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("computercraft", "lua/rom"));
+        roots.put("rom", new ScriptFileService.Root("ROM (addon templates)", rom));
+        for(var volume : controller.getComputeBudget().volumes(level.getServer(), volumes(controller, player))) roots.put("compute:" + volume.id(), new ScriptFileService.Root(volume.label(),
+                new com.rieno.gadgetsandgizmos.lib.script.ScriptMountedStorage(volume.storage()).mount("rom", rom),
                 List.of(new ScriptFileService.Folder(volume.label(), ""))));
         return roots;
     }
@@ -39,7 +45,13 @@ public final class AccComputeStorage{
             var roots = roots(controller, player);
             if(request.getString("Action").equals("catalog")) return ScriptFileService.catalog(roots);
             if(request.getString("Action").startsWith("preview")) return com.rieno.gadgetsandgizmos.lib.script.ScriptFilePreviews.handle(
-                    controller, player, request, roots, (id, storage) -> AccLuaHost.preview(controller, id, storage));
+                    controller, player, request, roots, (id, storage) -> AccLuaHost.preview(controller, id,
+                            new com.rieno.gadgetsandgizmos.lib.script.ScriptAvailableStorage(storage, () -> !controller.isRemoved()
+                                    && WorldAccessPolicy.canAccessLocal(player, player.serverLevel(), WorldSpaces.containingId(controller), controller.getBlockPos())
+                                    && ShipPermissions.allows(player, controller, ShipPermission.INTERACT))),
+                    result -> com.rieno.gadgetsandgizmos.neoforge.network.CTPayloadTransfers.CHANNEL.sendToPlayer(player,
+                            new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerFilesPayload(
+                                    com.rieno.gadgetsandgizmos.lib.menuconfig.MenuConfigTarget.of(controller.getBlockPos(), WorldSpaces.containingId(controller)), result)), () -> {});
             if(request.getString("Action").equals("reveal")){
                 if(player.server.isDedicatedServer() || !player.server.isSingleplayerOwner(player.getGameProfile()))
                     throw new IOException("File explorer is available to the single-player host only");

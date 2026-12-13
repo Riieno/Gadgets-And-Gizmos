@@ -507,7 +507,7 @@ public final class CTPlayerEvents {
         if (!(held.getItem() instanceof DiagnosticTabletItem tabletItem)) {
             return false;
         }
-        if(evt.getEntity().isShiftKeyDown() && !DiagnosticTabletItem.isRdpReader(held)) return false;
+        if(evt.getEntity().isShiftKeyDown() && !DiagnosticTabletItem.isReader(held)) return false;
 
         UseOnContext ctx = new UseOnContext(evt.getEntity(), tabletHand, evt.getHitVec());
         InteractionResult res = tabletItem.useOn(ctx);

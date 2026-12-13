@@ -1,0 +1,12 @@
+{
+  "parent": "createthrusters:block/advanced_contraption_controller/block_new",
+  "loader": "neoforge:composite",
+  "children": {
+    "body": {
+      "parent": "createthrusters:block/advanced_contraption_controller/block_new"
+    },
+    "lid": {
+      "parent": "createthrusters:block/advanced_contraption_controller/lid_translucent"
+    }
+  }
+}

@@ -170,7 +170,7 @@ public final class CTBlocks {
 
     @Nullable
     public static final DeferredBlock<AileronBearingLinkBlock> AILERON_BEARING_LINK = register("aileron_bearing_link",
-            () -> new AileronBearingLinkBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.5f).requiresCorrectToolForDrops().noOcclusion()));
+            () -> new AileronBearingLinkBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.5f).requiresCorrectToolForDrops().noOcclusion().dynamicShape()));
 
     @Nullable
     public static final DeferredBlock<VectorBearingBlock> VECTOR_BEARING = register("vector_bearing",
@@ -178,7 +178,7 @@ public final class CTBlocks {
 
     @Nullable
     public static final DeferredBlock<VectorBearingLinkBlock> VECTOR_BEARING_LINK = register("vector_bearing_link",
-            () -> new VectorBearingLinkBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.5f).requiresCorrectToolForDrops().noOcclusion()));
+            () -> new VectorBearingLinkBlock(BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3.5f).requiresCorrectToolForDrops().noOcclusion().dynamicShape()));
 
     @Nullable
     public static final DeferredBlock<ScissorPistonBlock> SCISSOR_PISTON = register("scissor_piston",

@@ -49,6 +49,7 @@ public final class ContraptionNetworkLinkerTrackerEvents {
     // Handle the post-server tick
     @SubscribeEvent
     public static void postServerTick(ServerTickEvent.Post event) {
+        ShipDockRegistry.get(event.getServer()).expireLanes();
         // Consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_1
         ShipCouplerService.pruneTopologyCaches(event.getServer());
         // End consumer integration: addon_ContraptionNetworkLinkerTrackerEvents_1
@@ -71,6 +72,10 @@ public final class ContraptionNetworkLinkerTrackerEvents {
                 || CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER == null) {
             return;
         }
+        // Tool removal and embedded support restoration also pass through NeoForge's placement capture
+        var previous = event.getBlockSnapshot().getState().getBlock();
+        if(event.getPlacedBlock().isAir() || previous instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputerMount
+                || previous instanceof com.rieno.gadgetsandgizmos.lib.control.ComputerMountSurface) return;
         BlockPos modulePosition = event.getPos().below();
         boolean shipControlModule = event.getLevel().getBlockState(modulePosition).getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount;
         boolean slabModule = CTBlocks.ACC_DISPLAY_SLAB != null

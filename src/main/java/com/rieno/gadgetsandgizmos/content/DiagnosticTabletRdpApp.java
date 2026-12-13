@@ -131,7 +131,7 @@ final class DiagnosticTabletRdpApp {
             if(!isRemoteComputer(selectedTarget))
                 return failure(Component.translatable("createthrusters.text.remote_computer_requires_wireless_modem"));
             if(!ShipPermissions.allows(ctx.player(), selectedTarget.getLevel(), selectedTarget.getBlockPos(), ShipPermission.INTERACT)
-                    || !WorldAccessPolicy.canAccessLocal(ctx.player(), ctx.player().serverLevel(),
+                    || !WorldAccessPolicy.canAccessLocal(ctx.player(), SableLevelApi.serverLevel(selectedTarget.getLevel()),
                     SableLevelApi.containingId(selectedTarget), selectedTarget.getBlockPos()))
                 return failure(Component.translatable("createthrusters.text.ship_permission_denied"));
             DiagnosticTabletRemoteSessions.authorize(ctx.player(), selectedTarget);
@@ -149,7 +149,7 @@ final class DiagnosticTabletRdpApp {
                 || "open_plotter".equals(action.actionId())
                 ? ShipPermission.ACC_GRAPH : ShipPermission.INTERACT;
         if(!ShipPermissions.allows(ctx.player(), controller, permission)
-                || !WorldAccessPolicy.canAccessLocal(ctx.player(), ctx.player().serverLevel(),
+                || !WorldAccessPolicy.canAccessLocal(ctx.player(), SableLevelApi.serverLevel(controller.getLevel()),
                 SableLevelApi.containingId(controller), controller.getBlockPos())){
             return failure(Component.translatable("createthrusters.text.ship_permission_denied"));
         }
@@ -276,8 +276,9 @@ final class DiagnosticTabletRdpApp {
     }
 
     private static boolean portableAccess(TabletActionContext ctx, BlockEntity target){
-        return ShipPermissions.allows(ctx.player(), target.getLevel(), target.getBlockPos(), ShipPermission.INTERACT)
-                && WorldAccessPolicy.canAccessLocal(ctx.player(), ctx.player().serverLevel(), SableLevelApi.containingId(target), target.getBlockPos());
+        return com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.canReach(ctx.player().level(), target)
+                && ShipPermissions.allows(ctx.player(), target.getLevel(), target.getBlockPos(), ShipPermission.INTERACT)
+                && WorldAccessPolicy.canAccessLocal(ctx.player(), SableLevelApi.serverLevel(target.getLevel()), SableLevelApi.containingId(target), target.getBlockPos());
     }
     private static String selectedDisplay(TabletActionContext ctx, com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer){
         String selected = DiagnosticTabletAppStorage.data(ctx.player().server, ctx.sourceTabletId(), DiagnosticTabletData.appId("rdp")).getString("DisplayNode");
@@ -301,7 +302,7 @@ final class DiagnosticTabletRdpApp {
         var keys = new java.util.HashSet<String>();
         for(var binding : DiagnosticTabletAppStorage.bindings(ctx.player().server, ctx.sourceTabletId(), app)){
             String key = DiagnosticTabletAppStorage.key(binding); keys.add(key);
-            var target = SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(), binding.subLevelId(), binding.pos());
+            var target = resolveBinding(ctx, binding);
             if(target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer computer) identities.putString(key, computer.wirelessIdentity());
         }
         for(String key : java.util.Set.copyOf(identities.getAllKeys())) if(!keys.contains(key)) identities.remove(key);
@@ -318,6 +319,16 @@ final class DiagnosticTabletRdpApp {
         return target instanceof AdvancedContraptionControllerBlockEntity advanced ? advanced : null;
     }
 
+    private static BlockEntity resolveBinding(TabletActionContext ctx, DiagnosticTabletData.Binding binding){
+        var bound = binding.reference().resolveLoaded(ctx.player().level(), target ->
+                target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer || supportsRemoteComputer(target));
+        if(bound != null) return com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.canReach(ctx.player().level(), bound) ? bound : null;
+        String identity = DiagnosticTabletAppStorage.data(ctx.player().server, ctx.sourceTabletId(), DiagnosticTabletData.appId("rdp"))
+                .getCompound("DeviceHosts").getString(DiagnosticTabletAppStorage.key(binding));
+        var known = com.rieno.gadgetsandgizmos.lib.control.ControlComputers.loaded(ctx.player().server, identity);
+        return known instanceof BlockEntity target && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.canReach(ctx.player().level(), target) ? target : null;
+    }
+
     // Get the selected target
     private static BlockEntity selectedTarget(TabletActionContext ctx, String requestedKey) {
         UUID tabletId = ctx.sourceTabletId();
@@ -326,8 +337,7 @@ final class DiagnosticTabletRdpApp {
             for (DiagnosticTabletData.Binding binding : DiagnosticTabletAppStorage.bindings(
                     ctx.player().server, tabletId, DiagnosticTabletData.appId("rdp"))) {
                 if (requestedKey.equals(DiagnosticTabletAppStorage.key(binding))) {
-                    return SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(),
-                            binding.subLevelId(), binding.pos());
+                    return resolveBinding(ctx, binding);
                 }
             }
             return null;
@@ -335,8 +345,7 @@ final class DiagnosticTabletRdpApp {
         DiagnosticTabletData.Binding binding = DiagnosticTabletAppStorage.selectedBinding(
                 ctx.player().server, tabletId, DiagnosticTabletData.appId("rdp"));
         if (binding == null) return null;
-        return SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(),
-                binding.subLevelId(), binding.pos());
+        return resolveBinding(ctx, binding);
     }
 
     // Get the snapshot
@@ -359,8 +368,7 @@ final class DiagnosticTabletRdpApp {
             device.putString("Type", binding.type());
             device.putBoolean("Selected", selected != null
                     && DiagnosticTabletAppStorage.key(selected).equals(key));
-            BlockEntity target = SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(),
-                    binding.subLevelId(), binding.pos());
+            BlockEntity target = resolveBinding(ctx, binding);
             device.putBoolean("Online", target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer
                     || isRemoteComputer(target));
             device.putBoolean("DisplayAvailable", target instanceof com.rieno.gadgetsandgizmos.lib.control.ControlComputer);

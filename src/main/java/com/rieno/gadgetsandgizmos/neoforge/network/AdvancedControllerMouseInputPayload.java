@@ -94,7 +94,9 @@ public record AdvancedControllerMouseInputPayload(Target target, BlockPos pos, U
                     AdvancedContraptionControllerBlockEntity controller = controllerFromOpenMenu(player, payload);
                     boolean openMenuTarget = controller != null;
                     if (controller == null) {
-                        controller = SimulatedHelper.findBlockEntity(player.level(), payload.subLevelId(),
+                        controller = com.rieno.gadgetsandgizmos.content.DiagnosticTabletRemoteSessions.resolve(player,
+                                payload.pos(), payload.subLevelId(), AdvancedContraptionControllerBlockEntity.class);
+                        if(controller == null) controller = SimulatedHelper.findBlockEntity(player.level(), payload.subLevelId(),
                                 payload.pos(), AdvancedContraptionControllerBlockEntity.class);
                     }
                     if (controller != null && (openMenuTarget || controller.canPlayerUse(player)

@@ -152,7 +152,7 @@ final class AdvancedGraphNodeOperations {
             return append(first, second);
         }
         if (first != null && second != null && "map".equals(first.type()) && "map".equals(second.type())) {
-            return GraphNbtCollections.merge(first.payload(), second.payload(), AdvancedGraphDocument.Value::map);
+            return GraphNbtCollections.merge(first.readPayload(), second.readPayload(), AdvancedGraphDocument.Value::map);
         }
         return second == null ? AdvancedGraphDocument.Value.number(0) : second;
     }
@@ -212,15 +212,15 @@ final class AdvancedGraphNodeOperations {
     }
 
     private static CompoundTag listPayload(AdvancedGraphDocument.Value value){
-        return value != null && "list".equals(value.type()) ? value.payload() : new CompoundTag();
+        return value != null && "list".equals(value.type()) ? value.readPayload() : new CompoundTag();
     }
 
     // Map the value
     private static AdvancedGraphDocument.Value mapValue(AdvancedGraphDocument.Value val, String key) {
-        if (val == null || !"map".equals(val.type()) || !val.payload().contains(key)) {
+        if (val == null || !"map".equals(val.type()) || !val.readPayload().contains(key)) {
             return AdvancedGraphDocument.Value.number(0);
         }
-        return AdvancedGraphDocument.Value.fromTag(val.payload().getCompound(key));
+        return AdvancedGraphDocument.Value.fromTag(val.readPayload().getCompound(key));
     }
 
     // Get the list values
@@ -228,7 +228,7 @@ final class AdvancedGraphNodeOperations {
         List<AdvancedGraphDocument.Value> values = new ArrayList<>();
         if (list == null || !"list".equals(list.type())) return values;
         List<String> keys = new ArrayList<>();
-        for (String key : list.payload().getAllKeys()) {
+        for (String key : list.readPayload().getAllKeys()) {
             try {
                 Integer.parseInt(key);
                 keys.add(key);
@@ -237,7 +237,7 @@ final class AdvancedGraphNodeOperations {
         }
         keys.sort(Comparator.comparingInt(Integer::parseInt));
         for (String key : keys) {
-            values.add(AdvancedGraphDocument.Value.fromTag(list.payload().getCompound(key)));
+            values.add(AdvancedGraphDocument.Value.fromTag(list.readPayload().getCompound(key)));
         }
         return values;
     }
@@ -255,7 +255,7 @@ final class AdvancedGraphNodeOperations {
     private static boolean sameValue(AdvancedGraphDocument.Value first, AdvancedGraphDocument.Value second) {
         if (first == second) return true;
         return first != null && second != null
-                && first.type().equals(second.type()) && first.payload().equals(second.payload());
+                && first.type().equals(second.type()) && first.readPayload().equals(second.readPayload());
     }
 
     // Get the compare values
@@ -291,7 +291,7 @@ final class AdvancedGraphNodeOperations {
                         ? Long.toString(Math.round(num)) : Double.toString(num);
             }
             case "string", "direction" -> val.asString();
-            default -> val.payload().toString();
+            default -> val.readPayload().toString();
         };
     }
 

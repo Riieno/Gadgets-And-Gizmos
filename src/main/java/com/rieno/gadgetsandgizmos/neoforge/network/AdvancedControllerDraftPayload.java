@@ -62,7 +62,7 @@ public record AdvancedControllerDraftPayload(MenuConfigTarget target, int contai
                     || !Objects.equals(menu.getContentSubLevelId(), payload.target().subLevelId())) return;
             var controller = menu.getMenuConfigTargetBlockEntity();
             if(controller == null || !ShipPermissions.allows(player, controller, ShipPermission.ACC_GRAPH)
-                    || !WorldAccessPolicy.canAccessLocal(player, player.serverLevel(),
+                    || !WorldAccessPolicy.canAccessLocal(player, com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(controller.getLevel()),
                     SableLevelApi.containingId(controller), controller.getBlockPos())) return;
             com.rieno.gadgetsandgizmos.lib.graph.edit.PrivilegedGraphEdits.run(player, () -> menu.editDraftSession(player, payload));
         });

@@ -20,10 +20,17 @@ public final class AdvancedGraphTargets{
         return node != null && ("get_block_data".equals(node.type()) || "set_block_data".equals(node.type()));
     }
 
+    public static boolean apply(AdvancedContraptionControllerBlockEntity controller, AdvancedGraphDocument.Node node,
+                                AdvancedGraphDocument.Value value, List<AdvancedGraphDocument.Edge> edges){
+        try(var access = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.open(controller)){
+            return apply(controller.getLevel(), node, value, edges);
+        }
+    }
+
     public static boolean apply(Level level, AdvancedGraphDocument.Node node, AdvancedGraphDocument.Value value,
                                 List<AdvancedGraphDocument.Edge> edges){
         if(node == null || value == null || !("target".equals(value.type()) || "map".equals(value.type()))) return false;
-        List<ControllerDiscoveryNode> targets = ControllerTargetMap.read(value.payload());
+        List<ControllerDiscoveryNode> targets = ControllerTargetMap.read(value.readPayload());
         if(!multiple(node) && targets.size() > 1) targets = List.of(targets.getFirst());
         ListTag encoded = new ListTag();targets.forEach(target -> encoded.add(target.toTag()));
         CompoundTag data = node.data();

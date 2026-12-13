@@ -30,8 +30,10 @@ public final class ControllerTargetPreview{
             var selection = ControllerDiscoveryNode.fromTag(target);
             if(selection == null){
                 var reference = com.rieno.gadgetsandgizmos.lib.view.ViewReference.fromTag(target);
-                return reference == null || reference.entityId() != null || !reference.dimension().equals(controller.getLevel().dimension().location()) ? null
-                        : com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper.findLoadedBlockEntityExact(controller.getLevel(), reference.subLevelId(), reference.blockPos());
+                return reference == null || reference.entityId() != null ? null
+                        : com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.loadedBlockEntity(
+                        com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(controller, reference.dimension().toString()),
+                        reference.subLevelId(), reference.blockPos());
             }
             if(selection.blockPos() == null) return null;
             var data = new CompoundTag(); data.put("TargetData", target.copy());
@@ -39,9 +41,9 @@ public final class ControllerTargetPreview{
                 var faces = new CompoundTag(); faces.putString(selection.nodeId(), target.getString("Face")); data.put(AdvancedGraphCatalog.DATA_TARGET_FACES_TAG, faces);
             }
             var node = new AdvancedGraphDocument.Node("preview", "", "", 0, 0, data);
-            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller.getLevel(), node, selection);
+            var resolved = AdvancedContraptionControllerBlockEntity.resolveGraphDataTarget(controller, node, selection);
             return resolved == null ? null : resolved.level().getBlockEntity(resolved.pos());
-        }, src -> WorldAccessPolicy.canAccessLocal(player, player.serverLevel(), SableLevelApi.containingId(src), src.getBlockPos())
+        }, src -> WorldAccessPolicy.canAccessLocal(player, SableLevelApi.serverLevel(src.getLevel()), SableLevelApi.containingId(src), src.getBlockPos())
                 && ShipPermissions.allows(player, src.getLevel(), src.getBlockPos(), ShipPermission.INTERACT), src -> fallback);
     }
 

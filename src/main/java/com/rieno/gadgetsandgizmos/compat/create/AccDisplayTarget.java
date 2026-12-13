@@ -49,8 +49,8 @@ public final class AccDisplayTarget extends DisplayTarget {
             root = display;
         }
         return new DisplayTargetStats(
-                Math.max(1, root.networkHeight() * 6),
-                Math.max(16, root.networkWidth() * 18), this);
+                Math.max(1, root.surfacePixelHeight() / 11),
+                Math.max(1, root.surfacePixelWidth() / 6), this);
     }
 
     // Get the multiblock bounds

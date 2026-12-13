@@ -1,10 +1,50 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "category": "misc",
-  "pattern": ["CCC", "CVC", "CCC"],
-  "key": {
-    "C": { "item": "createthrusters:blackstone_alloy" },
-    "V": { "item": "create:item_vault" }
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "create:item_vault"
   },
-  "result": { "id": "createthrusters:smart_vault", "count": 1 }
+  "loops": 1,
+  "results": [
+    {
+      "chance": 95.0,
+      "id": "createthrusters:smart_vault"
+    },
+    {
+      "chance": 5.0,
+      "id": "create:item_vault"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "create:item_vault"
+        },
+        {
+          "item": "createthrusters:blackstone_sheet"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:item_vault"
+        }
+      ]
+    },{
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "create:item_vault"
+        }
+      ],
+      "results": [
+        {
+          "id": "createthrusters:smart_vault"
+        }
+      ]
+    }
+  ],
+  "transitional_item": {
+    "id": "create:item_vault"
+  }
 }
