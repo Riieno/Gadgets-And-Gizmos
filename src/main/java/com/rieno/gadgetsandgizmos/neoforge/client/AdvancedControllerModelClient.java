@@ -28,7 +28,7 @@ public final class AdvancedControllerModelClient{
     private static final Map<BlockState, VoxelShape> MOUNTED = new ConcurrentHashMap<>();
     private static boolean previousChoice;
     private AdvancedControllerModelClient(){}
-    public static boolean enabled(){ return CTConfigs.CLIENT_SPEC.isLoaded() && CTConfigs.CLIENT.newAdvancedControllerModel.get(); }
+    public static boolean enabled(){ return CTConfigs.newControllerContentEnabled(); }
     public static void register(IEventBus bus){
         ConfigurableModel.register(ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "advanced_controller_model"),
                 AdvancedControllerModelClient::enabled);
@@ -36,13 +36,14 @@ public final class AdvancedControllerModelClient{
             previousChoice = enabled();
             BlockOutlineShapes.register(CTBlocks.ADVANCED_CONTRAPTION_CONTROLLER.get(), AdvancedControllerModelClient::outline);
         }));
-        bus.addListener((ModConfigEvent.Reloading event) -> {
-            if(event.getConfig().getSpec() != CTConfigs.CLIENT_SPEC) return;
+        bus.addListener((ModConfigEvent event) -> {
+            if(event.getConfig().getSpec() != CTConfigs.SERVER_SPEC) return;
             Minecraft.getInstance().execute(() -> {
                 boolean next = enabled();
                 if(next != previousChoice){
                     previousChoice = next;
                     if(Minecraft.getInstance().level != null) Minecraft.getInstance().levelRenderer.allChanged();
+                    CTClientFeatureVisibility.refresh();
                 }
             });
         });

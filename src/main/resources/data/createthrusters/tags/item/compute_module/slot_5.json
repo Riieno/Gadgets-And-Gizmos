@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    {"id": "createthrusters:cassette", "required": false},
     {"id": "createthrusters:ender_link", "required": false},
     {
       "id": "computercraft:disk",

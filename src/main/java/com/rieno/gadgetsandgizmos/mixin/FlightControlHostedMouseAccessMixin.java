@@ -17,7 +17,7 @@ public abstract class FlightControlHostedMouseAccessMixin{
     @Inject(method = "isSeatedPlayer", at = @At("HEAD"), cancellable = true)
     private static void createThrusters$accInteraction(MouseFlightControllerBlockEntity component, Player player,
             CallbackInfoReturnable<Boolean> cir){
-        if(com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlIntegration.componentHost(component) instanceof AdvancedContraptionControllerBlockEntity host){
+        if(FlightControlIntegration.hostedComponentHost(component) instanceof AdvancedContraptionControllerBlockEntity host){
             cir.setReturnValue(FlightControlIntegration.isInteractionAuthorized(host, player));
         }
     }

@@ -39,6 +39,8 @@ public record ContraptionNetworkLinkerAreaConfigPayload(InteractionHand hand, UU
             if(ctx.player() instanceof ServerPlayer player){
                 if(payload.open()) return;
                 var stack = player.getItemInHand(payload.hand());
+                if(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.NetworkLinkerItem
+                        && !com.rieno.gadgetsandgizmos.content.NetworkLinkerItem.canEdit(stack)) return;
                 if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)
                         || !ContraptionNetworkLinkerTracker.get(player.getServer())
                         .canMutateLinker(player.serverLevel(), stack)) return;

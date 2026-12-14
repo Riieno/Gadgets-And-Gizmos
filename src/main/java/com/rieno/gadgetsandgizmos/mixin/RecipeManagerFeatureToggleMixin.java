@@ -86,11 +86,11 @@ public class RecipeManagerFeatureToggleMixin {
             return false;
         }
         if (SupporterHeads.isSupporterHead(res)) {
-            return !CTFeatureToggles.isItemEnabled("player_mannequin");
+            return !CTFeatureToggles.isItemObtainable("player_mannequin");
         }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(res.getItem());
         return id != null
                 && CreateThrusters.MOD_ID.equals(id.getNamespace())
-                && !CTFeatureToggles.isItemEnabled(id.getPath());
+                && !CTFeatureToggles.isItemObtainable(id.getPath());
     }
 }

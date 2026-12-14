@@ -57,7 +57,8 @@ import java.util.UUID;
 
 // Hold the docking target, schedule identity and transfer state used by nearby ship pilots
 public class ShipDockBlockEntity extends SmartBlockEntity implements LocalResourceStorage {
-    private final ContainerNetworkAccess networkResources = new ContainerNetworkAccess(this);
+    private final ContainerNetworkAccess networkResources = new ContainerNetworkAccess(this,
+            com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.Purpose.LOGISTICS);
 
     // Expose only the resource capability registered for this block's automation port
     public ContainerNetworkAccess networkResources(){ return networkResources; }
@@ -209,7 +210,8 @@ public class ShipDockBlockEntity extends SmartBlockEntity implements LocalResour
     // Leave bridge buffers out of the destination so received cargo cannot bounce back into a ship
     ResourceRouting.Pool networkStorage(){
         return ContainerNetworkAccess.pool(this, target -> !(target instanceof ShipDockBlockEntity)
-                && !DockingConnectorAutomation.isDockingConnector(target));
+                && !DockingConnectorAutomation.isDockingConnector(target),
+                com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.Purpose.LOGISTICS);
     }
 
     private boolean storeIncomingResources(){

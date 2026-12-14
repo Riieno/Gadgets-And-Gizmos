@@ -122,10 +122,16 @@ public final class CTClientBootstrap {
         CTPartialModels.init();
         ControllerModelParts.init();
         AdvancedControllerModelClient.register(modEventBus);
+        DiagnosticTabletModelClient.register(modEventBus);
+        modEventBus.addListener((RegisterMenuScreensEvent event) -> event.register(
+                com.rieno.gadgetsandgizmos.registry.CTMenuTypes.NETWORK_LINKER.get(), NetworkLinkerScreen::new));
         AccClientInput.register();
         com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.register(modEventBus,
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "contraption_network_linker"),
                 CTItems.CONTRAPTION_NETWORK_LINKER, ContraptionNetworkLinkerItemRenderer::new);
+        com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.register(modEventBus,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CreateThrusters.MOD_ID, "network_linker"),
+                CTItems.NETWORK_LINKER, ContraptionNetworkLinkerItemRenderer::new);
         modEventBus.addListener((FMLClientSetupEvent evt) -> {
             evt.enqueueWork(() -> {
                 AccDisplayTargetPreview.register();
@@ -137,6 +143,8 @@ public final class CTClientBootstrap {
                         () -> com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.cameraMinimumRefreshRate.get());
                 com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.setResolution(
                         () -> com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.cameraFeedResolution.get());
+                com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.setRenderDistance(
+                        () -> com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.cameraFeedRenderDistance.get());
                 com.rieno.gadgetsandgizmos.lib.client.view.ViewLodCompat.setEnabled(
                         () -> com.rieno.gadgetsandgizmos.config.CTConfigs.CLIENT.cameraFeedLods.get());
                 if (ModList.get().isLoaded("veil")) VeilColoredLightBackend.install();
@@ -159,6 +167,8 @@ public final class CTClientBootstrap {
                 com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.Media.registerIcon();
                 DiagnosticTabletMediaClient.register();
                 com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.PaidTabletAppClients.register();
+                TabletAppClientRegistry.registerIfAbsent(com.rieno.gadgetsandgizmos.content.DiagnosticTabletFriendDatabase.APP,
+                        new com.rieno.gadgetsandgizmos.neoforge.client.tablet.apps.Block360());
                 BlackstoneCasingConnectedTextures.register();
                 AccDisplayConnectedTextures.register();
                 SmartStorageConnectedTextures.register();

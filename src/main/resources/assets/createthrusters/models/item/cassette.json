@@ -1,0 +1,9 @@
+{
+  "parent": "createthrusters:item/casette",
+  "display": {
+    "gui": { "rotation": [80, -25, 0], "translation": [0, 3, 0], "scale": [1.5, 1.5, 1.5] },
+    "ground": { "translation": [0, 2, 0], "scale": [0.75, 0.75, 0.75] },
+    "firstperson_righthand": { "rotation": [35, -20, 0], "translation": [0, 4, 0] },
+    "thirdperson_righthand": { "rotation": [70, 0, 0], "translation": [0, 3, 0], "scale": [0.6, 0.6, 0.6] }
+  }
+}

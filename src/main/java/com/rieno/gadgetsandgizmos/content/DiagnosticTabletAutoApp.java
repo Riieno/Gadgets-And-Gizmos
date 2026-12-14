@@ -76,7 +76,7 @@ final class DiagnosticTabletAutoApp {
         TabletActionHandler.Result res = switch (action.actionId()) {
             case "refresh", "select" -> success(Component.empty());
             case "hover" -> command(ctx, controller, "ship_hover", java.util.Map.of("strength", 1.0D));
-            case "dock" -> command(ctx, controller, "ship_dock", java.util.Map.of());
+            case "dock" -> movementResult(TabletShipMovement.dock(ctx.player(), controller, val));
             case "navigate" -> navigate(ctx, controller, val);
             case "destination_save", "destination_remove" -> editDestination(ctx, action.actionId(), val);
             case "destination_navigate" -> navigateDestination(ctx, controller, val);
@@ -156,9 +156,7 @@ final class DiagnosticTabletAutoApp {
                                                         String val) {
         var pos = NavigationDestinations.parseCoordinates(val);
         if(pos.isEmpty()) return failure(Component.translatable("createthrusters.text.enter_x_y_and_z_coordinates"));
-        return command(ctx, controller, "ship_navigate", java.util.Map.of(
-                "x", pos.get().x, "y", pos.get().y, "z", pos.get().z, "speed", 1.0D, "speed_fraction", 1.0D,
-                "tolerance", 1.0D, "avoid_collisions", 1.0D));
+        return movementResult(TabletShipMovement.navigate(ctx.player(), controller, pos.get(), false));
     }
 
     // Persist destinations in this tablet's app data while keeping other dimensions distinct
@@ -201,9 +199,10 @@ final class DiagnosticTabletAutoApp {
                                                        AdvancedContraptionControllerBlockEntity controller,
                                                        String command,
                                                        java.util.Map<String, Double> values) {
-        boolean accepted = controller.executeShipControlGraphCommand(
-                "tablet_auto_" + ctx.player().getUUID() + "_" + command,
-                command, values, java.util.Map.of());
+        return movementResult(TabletShipMovement.command(ctx.player(), controller, command, values, java.util.Map.of()));
+    }
+
+    private static TabletActionHandler.Result movementResult(boolean accepted){
         return accepted ? success(Component.empty()) : failure(Component.translatable("createthrusters.text.the_ship_rejected_that_command"));
     }
 
@@ -212,6 +211,7 @@ final class DiagnosticTabletAutoApp {
         AdvancedContraptionControllerBlockEntity controller = target.controller();
         CompoundTag data = appSnapshot(ctx);
         data.putBoolean("Available", true);
+        data.putBoolean("NamedDockControl", true);
         data.putString("Ship", controller.getShipName());
         data.putString("Status", controller.getShipControlGraphValue("status").asString());
         var trip = controller.getCrnShipDisplayData();

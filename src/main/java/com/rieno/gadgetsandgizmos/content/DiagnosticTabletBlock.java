@@ -174,7 +174,8 @@ public class DiagnosticTabletBlock extends CTDirectionalBlock implements IBE<Dia
             if (level.isClientSide) DiagnosticTabletItem.openClientScreen(tablet);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if(DiagnosticTabletSurface.projectScreen(tablet, hit, player) == null){
+        // The client owns the visual model choice; app actions still use their server-side validation.
+        if(level.isClientSide && DiagnosticTabletSurface.projectScreen(tablet, hit, player) == null){
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {
@@ -229,6 +230,12 @@ public class DiagnosticTabletBlock extends CTDirectionalBlock implements IBE<Dia
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos,
                                   CollisionContext ctx) {
+        return com.rieno.gadgetsandgizmos.lib.geometry.BlockOutlineShapes.resolve(state, level, DiagnosticTabletSurface.shape(state));
+    }
+
+    // Client model preferences affect selection, while collision keeps its existing dimensions.
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx){
         return DiagnosticTabletSurface.shape(state);
     }
 

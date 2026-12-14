@@ -90,6 +90,10 @@ public final class CTConfigs {
         catch(IllegalStateException err){ return true; }
     }
 
+    public static boolean newControllerContentEnabled(){
+        return !SERVER_SPEC.isLoaded() || SERVER.newAdvancedControllerModel.get();
+    }
+
     // Register the CT configs
     public static void register(ModContainer modContainer) {
         TabletAppsServerConfig.register(modContainer);
@@ -123,7 +127,13 @@ public final class CTConfigs {
     // Handle the reload event
     public static void onReload(ModConfigEvent.Reloading evt) {
         syncServerFeatureConfig(evt.getConfig());
+        if(evt.getConfig().getSpec() == SERVER_SPEC){
+            var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+            if(server != null) server.execute(com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks::invalidate);
+        }
     }
+
+    public static boolean smartStorageRequiresEnderLink(){ return !SERVER_SPEC.isLoaded() || SERVER.smartStorageRequiresEnderLink.get(); }
 
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -198,13 +208,14 @@ public final class CTConfigs {
     // Keep visual and input settings on the client
     public static final class Client {
         // Select the alternative ACC body, translucent lid and local selection shape
-        public final ModConfigSpec.BooleanValue newAdvancedControllerModel;
         // Minimum zoom for ACC node body controls, labels and ports
         public final ModConfigSpec.DoubleValue accNodeDetailZoomThreshold;
         // Refresh rate for each visible camera feed
         public final ModConfigSpec.IntValue cameraMinimumRefreshRate;
         // Pixel resolution of the longest edge of each camera feed
         public final ModConfigSpec.IntValue cameraFeedResolution;
+        // Terrain distance in chunks for camera feeds
+        public final ModConfigSpec.IntValue cameraFeedRenderDistance;
         // Opt into additional distant-terrain passes for local camera feeds
         public final ModConfigSpec.BooleanValue cameraFeedLods;
         // Surface detail of miniature world and ship projections
@@ -237,10 +248,6 @@ public final class CTConfigs {
         // Initialize the client
         private Client(ModConfigSpec.Builder builder) {
             builder.comment("Client-side visuals and UX").push("client");
-            newAdvancedControllerModel = builder
-                    .comment("Use the new Advanced Contraption Controller model and texture, including its translucent lid and matching selection outline. Disabled keeps the original model. Changes rebuild client chunk geometry; server collision is unchanged.")
-                    .translation("createthrusters.configuration.newAdvancedControllerModel")
-                    .define("newAdvancedControllerModel", true);
             accNodeDetailZoomThreshold = builder
                     .comment("Minimum graph zoom at which ACC node body controls, ports and labels are rendered. 0 always shows details; 1 is 100% zoom. Changes apply immediately.")
                     .translation("createthrusters.configuration.accNodeDetailZoomThreshold")
@@ -251,6 +258,12 @@ public final class CTConfigs {
             cameraFeedResolution = builder
                     .comment("Pixel resolution of the longest edge of ACC Display and CCTV tablet camera feeds. Aspect ratio is preserved. Higher values improve detail and use more GPU resources. Changes apply to active feeds.")
                     .defineInRange("cameraFeedResolution", 320, 64, 2048);
+            cameraFeedRenderDistance = builder
+                    .comment("Terrain distance in chunks for camera feeds. Remote feeds stream terrain already loaded around the camera. Higher values use more bandwidth and rendering time. Changes apply to active feeds.")
+                    .translation("createthrusters.configuration.cameraFeedRenderDistance")
+                    .defineInRange("cameraFeedRenderDistance", 6,
+                            com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.MIN_RENDER_DISTANCE,
+                            com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.MAX_RENDER_DISTANCE);
             cameraFeedLods = builder
                     .comment("Render cached Distant Horizons or Voxy LOD terrain in camera feeds. Disabled by default. Additional rendering uses more GPU time and memory, can reduce FPS and may lower feed refresh rates under load. Changes apply to active feeds.")
                     .translation("createthrusters.configuration.cameraFeedLods")
@@ -673,10 +686,12 @@ public final class CTConfigs {
 
     // Keep world rules and feature gates on the server
     public static final class Server {
+        public final ModConfigSpec.BooleanValue newAdvancedControllerModel;
         public final ModConfigSpec.DoubleValue rcsThrusterMaxSuPerNozzle;
         public final ModConfigSpec.BooleanValue requiresCpu, requiresRam, requiresSsd, moduleOverclocking;
         public final ModConfigSpec.DoubleValue simulatedWorkMultiplier;
         public final ModConfigSpec.IntValue enderLinkFePerTick;
+        public final ModConfigSpec.BooleanValue smartStorageRequiresEnderLink;
         public final ModConfigSpec.IntValue overclockFePerQuantum, overclockTemperatureFeAtSeething, overclockLoadFeAtLimit, boilerDefaultsVersion;
         public final ModConfigSpec.DoubleValue computeTier1Watts, computeTier2Watts, computeTier3Watts, computeFePerWatt;
         public final ModConfigSpec.DoubleValue ocDemandPerUpgrade, ocHeatDemandPerCpu, ocTier2DemandMultiplier, ocTier3DemandMultiplier,
@@ -769,6 +784,14 @@ public final class CTConfigs {
         // Initialize the server
         private Server(ModConfigSpec.Builder builder) {
             builder.comment("Authoritative server-side behavior").push("server");
+            newAdvancedControllerModel = builder
+                    .comment("Use the new ACC and Smart Tablet models and enable crafting and listing Network Linkers and Cassettes. Synced to all players. Smart container tablets keep their original model; existing legacy linkers remain functional.")
+                    .translation("createthrusters.configuration.newAdvancedControllerModel")
+                    .define("newAdvancedControllerModel", true);
+            smartStorageRequiresEnderLink = builder
+                    .comment("Require an active Ender Link in the ACC compute cluster to form Smart Storage networks, including within the same world. Does not change SCM logistics or docking transfers.")
+                    .translation("createthrusters.configuration.smartStorageRequiresEnderLink")
+                    .define("smartStorageRequiresEnderLink", true);
             builder.comment("RCS Thruster kinetic load").push("rcs_thruster");
             rcsThrusterMaxSuPerNozzle = builder
                     .comment("Maximum SU per nozzle at full throttle and 256 RPM. Each nozzle scales independently with throttle and absolute shaft speed, up to this maximum. Self-powered RCS thrusters do not consume shaft stress.")

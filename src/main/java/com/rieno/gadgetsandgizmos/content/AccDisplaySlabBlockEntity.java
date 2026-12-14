@@ -86,6 +86,17 @@ public class AccDisplaySlabBlockEntity extends AccDisplayBlockEntity implements 
         var carrier = EmbeddedBlockEntities.find(child, ControlModuleCarrier.class);
         return carrier != null && carrier.hasControlModule() || child instanceof ShipControlModuleBlockEntity;
     }
+    @Override public boolean isControlModuleSupported(){
+        if(level == null || !hasControlModule()) return false;
+        var child = backing.preview();
+        var carrier = EmbeddedBlockEntities.find(child, ControlModuleCarrier.class);
+        if(carrier != null) return carrier.isControlModuleSupported();
+        var state = backing.state();
+        return state != null
+                && state.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount mount
+                && mount.isSupported(state, level, worldPosition);
+    }
+
     @Override public java.util.UUID controlModulePlacerId(){
         var child = backing.preview();
         var carrier = EmbeddedBlockEntities.find(child, ControlModuleCarrier.class);

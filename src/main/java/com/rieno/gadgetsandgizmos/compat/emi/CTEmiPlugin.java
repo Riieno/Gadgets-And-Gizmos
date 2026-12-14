@@ -159,7 +159,7 @@ public class CTEmiPlugin implements EmiPlugin {
 
     // Add the focused Thruster as a separate EMI entry
     private static void registerIonThruster(EmiRegistry registry) {
-        if (CTItems.THRUSTER == null || !CTFeatureToggles.isItemEnabled("thruster")) {
+        if (CTItems.THRUSTER == null || !CTFeatureToggles.isItemObtainable("thruster")) {
             return;
         }
         registry.setDefaultComparison(CTItems.THRUSTER.get(), Comparison.compareData(stack ->
@@ -198,7 +198,7 @@ public class CTEmiPlugin implements EmiPlugin {
 
     // Register processing tabs, workstations and current datapack recipes for each upgrade
     private static void registerThrusterProcessing(EmiRegistry registry){
-        if(!CTFeatureToggles.isItemEnabled("thruster")) return;
+        if(!CTFeatureToggles.isItemObtainable("thruster")) return;
         HolderLookup.Provider registries = recipeRegistries();
         for(ThrusterProcessingDisplays.Mode mode : ThrusterProcessingDisplays.Mode.values()){
             EmiRecipeCategory category = new EmiRecipeCategory(mode.id(), EmiStack.of(mode.icon()));
@@ -249,12 +249,12 @@ public class CTEmiPlugin implements EmiPlugin {
         if(WorkerEnergyBatteryItem.isInternal(itemStack)
                 || itemStack.getItem() instanceof CustomMannequinItem) return true;
         if (SupporterHeads.isSupporterHead(itemStack)) {
-            return !CTFeatureToggles.isItemEnabled("player_mannequin");
+            return !CTFeatureToggles.isItemObtainable("player_mannequin");
         }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(itemStack.getItem());
         return id != null
                 && CreateThrusters.MOD_ID.equals(id.getNamespace())
-                && !CTFeatureToggles.isItemEnabled(id.getPath());
+                && !CTFeatureToggles.isItemObtainable(id.getPath());
     }
 
     // Create the ghost drag handler

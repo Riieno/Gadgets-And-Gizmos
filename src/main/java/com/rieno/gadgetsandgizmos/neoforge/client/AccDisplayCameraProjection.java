@@ -66,8 +66,8 @@ public final class AccDisplayCameraProjection{
                               Font font, PoseStack stack, MultiBufferSource buffers, float z){
         if(HologramRenderScope.isActive()) return;
         if(ClientViewOwnership.isReserved() || ViewSceneRenderer.isCapturing() || display == null || ref == null || width < 32 || height < 12) return;
-        if(!ref.isInDimension(display.getLevel())) return;
-        var src = ref.resolve(Minecraft.getInstance().level);
+        var level = Minecraft.getInstance().level;
+        var src = com.rieno.gadgetsandgizmos.lib.client.view.StreamedViewClient.peek(ref, level);
         if(!(src instanceof ControlledViewSource camera)) return;
         long now = Util.getMillis();
         SESSIONS.entrySet().removeIf(entry -> {
@@ -83,13 +83,13 @@ public final class AccDisplayCameraProjection{
         session.height = Math.max(1, Math.round(height / scale));
         session.lastUse = now;
         session.controls.setSource(ref);
-        session.controls.setTakeControlAction(() -> {
+        session.controls.setTakeControlAction(ref.resolve(level) != null ? () -> {
             release();
             PacketDistributor.sendToServer(new AccDisplayCameraTakeoverPayload(
                     new MenuConfigTarget(display.getBlockPos(), SimulatedHelper.getContainingSubLevelId(display)), ref.toTag()));
-        });
-        session.controls.setInteractAction(() -> PacketDistributor.sendToServer(new AccDisplayCameraInteractPayload(
-                new MenuConfigTarget(display.getBlockPos(), SimulatedHelper.getContainingSubLevelId(display)), ref.toTag())));
+        } : null);
+        session.controls.setInteractAction(ref.isInDimension(level) ? () -> PacketDistributor.sendToServer(new AccDisplayCameraInteractPayload(
+                new MenuConfigTarget(display.getBlockPos(), SimulatedHelper.getContainingSubLevelId(display)), ref.toTag())) : null);
         stack.pushPose();
         stack.scale(scale, scale, 1);
         session.controls.renderOverlay(new ProjectedViewControlCanvas(stack, buffers,

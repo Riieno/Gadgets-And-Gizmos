@@ -5910,6 +5910,7 @@ public final class GraphRuntime {
 
     // Retain only deterministic transforms; stateful, world and extension sources keep frame sampling.
     private static boolean retainsOutputs(String type){
+        if("createthrusters:local_to_world".equals(type)) return false;
         if(AdvancedGraphCatalog.collectionNode(type) != null) return true;
         var math = AdvancedGraphCatalog.mathNode(type);
         if(math != null) return !math.definition().stateful();

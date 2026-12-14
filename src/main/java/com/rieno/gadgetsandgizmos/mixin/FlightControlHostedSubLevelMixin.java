@@ -19,6 +19,6 @@ public abstract class FlightControlHostedSubLevelMixin{
     private static void createThrusters$hostedSubLevel(Level level, BlockPos pos, BlockEntity component,
             CallbackInfoReturnable<Object> cir){
         BlockEntity host = com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlIntegration.componentHost(component);
-        if(host != null) cir.setReturnValue(com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlRequests.frame(component, SableLevelApi.containing(host)));
+        if(host != null) cir.setReturnValue(SableLevelApi.containing(host));
     }
 }

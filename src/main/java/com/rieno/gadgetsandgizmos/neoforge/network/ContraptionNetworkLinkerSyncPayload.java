@@ -74,6 +74,8 @@ public record ContraptionNetworkLinkerSyncPayload(
                 return;
             }
             ItemStack stack = player.getItemInHand(payload.hand());
+            if(stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.NetworkLinkerItem
+                    && !com.rieno.gadgetsandgizmos.content.NetworkLinkerItem.canEdit(stack)) return;
             if (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)) {
                 return;
             }

@@ -15,7 +15,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
-import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -44,8 +43,13 @@ final class FlightControlBlockSettings{
             }
             Object val = property(target, name);
             if(val == null) val = property(target, camel(setting.port()));
+            if(val == null && "enabled".equals(name) && target instanceof MouseFlightControllerBlockEntity){
+                val = property(target, "mouseControlEnabled");
+                if(val == null) val = property(target, "defaultEnabled");
+            }
             if(val instanceof Number || val instanceof Boolean || val instanceof String || val instanceof Enum<?>){
-                if(val instanceof Enum<?> option) val = "number".equals(setting.type()) ? option.ordinal() : option.name().toLowerCase(Locale.ROOT);
+                if(val instanceof Enum<?> option) val = "number".equals(setting.type())
+                        ? com.rieno.gadgetsandgizmos.lib.control.NativeBlockSettings.enumIndex(option) : option.name().toLowerCase(Locale.ROOT);
                 if("string".equals(setting.type()) && val instanceof Number num){
                     String port = setting.port();
                     if("mode".equals(port) && component instanceof FlightControlComputerBlockEntity) val = num.intValue() == 0 ? "work" : "debug";
@@ -119,20 +123,7 @@ final class FlightControlBlockSettings{
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     static Object property(Object target, String name){
-        if(name == null || name.isBlank()) return null;
-        String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-        for(String method : new String[]{name, "get" + suffix, "is" + suffix}){
-            try{ return target.getClass().getMethod(method).invoke(target); }
-            catch(ReflectiveOperationException ignored){}
-        }
-        for(Class<?> type = target.getClass(); type != null; type = type.getSuperclass()){
-            try{
-                Field field = type.getDeclaredField(name);
-                field.setAccessible(true);
-                return field.get(target);
-            }catch(ReflectiveOperationException ignored){}
-        }
-        return null;
+        return com.rieno.gadgetsandgizmos.lib.control.NativeBlockSettings.property(target, name);
     }
 
     static Map<String, Object> item(ItemStack stack, BlockEntity component){

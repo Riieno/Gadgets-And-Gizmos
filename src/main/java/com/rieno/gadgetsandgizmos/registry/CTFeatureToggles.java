@@ -283,7 +283,8 @@ public final class CTFeatureToggles {
         }
 
         return switch (key) {
-            case "contraption_network_linker_plane" -> rawItemEnabled("contraption_network_linker");
+            case "contraption_network_linker_plane" -> rawItemEnabled("contraption_network_linker")
+                    || com.rieno.gadgetsandgizmos.config.CTConfigs.newControllerContentEnabled();
             case "entity_launcher_anchor", "launcher_endpoint" -> rawItemEnabled("entity_launcher")
                     && isEntityEnabled("launched_claw");
             default -> true;
@@ -291,8 +292,14 @@ public final class CTFeatureToggles {
     }
 
     // Check if the item is enabled
+    public static boolean isItemObtainable(String id){
+        return !normalize(id).equals("contraption_network_linker") && isItemEnabled(id);
+    }
+
     public static boolean isItemEnabled(String id) {
         String key = normalize(id);
+        if((key.equals("network_linker") || key.equals("cassette"))
+                && !com.rieno.gadgetsandgizmos.config.CTConfigs.newControllerContentEnabled()) return false;
         String computeFeature = computeUpgradeFeature(key);
         if(computeFeature != null){
             return isBlockEnabled("compute_module") && (computeFeature.equals("compute_module") || rawItemEnabled(computeFeature));

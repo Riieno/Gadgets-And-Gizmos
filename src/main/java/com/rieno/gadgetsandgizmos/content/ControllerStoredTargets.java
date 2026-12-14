@@ -36,15 +36,25 @@ final class ControllerStoredTargets{
         return cachedAreas;
     }
 
-    boolean pull(ItemStack linker){
+    boolean pull(ItemStack linker){ return pull(ContraptionNetworkLinkerData.storageRootSnapshot(linker, false)); }
+
+    boolean pull(CompoundTag source){
         CompoundTag next = ContraptionNetworkLinkerData.writeClientEditRoot(ItemStack.EMPTY,
-                merge(targets(), ContraptionNetworkLinkerData.readTargets(linker)),
-                TargetBindingCopies.merge(areas(), ContraptionNetworkLinkerData.readAreas(linker),
+                merge(targets(), ContraptionNetworkLinkerData.readTargets(source)),
+                TargetBindingCopies.merge(areas(), ContraptionNetworkLinkerData.readAreas(source),
                         ContraptionNetworkLinkerData.LinkedArea::id, (saved, incoming) -> saved),
                 root.contains("EditMode") ? ContraptionNetworkLinkerData.LinkMode.byId(root.getString("EditMode"))
-                        : ContraptionNetworkLinkerData.getEditMode(linker),
+                        : ContraptionNetworkLinkerData.LinkMode.byId(source.getString("EditMode")),
                 ContraptionNetworkLinkerData.TargetMode.FACE);
+        copyBindings(next, root); copyBindings(next, source);
         return replace(next);
+    }
+
+    private static void copyBindings(CompoundTag target, CompoundTag source){
+        CompoundTag channels = target.getCompound("ChannelBinds").copy(); channels.merge(source.getCompound("ChannelBinds")); target.put("ChannelBinds", channels);
+        var entries = TargetBindingCopies.merge(ContraptionNetworkLinkerData.readCustomEntryBindings(target),
+                ContraptionNetworkLinkerData.readCustomEntryBindings(source), tag -> tag.getString("Id"), (saved, incoming) -> incoming);
+        var tags = new net.minecraft.nbt.ListTag(); entries.forEach(tag -> tags.add(tag.copy())); target.put("CustomEntryBinds", tags);
     }
 
     void push(ItemStack linker){

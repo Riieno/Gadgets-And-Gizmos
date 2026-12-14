@@ -268,36 +268,66 @@ public final class Digisable implements TabletAppClientRenderer{
 
     // Keep materials, availability and construction progress in the center pane
     private static void renderMaterials(TabletAppClientContext ctx, State state){
-        text(ctx, LocalizedText.get("createthrusters.text.schematic_materials"), 99, 40, 124, 12, .85F, TEXT, false);
+        text(ctx, LocalizedText.get("createthrusters.text.schematic_materials"),
+                99, 40, 124, 12, .85F, TEXT, false);
+
         ListTag rows = ctx.data().getList("Materials", Tag.TAG_COMPOUND);
-        state.materialList.configure(rows.size(), 18, MATERIALS.height());
-        try(var clip = GuiPoseScissor.push(ctx.graphics(), MATERIALS.left(), MATERIALS.top(), MATERIALS.left() + MATERIALS.width(), MATERIALS.top() + MATERIALS.height())){
-            for(int idx = state.materialList.firstVisibleIndex(); idx < rows.size(); idx++){
-                int y = MATERIALS.top() + state.materialList.rowOffset(idx);
-                if(y >= MATERIALS.top() + MATERIALS.height()) break;
-                CompoundTag row = rows.getCompound(idx);
-                var level = Minecraft.getInstance().level;
-                if(level != null){
-                    ItemStack stack = ItemStack.parseOptional(level.registryAccess(), row.getCompound("Stack"));
-                    ctx.graphics().pose().pushPose();
-                    try{
-                        ctx.graphics().pose().translate(99, y + 2, 0);
-                        ctx.graphics().pose().scale(.625F, .625F, 1);
-                        ctx.graphics().renderItem(stack, 0, 0);
-                    }finally{ ctx.graphics().pose().popPose(); }
+        String error = ctx.data().getString("MaterialError");
+        boolean building = ctx.data().getBoolean("Building");
+        int contentHeight = MATERIALS.height() - (building ? 6 : 0);
+
+        state.materialList.configure(error.isBlank() ? rows.size() : 0, 18, contentHeight);
+
+        try(var clip = GuiPoseScissor.push(ctx.graphics(),
+                MATERIALS.left(), MATERIALS.top(),
+                MATERIALS.left() + MATERIALS.width(), MATERIALS.top() + contentHeight)){
+            if(!error.isBlank()){
+                wrap(ctx, error, 100, MATERIALS.top() + 1,
+                        122, contentHeight - 2, .7F, 0xFFFFAAAA);
+            }else if(rows.isEmpty()){
+                String message = ctx.data().getBoolean("Creative")
+                        ? LocalizedText.get("createthrusters.text.creative_no_items_required")
+                        : ctx.data().getString("NetworkHelp");
+                if(message.isBlank()){
+                    message = LocalizedText.get("createthrusters.text.schematic_no_materials_required");
                 }
-                text(ctx, row.getString("Name"), 112, y, 110, 9, .75F, TEXT, false);
-                text(ctx, LocalizedText.get("createthrusters.text.need") + row.getLong("Missing") + "  " + row.getLong("Available") + "/" + row.getInt("Required")
-                        + (row.getBoolean("Tool") ? " tool" : ""), 112, y + 9, 110, 9, .65F,
-                        row.getLong("Missing") > 0 ? 0xFFFFAAAA : 0xFF91D89B, false);
+                wrap(ctx, message, 100, MATERIALS.top() + 1,
+                        122, contentHeight - 2, .8F, MUTED);
+            }else{
+                for(int idx = state.materialList.firstVisibleIndex(); idx < rows.size(); idx++){
+                    int y = MATERIALS.top() + state.materialList.rowOffset(idx);
+                    if(y >= MATERIALS.top() + contentHeight) break;
+                    CompoundTag row = rows.getCompound(idx);
+                    var level = Minecraft.getInstance().level;
+                    if(level != null){
+                        ItemStack stack = ItemStack.parseOptional(level.registryAccess(), row.getCompound("Stack"));
+                        ctx.graphics().pose().pushPose();
+                        try{
+                            ctx.graphics().pose().translate(99, y + 2, 0);
+                            ctx.graphics().pose().scale(.625F, .625F, 1);
+                            ctx.graphics().renderItem(stack, 0, 0);
+                        }finally{ ctx.graphics().pose().popPose(); }
+                    }
+                    text(ctx, row.getString("Name"), 112, y, 110, 9, .75F, TEXT, false);
+                    text(ctx, LocalizedText.get("createthrusters.text.need") + row.getLong("Missing")
+                            + "  " + row.getLong("Available") + "/" + row.getInt("Required")
+                            + (row.getBoolean("Tool") ? " tool" : ""),
+                            112, y + 9, 110, 9, .65F,
+                            row.getLong("Missing") > 0 ? 0xFFFFAAAA : 0xFF91D89B, false);
+                }
             }
         }
-        if(ctx.data().contains("MaterialError")) wrap(ctx, ctx.data().getString("MaterialError"), 100, 57, 122, 35, .7F, 0xFFFFAAAA);
-        if(rows.isEmpty()) wrap(ctx, ctx.data().getBoolean("Creative") ? LocalizedText.get("createthrusters.text.creative_no_items_required") : ctx.data().getString("NetworkHelp"), 100, 58, 122, 50, .8F, MUTED);
-        if(ctx.data().getBoolean("Building")) state.panel.progress(ctx, 99, 146, 124, 3,
-                ctx.data().getInt("BuildTotal") == 0 ? 0 : (double)ctx.data().getInt("BuildPlaced") / ctx.data().getInt("BuildTotal"));
-        state.panel.paintedButton(ctx, BUTTON, 96, 151, 93, 17, LocalizedText.get("createthrusters.text.back_to_preview"), true, () -> state.materials = false);
-        state.panel.paintedButton(ctx, SMALL_BUTTON, 191, 151, 35, 17, LocalizedText.get("createthrusters.text.refresh"), state.selected != null,
+
+        if(building){
+            state.panel.progress(ctx, 99, 146, 124, 3,
+                    ctx.data().getInt("BuildTotal") == 0 ? 0
+                            : (double)ctx.data().getInt("BuildPlaced") / ctx.data().getInt("BuildTotal"));
+        }
+        state.panel.paintedButton(ctx, BUTTON, 96, 151, 93, 17,
+                LocalizedText.get("createthrusters.text.back_to_preview"),
+                true, () -> state.materials = false);
+        state.panel.paintedButton(ctx, SMALL_BUTTON, 191, 151, 35, 17,
+                LocalizedText.get("createthrusters.text.refresh"), state.selected != null,
                 () -> ctx.actions().send("materials", state.selected.toString()));
     }
 

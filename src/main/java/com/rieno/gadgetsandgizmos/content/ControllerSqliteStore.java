@@ -14,8 +14,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
@@ -23,8 +21,6 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -62,6 +58,8 @@ final class ControllerSqliteStore {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     private static final String DATABASE_NAME = "gadgets_graphs.db";
+    private static final com.rieno.gadgetsandgizmos.lib.database.SqliteDocumentSnapshots CONTROLLER_RECOVERY =
+            new com.rieno.gadgetsandgizmos.lib.database.SqliteDocumentSnapshots("controller_recovery");
     private static final com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore LUA_SOURCES =
             new com.rieno.gadgetsandgizmos.lib.script.ScriptSourceStore("Lua_Nodes", "LuaSource", "LuaSourceRef");
     private static final Map<Path, Connection> CONNECTIONS = new LinkedHashMap<>();
@@ -247,6 +245,10 @@ final class ControllerSqliteStore {
         if (connection == null) {
             return null;
         }
+        return loadController(connection, manifestId);
+    }
+
+    static @Nullable ControllerManifestStore.ManifestSnapshot loadController(Connection connection, String manifestId){
         try (PreparedStatement statement = connection.prepareStatement("""
                 SELECT kind, dimension, block_x, block_y, block_z, sublevel_id,
                        revision, content_hash, controller_data_nbt
@@ -255,15 +257,19 @@ final class ControllerSqliteStore {
                 """)) {
             statement.setString(1, manifestId);
             try (ResultSet res = statement.executeQuery()) {
-                if (!res.next()) {
-                    return null;
-                }
+                if (!res.next()) return recoverController(connection, manifestId);
                 byte[] controllerBytes = res.getBytes("controller_data_nbt");
-                if (controllerBytes == null || controllerBytes.length == 0) return null;
+                if (controllerBytes == null || controllerBytes.length == 0) throw new SQLException("Missing controller data: " + manifestId);
                 CompoundTag controllerData = compoundFromBytes(controllerBytes);
+                if(controllerData.isEmpty()) throw new SQLException("Empty controller data: " + manifestId);
                 CompoundTag draftGraph = loadGraph(connection, "controller", manifestId, "draft");
                 CompoundTag activeGraph = loadGraph(connection, "controller", manifestId, "active");
+                if("advanced_controller".equals(res.getString("kind")) && (draftGraph.isEmpty() || activeGraph.isEmpty()))
+                    throw new SQLException("Missing advanced controller graph: " + manifestId);
                 CompoundTag graphHistory = loadGraph(connection, "controller", manifestId, "history");
+                if("advanced_controller".equals(res.getString("kind")) && graphHistory.isEmpty()
+                        && CONTROLLER_RECOVERY.contains(connection, manifestId))
+                    throw new SQLException("Missing advanced controller history: " + manifestId);
                 if (graphHistory.contains("Versions", Tag.TAG_LIST)) {
                     controllerData.put("AdvancedGraphVersions",
                             graphHistory.getList("Versions", Tag.TAG_COMPOUND).copy());
@@ -278,6 +284,18 @@ final class ControllerSqliteStore {
                         draftGraph,
                         activeGraph,
                         new CompoundTag());
+                if(!CONTROLLER_RECOVERY.contains(connection, manifestId)){
+                    boolean autoCommit = connection.getAutoCommit();
+                    if(autoCommit) connection.setAutoCommit(false);
+                    try{
+                        CONTROLLER_RECOVERY.save(connection, manifestId, recoveryDocument(snapshot.kind(), snapshot.revision(), snapshot.hash(),
+                                controllerDataForStorage(controllerData), draftGraph, activeGraph, controllerGraphHistory(controllerData)));
+                        if(autoCommit) connection.commit();
+                    }catch(SQLException | RuntimeException ex){
+                        if(autoCommit) connection.rollback();
+                        throw ex;
+                    }finally{ if(autoCommit) connection.setAutoCommit(true); }
+                }
                 cacheControllerWrite(connection, manifestId, new ControllerSqliteControllerWriteState(
                         snapshot.kind(), res.getString("dimension"),
                         new BlockPos(res.getInt("block_x"), res.getInt("block_y"),
@@ -287,8 +305,35 @@ final class ControllerSqliteStore {
                         controllerGraphHistory(controllerData), snapshot.revision(), snapshot.hash()));
                 return snapshot;
             }
-        } catch (SQLException err) {
+        } catch (SQLException | RuntimeException err) {
             com.mojang.logging.LogUtils.getLogger().warn("Failed to load controller {} from SQLite", manifestId, err);
+            return recoverController(connection, manifestId);
+        }
+    }
+
+    private static CompoundTag recoveryDocument(String kind, int revision, String hash, CompoundTag controller,
+            CompoundTag draft, CompoundTag active, CompoundTag history){
+        CompoundTag data = new CompoundTag(); data.putString("Kind", kind); data.putInt("Revision", revision); data.putString("Hash", hash);
+        data.put("Controller", controller.copy()); data.put("Draft", draft.copy()); data.put("Active", active.copy()); data.put("History", history.copy());
+        return data;
+    }
+
+    private static @Nullable ControllerManifestStore.ManifestSnapshot recoverController(Connection connection, String id){
+        try{
+            CompoundTag data = CONTROLLER_RECOVERY.load(connection, id);
+            if(data == null) return null;
+            if(!data.contains("Controller", Tag.TAG_COMPOUND) || data.getCompound("Controller").isEmpty()
+                    || !data.contains("Draft", Tag.TAG_COMPOUND) || !data.contains("Active", Tag.TAG_COMPOUND)
+                    || !data.contains("History", Tag.TAG_COMPOUND)) throw new SQLException("Incomplete controller checkpoint");
+            CompoundTag controller = data.getCompound("Controller").copy();
+            controller.put("AdvancedGraphVersions", data.getCompound("History").getList("Versions", Tag.TAG_COMPOUND).copy());
+            invalidateCtrlWrite(connection, id);
+            com.mojang.logging.LogUtils.getLogger().warn("Recovered controller {} from its last good checkpoint; primary data will be repaired on its next save", id);
+            return new ControllerManifestStore.ManifestSnapshot(id, data.getInt("Revision"), data.getString("Hash"),
+                    ControllerManifestStore.STORAGE_VERSION, data.getString("Kind"), controller,
+                    data.getCompound("Draft").copy(), data.getCompound("Active").copy(), new CompoundTag());
+        }catch(SQLException | RuntimeException ex){
+            com.mojang.logging.LogUtils.getLogger().error("Cannot recover controller {}; existing records have been preserved", id, ex);
             return null;
         }
     }
@@ -315,9 +360,10 @@ final class ControllerSqliteStore {
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) return null;
                 String alias = result.getString("alias");
-                return new ControllerAliasGraph(alias, result.getInt("revision"),
-                        loadGraph(connection, "alias", alias, "draft"),
-                        loadGraph(connection, "alias", alias, "active"));
+                CompoundTag draft = loadGraph(connection, "alias", alias, "draft");
+                CompoundTag active = loadGraph(connection, "alias", alias, "active");
+                if(draft.isEmpty() || active.isEmpty()) throw new SQLException("Missing graph for controller alias: " + alias);
+                return new ControllerAliasGraph(alias, result.getInt("revision"), draft, active);
             }
         }
     }
@@ -678,34 +724,41 @@ final class ControllerSqliteStore {
         if (connection == null) {
             return null;
         }
-        // ------------------------------------CONTROLLER SNAPSHOT------------------------------------
-        CompoundTag controllerCopy = controllerDataForStorage(controllerData);
-        CompoundTag draftCopy = draftGraph == null ? new CompoundTag() : draftGraph.copy();
-        CompoundTag activeCopy = activeGraph == null ? new CompoundTag() : activeGraph.copy();
-        CompoundTag historyCopy = controllerGraphHistory(controllerData);
-        String dimension = level == null ? "" : level.dimension().location().toString();
-        BlockPos pos = ownerPos == null ? BlockPos.ZERO : ownerPos;
-        String subLevel = subLevelId == null ? "" : subLevelId.toString();
-        String insertedLinker = insertedLinkerManifestId == null ? "" : insertedLinkerManifestId;
-        ControllerSqliteControllerWriteState cached = cachedControllerWrite(connection, id);
-        if (cached != null && cached.matches(
-                kind, dimension, pos, subLevel, insertedLinker,
-                controllerCopy, draftCopy, activeCopy, historyCopy)) {
-            return cached.snapshot(id);
-        }
-        // -----------------------------------------------------CONTENT HASH-----------------------------------------------------
-        byte[] controllerBytes = nbtBytes(controllerCopy);
-        byte[] draftBytes = nbtBytes(draftCopy);
-        byte[] activeBytes = nbtBytes(activeCopy);
-        byte[] historyBytes = nbtBytes(historyCopy);
-        String hash = sha256("controller:" + id + ":" + kind,
-                controllerBytes, draftBytes, activeBytes, historyBytes);
-        String customName = controllerCopy.getString("CustomName");
-        long gameTime = level == null ? 0L : level.getGameTime();
-        String updatedAt = Instant.now().toString();
-        String compiledHash = sha256("active:" + id, activeBytes);
+        return saveController(connection, id, revision, kind, level, ownerPos, subLevelId, controllerData, draftGraph, activeGraph, insertedLinkerManifestId);
+    }
 
+    static @Nullable ControllerManifestStore.ManifestSnapshot saveController(Connection connection, String id, int revision,
+            String kind, @Nullable Level level, @Nullable BlockPos ownerPos, @Nullable UUID subLevelId,
+            @Nullable CompoundTag controllerData, @Nullable CompoundTag draftGraph, @Nullable CompoundTag activeGraph,
+            String insertedLinkerManifestId){
         try {
+            // ------------------------------------CONTROLLER SNAPSHOT------------------------------------
+            CompoundTag controllerCopy = controllerDataForStorage(controllerData);
+            CompoundTag draftCopy = draftGraph == null ? new CompoundTag() : draftGraph.copy();
+            CompoundTag activeCopy = activeGraph == null ? new CompoundTag() : activeGraph.copy();
+            CompoundTag historyCopy = controllerGraphHistory(controllerData);
+            String dimension = level == null ? "" : level.dimension().location().toString();
+            BlockPos pos = ownerPos == null ? BlockPos.ZERO : ownerPos;
+            String subLevel = subLevelId == null ? "" : subLevelId.toString();
+            String insertedLinker = insertedLinkerManifestId == null ? "" : insertedLinkerManifestId;
+            ControllerSqliteControllerWriteState cached = cachedControllerWrite(connection, id);
+            if (cached != null && cached.matches(
+                    kind, dimension, pos, subLevel, insertedLinker,
+                    controllerCopy, draftCopy, activeCopy, historyCopy) && CONTROLLER_RECOVERY.contains(connection, id)) {
+                return cached.snapshot(id);
+            }
+            // -----------------------------------------------------CONTENT HASH-----------------------------------------------------
+            byte[] controllerBytes = nbtBytes(controllerCopy);
+            byte[] draftBytes = nbtBytes(draftCopy);
+            byte[] activeBytes = nbtBytes(activeCopy);
+            byte[] historyBytes = nbtBytes(historyCopy);
+            String hash = sha256("controller:" + id + ":" + kind,
+                    controllerBytes, draftBytes, activeBytes, historyBytes);
+            String customName = controllerCopy.getString("CustomName");
+            long gameTime = level == null ? 0L : level.getGameTime();
+            String updatedAt = Instant.now().toString();
+            String compiledHash = sha256("active:" + id, activeBytes);
+
             // ------------------------------------DATABASE TRANSACTION------------------------------------
             boolean previousAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
@@ -756,6 +809,7 @@ final class ControllerSqliteStore {
                 if (!insertedLinker.isBlank()) {
                     attachLinkerToCtrl(connection, insertedLinker, id, dimension);
                 }
+                CONTROLLER_RECOVERY.save(connection, id, recoveryDocument(kind, revision, hash, controllerCopy, draftCopy, activeCopy, historyCopy));
                 connection.commit();
             } catch (SQLException | RuntimeException err) {
                 connection.rollback();
@@ -772,7 +826,7 @@ final class ControllerSqliteStore {
                     controllerCopy.copy(), draftCopy.copy(), activeCopy.copy(), historyCopy.copy(),
                     revision, hash));
             return snapshot;
-        } catch (SQLException err) {
+        } catch (SQLException | RuntimeException err) {
             com.mojang.logging.LogUtils.getLogger().warn("Failed to save controller {} to SQLite", id, err);
             return null;
         }
@@ -787,22 +841,22 @@ final class ControllerSqliteStore {
             return null;
         }
         // ------------------------------------LINKER SNAPSHOT------------------------------------
-        CompoundTag linkerCopy = linkerData == null ? new CompoundTag() : linkerData.copy();
-        byte[] linkerBytes = nbtBytes(linkerCopy);
-        String hash = sha256("linker:" + id + ":" + revision, linkerBytes);
-        String updatedAt = Instant.now().toString();
-        String linkerUuid = linkerCopy.hasUUID(TAG_LINKER_ID) ? linkerCopy.getUUID(TAG_LINKER_ID).toString() : "";
-        String editMode = modeOrDefault(linkerCopy.getString(TAG_EDIT_MODE), ContraptionNetworkLinkerData.LinkMode.OUTPUT.id());
-        String targetMode = modeOrDefault(linkerCopy.getString(TAG_TARGET_MODE), ContraptionNetworkLinkerData.TargetMode.AUTO.id());
-        String selectedGraphId = linkerCopy.getString(TAG_SELECTED_GRAPH_ID);
-        byte[] channelBinds = sectionBytes(linkerCopy, TAG_CHANNEL_BINDS);
-        byte[] customEntryBinds = sectionBytes(linkerCopy, TAG_CUSTOM_ENTRY_BINDS);
-        byte[] storedControllerManifests = sectionBytes(linkerCopy, TAG_STORED_CONTROLLER_MANIFESTS);
-        byte[] workerAreas = workerAreaBytes(linkerCopy);
-        LinkerTargets nextTargets = linkerTargetsFromData(linkerCopy);
-
-        // ------------------------------------TRANSACTION SETUP------------------------------------
         try {
+            CompoundTag linkerCopy = linkerData == null ? new CompoundTag() : linkerData.copy();
+            byte[] linkerBytes = nbtBytes(linkerCopy);
+            String hash = sha256("linker:" + id + ":" + revision, linkerBytes);
+            String updatedAt = Instant.now().toString();
+            String linkerUuid = linkerCopy.hasUUID(TAG_LINKER_ID) ? linkerCopy.getUUID(TAG_LINKER_ID).toString() : "";
+            String editMode = modeOrDefault(linkerCopy.getString(TAG_EDIT_MODE), ContraptionNetworkLinkerData.LinkMode.OUTPUT.id());
+            String targetMode = modeOrDefault(linkerCopy.getString(TAG_TARGET_MODE), ContraptionNetworkLinkerData.TargetMode.AUTO.id());
+            String selectedGraphId = linkerCopy.getString(TAG_SELECTED_GRAPH_ID);
+            byte[] channelBinds = sectionBytes(linkerCopy, TAG_CHANNEL_BINDS);
+            byte[] customEntryBinds = sectionBytes(linkerCopy, TAG_CUSTOM_ENTRY_BINDS);
+            byte[] storedControllerManifests = sectionBytes(linkerCopy, TAG_STORED_CONTROLLER_MANIFESTS);
+            byte[] workerAreas = workerAreaBytes(linkerCopy);
+            LinkerTargets nextTargets = linkerTargetsFromData(linkerCopy);
+
+            // ------------------------------------TRANSACTION SETUP------------------------------------
             LinkerTargets previousTargets = LINKER_TARGET_CACHE.get(connection, id);
             if (previousTargets == null) {
                 previousTargets = loadLinkerTargetsWithPresence(connection, id);
@@ -873,7 +927,7 @@ final class ControllerSqliteStore {
             return new ControllerManifestStore.ManifestSnapshot(id, revision, hash,
                     ControllerManifestStore.STORAGE_VERSION, "contraption_network_linker",
                     new CompoundTag(), new CompoundTag(), new CompoundTag(), linkerCopy);
-        } catch (SQLException err) {
+        } catch (SQLException | RuntimeException err) {
             com.mojang.logging.LogUtils.getLogger().warn("Failed to save linker {} to SQLite", id, err);
             return null;
         }
@@ -1125,7 +1179,7 @@ final class ControllerSqliteStore {
     private static void applyPragmas(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA journal_mode = WAL");
-            statement.execute("PRAGMA synchronous = NORMAL");
+            statement.execute("PRAGMA synchronous = FULL");
             statement.execute("PRAGMA foreign_keys = ON");
             statement.execute("PRAGMA temp_store = MEMORY");
             statement.execute("PRAGMA busy_timeout = 5000");
@@ -1134,6 +1188,7 @@ final class ControllerSqliteStore {
 
     // Install the schema
     private static void installSchema(Connection connection) throws SQLException {
+        CONTROLLER_RECOVERY.install(connection);
         try (Statement statement = connection.createStatement()) {
             // ------------------------------------METADATA / OWNERS------------------------------------
             statement.execute("""
@@ -1396,6 +1451,7 @@ final class ControllerSqliteStore {
         putSection(root, TAG_CUSTOM_ENTRY_BINDS, customEntryBinds);
         putSection(root, TAG_STORED_CONTROLLER_MANIFESTS, storedControllerManifests);
         CompoundTag areaData = compoundFromBytes(workerAreas);
+        if(areaData.contains(SmartStorageNetworks.TAG, Tag.TAG_COMPOUND)) root.put(SmartStorageNetworks.TAG, areaData.getCompound(SmartStorageNetworks.TAG).copy());
         if(areaData.contains(TAG_AREAS, Tag.TAG_LIST)){
             root.put(TAG_AREAS, areaData.getList(TAG_AREAS, Tag.TAG_COMPOUND).copy());
         }
@@ -1674,7 +1730,9 @@ final class ControllerSqliteStore {
             statement.setString(3, role);
             try (ResultSet res = statement.executeQuery()) {
                 if (res.next()) {
-                    CompoundTag graph = hydrateScriptSources(connection, ownerType, ownerId, role, compoundFromBytes(res.getBytes("graph_nbt")));
+                    byte[] bytes = res.getBytes("graph_nbt");
+                    if(bytes == null || bytes.length == 0) throw new SQLException("Missing persisted graph: " + ownerId + "/" + role);
+                    CompoundTag graph = hydrateScriptSources(connection, ownerType, ownerId, role, compoundFromBytes(bytes));
                     return AdvancedGraphImageAssets.hydrateCopy(
                             graph, loadGraphImages(connection, ownerType, ownerId, role));
                 }
@@ -2090,7 +2148,7 @@ final class ControllerSqliteStore {
     }
 
     // Get the section bytes
-    private static @Nullable byte[] sectionBytes(@Nullable CompoundTag root, String key) {
+    private static @Nullable byte[] sectionBytes(@Nullable CompoundTag root, String key) throws SQLException {
         if (root == null || !root.contains(key)) {
             return null;
         }
@@ -2104,9 +2162,10 @@ final class ControllerSqliteStore {
     }
 
     // Store worker areas and the pending first corner together
-    private static @Nullable byte[] workerAreaBytes(@Nullable CompoundTag root){
+    private static @Nullable byte[] workerAreaBytes(@Nullable CompoundTag root) throws SQLException{
         if(root == null) return null;
         CompoundTag areaData = new CompoundTag();
+        if(root.contains(SmartStorageNetworks.TAG, Tag.TAG_COMPOUND)) areaData.put(SmartStorageNetworks.TAG, root.getCompound(SmartStorageNetworks.TAG).copy());
         if(root.contains(TAG_AREAS, Tag.TAG_LIST)){
             areaData.put(TAG_AREAS, root.getList(TAG_AREAS, Tag.TAG_COMPOUND).copy());
         }
@@ -2118,7 +2177,7 @@ final class ControllerSqliteStore {
     }
 
     // Put the section
-    private static void putSection(CompoundTag root, String key, byte @Nullable [] bytes) {
+    private static void putSection(CompoundTag root, String key, byte @Nullable [] bytes) throws SQLException {
         Tag section = sectionFromBytes(bytes);
         if (section != null) {
             root.put(key, section);
@@ -2126,38 +2185,24 @@ final class ControllerSqliteStore {
     }
 
     // Get the section from bytes
-    private static @Nullable Tag sectionFromBytes(byte @Nullable [] bytes) {
+    private static @Nullable Tag sectionFromBytes(byte @Nullable [] bytes) throws SQLException {
         CompoundTag wrapper = compoundFromBytes(bytes);
         Tag val = wrapper.get("value");
         return val == null ? null : val.copy();
     }
 
     // Get the NBT bytes
-    private static @Nullable byte[] nbtBytes(@Nullable CompoundTag tag) {
-        if (tag == null || tag.isEmpty()) {
-            return null;
-        }
-        try {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            NbtIo.writeCompressed(tag, output);
-            return output.toByteArray();
-        } catch (IOException err) {
-            com.mojang.logging.LogUtils.getLogger().warn("Failed to encode SQLite NBT blob", err);
-            return null;
-        }
+    private static @Nullable byte[] nbtBytes(@Nullable CompoundTag tag) throws SQLException {
+        if(tag == null) return null;
+        try{ return com.rieno.gadgetsandgizmos.lib.nbt.CompressedTagCodec.encode(tag); }
+        catch(IOException | RuntimeException err){ throw new SQLException("Cannot encode SQLite NBT blob; previous data retained", err); }
     }
 
-    // Get the compound from bytes
-    private static CompoundTag compoundFromBytes(byte @Nullable [] bytes) {
-        if (bytes == null || bytes.length == 0) {
-            return new CompoundTag();
-        }
-        try {
-            return NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.unlimitedHeap());
-        } catch (IOException err) {
-            com.mojang.logging.LogUtils.getLogger().warn("Failed to decode SQLite NBT blob", err);
-            return new CompoundTag();
-        }
+    // Missing optional sections stay empty; malformed persisted sections must abort their load.
+    private static CompoundTag compoundFromBytes(byte @Nullable [] bytes) throws SQLException {
+        if(bytes == null || bytes.length == 0) return new CompoundTag();
+        try{ return com.rieno.gadgetsandgizmos.lib.nbt.CompressedTagCodec.decode(bytes); }
+        catch(IOException | RuntimeException err){ throw new SQLException("Cannot decode SQLite NBT blob; previous data retained", err); }
     }
 
     // Get the inserted linker manifest id

@@ -1,8 +1,13 @@
 package com.rieno.gadgetsandgizmos.content;
 
+import com.mojang.logging.LogUtils;
+import com.rieno.gadgetsandgizmos.lib.geometry.ModelElementGeometry;
+import com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeTransforms;
 import com.rieno.gadgetsandgizmos.lib.sound.WirelessSpeakerBlockEntity;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -19,9 +24,12 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.*;
+import java.io.IOException;
 import java.util.List;
 
 public final class SpeakerBlock extends CTDirectionalBlock implements EntityBlock{
+    private static final VoxelShape[][][] SHAPES = createShapes();
+
     public SpeakerBlock(Properties properties){
         super(properties);
         registerDefaultState(defaultBlockState().setValue(DiagnosticTabletBlock.VIEW, DiagnosticTabletView.FLAT)
@@ -46,7 +54,12 @@ public final class SpeakerBlock extends CTDirectionalBlock implements EntityBloc
         return state.setValue(FACING, mirror.mirror(state.getValue(FACING)))
                 .setValue(DiagnosticTabletBlock.HORIZONTAL_FACING, mirror.mirror(state.getValue(DiagnosticTabletBlock.HORIZONTAL_FACING)));
     }
-    @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx){ return DiagnosticTabletSurface.shape(state); }
+    @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx){
+        var view = state.getValue(DiagnosticTabletBlock.VIEW);
+        var facing = state.getValue(FACING);
+        var horizontal = state.getValue(DiagnosticTabletBlock.HORIZONTAL_FACING);
+        return SHAPES[view.ordinal()][facing.ordinal()][horizontal.get2DDataValue()];
+    }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state){ return new SpeakerBlockEntity(pos, state); }
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type){
         return type == CTBlockEntities.SPEAKER.get() ? (world, pos, block, entity) -> ((SpeakerBlockEntity)entity).tick() : null;
@@ -69,5 +82,32 @@ public final class SpeakerBlock extends CTDirectionalBlock implements EntityBloc
         var stack = super.getCloneItemStack(state, target, level, pos, player);
         if(level.getBlockEntity(pos) instanceof SpeakerBlockEntity speaker) WirelessSpeakerBlockEntity.writeItem(stack, speaker.deviceId());
         return stack;
+    }
+
+    private static VoxelShape[][][] createShapes(){
+        var views = DiagnosticTabletView.values();
+        var faces = Direction.values();
+        var shapes = new VoxelShape[views.length][faces.length][4];
+        for(var view : views){
+            String path = view == DiagnosticTabletView.FLAT ? "block/speaker" : "block/speaker_" + view.getSerializedName();
+            var model = ResourceLocation.fromNamespaceAndPath("createthrusters", path);
+            VoxelShape shape;
+            try{
+                shape = ModelElementGeometry.packagedShape(SpeakerBlock.class, model, 0);
+                if(shape.isEmpty()) throw new IOException("Model has no solid elements");
+                shape = Shapes.create(shape.bounds());
+            }catch(IOException | RuntimeException ex){
+                LogUtils.getLogger().warn("Could not calculate the hitbox for {}", model, ex);
+                shape = Shapes.block();
+            }
+            for(var face : faces){
+                for(var horizontal : Direction.Plane.HORIZONTAL){
+                    // Local positive Z points away from horizontal_facing on floor and ceiling mounts.
+                    shapes[view.ordinal()][face.ordinal()][horizontal.get2DDataValue()] =
+                            VoxelShapeTransforms.orient(shape, face, horizontal.getOpposite(), 0D);
+                }
+            }
+        }
+        return shapes;
     }
 }

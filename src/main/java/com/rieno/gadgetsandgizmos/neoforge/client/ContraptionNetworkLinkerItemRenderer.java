@@ -83,19 +83,36 @@ public class ContraptionNetworkLinkerItemRenderer extends net.minecraft.client.r
         var model = com.rieno.gadgetsandgizmos.lib.client.render.CustomItemModels.original(id);
         com.rieno.gadgetsandgizmos.lib.client.render.ModelParts.renderInventoryFoil(model, stack, ctx, poseStack,
                 buffer, light, overlay);
+        boolean modern = stack.getItem() instanceof com.rieno.gadgetsandgizmos.content.NetworkLinkerItem;
+        var screen = modern ? com.rieno.gadgetsandgizmos.lib.client.model.ModelGeometry.surface(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "item/linker"),
+                "Screen", net.minecraft.core.Direction.UP, .001D) : null;
+        if(modern) renderCassette(stack, poseStack, buffer, light, overlay);
         poseStack.pushPose();
         poseStack.translate(0.5, 0.5, 0.5);
         try{
         if(ctx != ItemDisplayContext.GUI && net.neoforged.fml.ModList.get().isLoaded("sable") && !ViewSceneRenderer.isCapturing()
-                && !visibility.shouldRender(stack, ctx, poseStack, buffer, SCREEN_BOUNDS)) return;
+                && !visibility.shouldRender(stack, ctx, poseStack, buffer,
+                        screen == null ? SCREEN_BOUNDS : screen.bounds(.002D).move(-.5D, -.5D, -.5D))) return;
         List<ContraptionNetworkLinkerData.LinkedTarget> targets = ContraptionNetworkLinkerData.readClientTargets(stack);
         int linkedBlocks = linkedBlockCount(targets);
 
         poseStack.pushPose();
         renderScannerDisplay(targets, linkedBlocks, ContraptionNetworkLinkerData.getClientEditMode(stack),
-                poseStack, buffer);
+                poseStack, buffer, screen);
         poseStack.popPose();
         }finally{ poseStack.popPose(); }
+    }
+
+    private static void renderCassette(ItemStack carrier, PoseStack poses, MultiBufferSource buffers, int light, int overlay){
+        ItemStack cassette = com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.resolve(carrier);
+        if(cassette.isEmpty()) return;
+        var slot = com.rieno.gadgetsandgizmos.lib.client.model.ModelGeometry.surface(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("createthrusters", "item/linker"),
+                "linker_slot", net.minecraft.core.Direction.EAST, 0);
+        com.rieno.gadgetsandgizmos.lib.client.render.InsertedItemRenderer.render(cassette,
+                com.rieno.gadgetsandgizmos.content.CassetteSlots.MODEL, slot, net.minecraft.core.Direction.SOUTH,
+                com.rieno.gadgetsandgizmos.content.CassetteSlots.INSERTION, poses, buffers, light, overlay);
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -118,7 +135,7 @@ public class ContraptionNetworkLinkerItemRenderer extends net.minecraft.client.r
     // Draw the scanner target table
     private static void renderScannerDisplay(List<ContraptionNetworkLinkerData.LinkedTarget> targets, int linkedBlocks,
                                              ContraptionNetworkLinkerData.LinkMode activeMode, PoseStack poseStack,
-                                             MultiBufferSource buffer) {
+                                             MultiBufferSource buffer, com.rieno.gadgetsandgizmos.lib.geometry.PlanarSurface screen) {
         Font font = Minecraft.getInstance().font;
         List<ContraptionNetworkLinkerData.LinkMode> modes = java.util.Arrays.stream(TABLE_MODES)
                 .filter(ContraptionNetworkLinkerData.LinkMode::isAvailable).toList();
@@ -126,8 +143,8 @@ public class ContraptionNetworkLinkerItemRenderer extends net.minecraft.client.r
         List<String> headers = tableHeaders(modes);
         String activeModeText = Component.translatable("item.createthrusters.contraption_network_linker.mode",
                 Component.translatable(activeMode.translationKey())).getString();
-        float maxWidth = (SCREEN_RIGHT - SCREEN_LEFT) * SCREEN_TEXT_WIDTH_PAD;
-        float maxHeight = (SCREEN_BOTTOM - SCREEN_TOP) * SCREEN_TEXT_HEIGHT_PAD;
+        float maxWidth = (screen == null ? SCREEN_RIGHT - SCREEN_LEFT : (float)screen.topLeft().distanceTo(screen.topRight())) * SCREEN_TEXT_WIDTH_PAD;
+        float maxHeight = (screen == null ? SCREEN_BOTTOM - SCREEN_TOP : (float)screen.topLeft().distanceTo(screen.bottomLeft())) * SCREEN_TEXT_HEIGHT_PAD;
         float columnWidth = maxWidth / modes.size();
         float scale = Math.min(columnWidth / widestHeaderWidth(font, headers),
                 Math.min(maxWidth / Math.max(1, font.width(activeModeText)),
@@ -137,10 +154,13 @@ public class ContraptionNetworkLinkerItemRenderer extends net.minecraft.client.r
         float tableTopLine = topLine + font.lineHeight * (MODE_TABLE_GAP_LINES + 1.0f);
 
         poseStack.pushPose();
-        poseStack.translate((SCREEN_LEFT + SCREEN_RIGHT) * 0.5f,
-                SCREEN_TEXT_Y,
-                (SCREEN_TOP + SCREEN_BOTTOM) * 0.5f);
-        poseStack.mulPose(Axis.XP.rotationDegrees(90.0f));
+        if(screen == null){
+            poseStack.translate((SCREEN_LEFT + SCREEN_RIGHT) * 0.5f, SCREEN_TEXT_Y, (SCREEN_TOP + SCREEN_BOTTOM) * 0.5f);
+            poseStack.mulPose(Axis.XP.rotationDegrees(90.0f));
+        }else{
+            poseStack.translate(-.5D, -.5D, -.5D);
+            poseStack.mulPose(screen.centeredPose());
+        }
         poseStack.scale(scale, scale, scale);
 
         Matrix4f pose = poseStack.last().pose();

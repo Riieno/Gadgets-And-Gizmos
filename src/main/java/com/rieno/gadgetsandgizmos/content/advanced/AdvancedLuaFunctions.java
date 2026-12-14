@@ -67,7 +67,8 @@ public final class AdvancedLuaFunctions{
 
     // Preserve legacy scripts by assigning each one a reusable definition before its first save
     public static void synchronize(AdvancedGraphDocument graph){
-        for(var node : nodes(graph)){
+        var instances = nodes(graph);
+        for(var node : instances){
             String id = node.data().getString(ScriptFunction.REFERENCE);
             ScriptFunction function = find(graph, id);
             if(function == null && (id.isBlank() || node.data().contains(LuaGraphNode.SOURCE))){
@@ -86,7 +87,7 @@ public final class AdvancedLuaFunctions{
             if(function != null && node.data().contains(ScriptFunction.APPLIED_VERSION)
                     && node.data().getInt(ScriptFunction.APPLIED_VERSION) != ScriptFunction.fingerprint(node.data())) function.update(node.data());
         }
-        for(var node : nodes(graph)){
+        for(var node : instances){
             var function = find(graph, node.data().getString(ScriptFunction.REFERENCE));
             if(function != null) function.apply(node.data());
         }
@@ -95,12 +96,9 @@ public final class AdvancedLuaFunctions{
     }
 
     private static void prune(List<AdvancedGraphDocument.Node> nodes, List<AdvancedGraphDocument.Edge> edges){
-        edges.removeIf(edge -> {
-            var source = nodes.stream().filter(node -> "createthrusters:lua".equals(node.type()) && node.id().equals(edge.fromNode())).findFirst().orElse(null);
-            var target = nodes.stream().filter(node -> "createthrusters:lua".equals(node.type()) && node.id().equals(edge.toNode())).findFirst().orElse(null);
-            return source != null && !AdvancedGraphCatalog.outputs(source).containsKey(edge.fromPort())
-                    || target != null && !AdvancedGraphCatalog.inputs(target).containsKey(edge.toPort());
-        });
+        com.rieno.gadgetsandgizmos.lib.graph.edit.GraphConnections.prunePorts(nodes, edges,
+                node -> "createthrusters:lua".equals(node.type()),
+                node -> AdvancedGraphCatalog.inputs(node).keySet(), node -> AdvancedGraphCatalog.outputs(node).keySet());
     }
 
     public static AdvancedGraphDocument.Node prototype(ScriptFunction function){

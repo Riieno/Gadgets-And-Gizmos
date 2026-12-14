@@ -131,6 +131,18 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                     && context.player().containerMenu instanceof AdvancedContraptionControllerMenu menu
                     && menu.getMenuConfigTargetBlockEntity() == controller) menu.resetScmPublication();
             switch (payload.action()) {
+                case "storage_networks_open" -> {
+                    if(context.player() instanceof ServerPlayer player && controller.storageNetworkEditorAvailable()){
+                        CompoundTag snapshot = controller.storageNetworksSnapshot(); snapshot.putBoolean("StorageNetworkEditor", true);
+                        CTPayloadTransfers.CHANNEL.sendToPlayer(player, new AdvancedControllerStoredTargetsPayload(payload.target(), snapshot));
+                    }
+                }
+                case "storage_networks_save" -> {
+                    boolean saved = controller.updateStorageNetworks(payload.graph());
+                    sendGraphActionResult(context, payload.target(), payload.requestId(), saved,
+                            saved ? "Storage networks saved" : "Storage networks changed or Ender Link is unavailable; reopen the editor",
+                            -1, false, false, List.of());
+                }
                 case "function_disk_catalog", "function_disk_save", "function_disk_import" -> {
                     if(context.player() instanceof ServerPlayer player){
                         var result = com.rieno.gadgetsandgizmos.content.advanced.AccDiskFunctions.handle(

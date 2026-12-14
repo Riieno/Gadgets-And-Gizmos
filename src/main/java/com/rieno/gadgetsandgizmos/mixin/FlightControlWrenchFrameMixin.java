@@ -47,6 +47,7 @@ public abstract class FlightControlWrenchFrameMixin{
             Operation<NavigationPortResult> original){
         if(!FlightControlRequests.allows((BlockEntity) (Object) this)) return NavigationPortResult.accepted(false);
         if((Object) this instanceof ace.flight.block.MouseFlightControllerBlockEntity mouse
+                && com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlIntegration.hostedComponentHost(mouse) != null
                 && command != null && command.effectiveSourceGeneration() == 0){
             var host = FlightControlRequests.host(mouse);
             var runtime = host == null ? null : com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlIntegration.runtime(host);

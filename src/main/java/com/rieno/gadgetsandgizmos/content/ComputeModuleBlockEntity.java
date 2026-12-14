@@ -108,6 +108,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     }
     @Override public boolean enabled(){ return com.rieno.gadgetsandgizmos.registry.CTFeatureToggles.isBlockEnabled("compute_module"); }
     private static boolean validUpgrade(int slot, ItemStack stack){
+        if(slot == 4 && stack.getItem() instanceof LinkerCassetteItem) return true;
         if(slot == 4 && com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(stack, GravitationalAttunementEnchantment.KEY)) return true;
         return stack.is(UPGRADE_TAGS.get(slot)) && (!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem item) || item.enabled());
     }
@@ -342,7 +343,8 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         var layers = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.ItemLayer>();
         for(int layer = 0; layer < inventories().size(); layer++){
             ItemStack stack = inventory(layer).getStackInSlot(4);
-            if(stack.isEmpty() || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalLinkUpgrade
+            if(stack.isEmpty() || stack.getItem() instanceof LinkerCassetteItem
+                    || stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalLinkUpgrade
                     || com.rieno.gadgetsandgizmos.lib.item.EnchantmentItems.stores(stack, GravitationalAttunementEnchantment.KEY)) continue;
             double offset = layer == 1 || getBlockState().getValue(ComputeModuleBlock.ON_SCM) ? .5D : 0;
             double right = .5D;
@@ -351,6 +353,27 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
                     getBlockState().getValue(ComputeModuleBlock.FACING), new net.minecraft.world.phys.Vec3(4D / 14, 4D / 14, 1), 90));
         }
         return List.copyOf(layers);
+    }
+    @Override public List<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.InsertedItemLayer> insertedItemLayers(){
+        var layers = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.InsertedItemLayer>();
+        for(int layer = 0; layer < inventories().size(); layer++){
+            ItemStack stack = inventory(layer).getStackInSlot(4);
+            if(!(stack.getItem() instanceof LinkerCassetteItem)) continue;
+            double offset = layer == 1 || getBlockState().getValue(ComputeModuleBlock.ON_SCM) ? .5D : 0;
+            layers.add(new com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityItemLayers.InsertedItemLayer(
+                    stack, CassetteSlots.MODEL, CassetteSlots.COMPUTE, getBlockState().getValue(ComputeModuleBlock.FACING),
+                    net.minecraft.core.Direction.SOUTH, offset, CassetteSlots.INSERTION));
+        }
+        return List.copyOf(layers);
+    }
+
+    @Override public List<ItemStack> targetMedia(){
+        var media = new ArrayList<ItemStack>();
+        for(var slots : inventories()){
+            ItemStack stack = slots.getStackInSlot(4);
+            if(stack.getItem() instanceof LinkerCassetteItem) media.add(stack);
+        }
+        return List.copyOf(media);
     }
     @Override public List<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers.PartialLayer> partialModelLayers(){
         var layers = new ArrayList<com.rieno.gadgetsandgizmos.lib.blockentity.BlockEntityModelLayers.PartialLayer>();
@@ -433,6 +456,11 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
                 : List.of();
     }
     @Override public boolean hasControlModule(){ return hasShipControlModule(); }
+    @Override public boolean isControlModuleSupported(){
+        return hasControlModule() && level != null
+                && level.hasChunkAt(worldPosition.below())
+                && getBlockState().canSurvive(level, worldPosition);
+    }
     @Override public @Nullable UUID controlModulePlacerId(){ return shipModulePlacerId(); }
     @Override public boolean interact(net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit){
         return level != null && ComputeModuleBlock.interact(level, worldPosition, player, hand, hit);
@@ -450,6 +478,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         if(level == null || level.isClientSide) return;
         for(var slots : inventories()) for(int slot = 0; slot < slots.getSlots(); slot++){
             var stack = slots.getStackInSlot(slot);
+            if(stack.getItem() instanceof LinkerCassetteItem){ observeCassette(stack); setChanged(); }
             if(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem item && item.media()){
                 com.rieno.gadgetsandgizmos.lib.script.PortableMedia.id(stack); setChanged();
             }
@@ -515,6 +544,7 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
         boolean upper = slot >= 5;
         int idx = slot % 5;
         ItemStack installed = (upper ? upperInventory : inventory).getStackInSlot(idx);
+        if(installed.getItem() instanceof LinkerCassetteItem) observeCassette(installed);
         if(installed.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ComputeUpgradeItem item && item.media())
             com.rieno.gadgetsandgizmos.lib.script.PortableMedia.id(installed);
         boolean occupied = !installed.isEmpty();
@@ -529,6 +559,11 @@ public class ComputeModuleBlockEntity extends BlockEntity implements com.rieno.g
     }
 
     private void syncModule(){ syncModule(3); }
+    private void observeCassette(ItemStack stack){
+        ContraptionNetworkLinkerData.ensureStoredIdentity(stack);
+        var serverLevel = com.rieno.gadgetsandgizmos.lib.physics.SableLevelApi.serverLevel(level);
+        if(serverLevel != null) ContraptionNetworkLinkerTracker.get(serverLevel.getServer()).observeLinker(serverLevel, stack);
+    }
     private void syncModule(int flags){
         if(level == null || level.isClientSide || isRemoved()
                 || level instanceof net.minecraft.server.level.ServerLevel server && !server.getServer().isRunning()) return;

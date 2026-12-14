@@ -129,7 +129,7 @@ public final class Cctv implements TabletAppClientRenderer{
             if(state.grid ? idx / 4 != state.page : !key.equals(state.selected)) continue;
             ViewReference ref = ViewReference.fromTag(tag);
             if(ref != null) visible.add(new ViewFeedGrid.Entry(key, tag.getString("Name"), ref,
-                    tag.getBoolean("Available") && ref.resolve(Minecraft.getInstance().level) != null));
+                    tag.getBoolean("Available")));
         }
         com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.withProfile(FEED_PROFILE,
                 () -> state.feeds.render(ctx.graphics(), ctx.font(), ctx.left() + viewLeft, ctx.top() + viewTop,
@@ -137,12 +137,13 @@ public final class Cctv implements TabletAppClientRenderer{
         state.controllable = selected != null && selected.getBoolean("Available");
         if(state.controllable){
             ViewReference ref = ViewReference.fromTag(selected);
-            var src = ref == null ? null : ref.resolve(Minecraft.getInstance().level);
+            var src = com.rieno.gadgetsandgizmos.lib.client.view.StreamedViewClient.peek(ref, Minecraft.getInstance().level);
             ViewControlState controls = src instanceof ControlledViewSource camera ? camera.viewControlState()
                     : ViewControlState.fromTag(selected.getCompound("Controls"));
             String key = state.selected;
             state.controls.setSource(ref);
-            state.controls.setTakeControlAction(() -> ctx.actions().send("take_control", key));
+            state.controls.setTakeControlAction(ref != null && ref.resolve(Minecraft.getInstance().level) != null
+                    ? () -> ctx.actions().send("take_control", key) : null);
             state.controls.setInteractAction(() -> ctx.actions().send("interact_hit", key));
             state.controls.renderChin(RemoteViewHud.canvas(ctx.graphics()), ctx.font(), ctx.left() + viewLeft, ctx.top() + controlsTop,
                     viewWidth, chinHeight, controls, input -> ctx.actions().send("control", key + "|" + input.toTag()));

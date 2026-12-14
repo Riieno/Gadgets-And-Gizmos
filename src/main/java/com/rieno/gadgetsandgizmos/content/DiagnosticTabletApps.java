@@ -65,7 +65,7 @@ public final class DiagnosticTabletApps {
                     tab("manage", "createthrusters.text.manage", "rename_dock", "remove_target")));
     private static final TabletAppDefinition BLOCK360 = definition("block360", "createthrusters.text.block360",
             "createthrusters.text.private_circles_and_mutual_location_sharing", 0xFF7AC943,
-            List.of(tab("circle", "createthrusters.text.circle", "refresh", "add_friend", "accept_friend", "remove_friend",
+            List.of(tab("circle", "createthrusters.text.circle", "refresh", "map_tile", "add_friend", "accept_friend", "remove_friend",
                             "navigate_friend"),
                     tab("places", "createthrusters.text.places")), Set.of("friend_location"));
     private static final TabletAppDefinition JOURNEY = definition("journey", "createthrusters.text.journey",

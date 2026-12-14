@@ -181,7 +181,8 @@ public final class CTCreativeTabs {
         itemCount += accept(displayItems, searchItems, CTItems.COMPUTATION_MECHANISM);
         itemCount += accept(displayItems, searchItems, CTItems.PORTABLE_CONTRAPTION_CONTROLLER);
         itemCount += accept(displayItems, searchItems, CTItems.ADVANCED_PORTABLE_CONTRAPTION_CONTROLLER);
-        itemCount += accept(displayItems, searchItems, CTItems.CONTRAPTION_NETWORK_LINKER);
+        itemCount += accept(displayItems, searchItems, CTItems.NETWORK_LINKER);
+        itemCount += accept(displayItems, searchItems, CTItems.CASSETTE);
         itemCount += accept(displayItems, searchItems, CTItems.CONFIGURATION_CLIPBOARD);
         itemCount += accept(displayItems, searchItems, CTItems.ENTITY_LAUNCHER);
         itemCount += accept(displayItems, searchItems, CTItems.SHIPPING_SCHEDULE);
@@ -270,7 +271,7 @@ public final class CTCreativeTabs {
         if (itemId == null || !CreateThrusters.MOD_ID.equals(itemId.getNamespace())) {
             return 0;
         }
-        if (!CTFeatureToggles.isItemEnabled(itemId.getPath())) {
+        if (!CTFeatureToggles.isItemObtainable(itemId.getPath())) {
             return 0;
         }
         displayItems.accept(stack);
@@ -287,7 +288,7 @@ public final class CTCreativeTabs {
         if (itemId == null || !CreateThrusters.MOD_ID.equals(itemId.getNamespace())) {
             return 0;
         }
-        if (!CTFeatureToggles.isItemEnabled(itemId.getPath())) {
+        if (!CTFeatureToggles.isItemObtainable(itemId.getPath())) {
             return 0;
         }
         displayItems.accept(stack);
@@ -299,7 +300,7 @@ public final class CTCreativeTabs {
     private static int acceptSupporterHead(Consumer<ItemStack> displayItems,
                                            Consumer<ItemStack> searchItems,
                                            PlayerMannequinVariant variant) {
-        if (!CTFeatureToggles.isItemEnabled("player_mannequin")) {
+        if (!CTFeatureToggles.isItemObtainable("player_mannequin")) {
             return 0;
         }
         ItemStack stack = SupporterHeads.createStack(variant);
@@ -329,7 +330,7 @@ public final class CTCreativeTabs {
                 ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
                 if (itemId != null
                         && CreateThrusters.MOD_ID.equals(itemId.getNamespace())
-                        && CTFeatureToggles.isItemEnabled(itemId.getPath())) {
+                        && CTFeatureToggles.isItemObtainable(itemId.getPath())) {
                     return stack;
                 }
             }

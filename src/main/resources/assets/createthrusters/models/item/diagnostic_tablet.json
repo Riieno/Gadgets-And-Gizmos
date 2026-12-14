@@ -1,3 +1,8 @@
 {
-  "parent": "createthrusters:block/diagnostic_tablet"
+  "parent": "createthrusters:block/diagnostic_tablet",
+  "loader": "gadgetsngizmos:configurable",
+  "choice": "createthrusters:advanced_controller_model",
+  "variant_transforms": true,
+  "legacy": { "parent": "createthrusters:block/diagnostic_tablet" },
+  "alternate": { "parent": "createthrusters:block/smart_tablet_45" }
 }

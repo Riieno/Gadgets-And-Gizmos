@@ -75,6 +75,10 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
         super.inventoryTick(stack, level, entity, slotId, isSelected);
+        observeInventory(stack, level, entity, slotId);
+    }
+
+    public static void observeInventory(ItemStack stack, Level level, Entity entity, int slotId){
         if (level instanceof ServerLevel serverLevel
                 && Math.floorMod(entity.tickCount + slotId, 20) == 0) {
             ContraptionNetworkLinkerTracker.get(serverLevel.getServer()).observeLinker(serverLevel, stack);
@@ -127,9 +131,7 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
         if (CTInteractionGestures.shouldOpenConfigMenu(player)) {
-            if (level.isClientSide) {
-                openClientScreen(hand, stack);
-            }
+            openConfiguration(level, player, hand, stack);
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }
         return super.use(level, player, hand);
@@ -164,9 +166,7 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
                         && area.bounds().contains(targetPos));
         if (CTInteractionGestures.shouldOpenConfigMenu(player) && !areaGesture) {
 
-            if (level.isClientSide) {
-                openClientScreen(ctx.getHand(), stack);
-            }
+            openConfiguration(level, player, ctx.getHand(), stack);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
@@ -313,9 +313,7 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
         Level level = diagram.level();
         ItemStack stack = player.getItemInHand(hand);
         if (CTInteractionGestures.shouldOpenConfigMenu(player)) {
-            if (level.isClientSide) {
-                openClientScreen(hand, stack);
-            }
+            openConfiguration(level, player, hand, stack);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (level.isClientSide) {
@@ -530,6 +528,10 @@ public class ContraptionNetworkLinkerItem extends Item implements com.rieno.gadg
     // Get the player-facing linker mode label
     private static Component modeLabel(ContraptionNetworkLinkerData.LinkMode mode) {
         return Component.translatable(mode.translationKey());
+    }
+
+    protected void openConfiguration(Level level, Player player, InteractionHand hand, ItemStack stack){
+        if(level.isClientSide) openClientScreen(hand, stack);
     }
 
     // Open the client screen

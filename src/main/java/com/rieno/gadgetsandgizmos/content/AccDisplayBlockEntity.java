@@ -1279,9 +1279,15 @@ public class AccDisplayBlockEntity extends SyncedBlockEntity implements com.rien
     @Override public boolean canStreamView(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference ref){
         return !isRemoved() && level != null && !level.isClientSide && canControlCamera(player, ref);
     }
+    @Override public boolean hasDimensionalViewAccess(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference ref){
+        var root = networkRoot();
+        return root != null && root.boundController() instanceof BlockEntity owner
+                && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.active(owner);
+    }
     private boolean canControlCamera(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference ref){
         AccDisplayBlockEntity root = networkRoot();
-        if(root == null || player == null || !root.playerIsNear(player)
+        if(root == null || root.level == null || player == null || !root.level.dimension().equals(player.level().dimension())
+                || !root.playerIsNear(player)
                 || ref == null || !(ref.equals(root.displayedCamera()) || root.displaysWidgetCamera(ref))) return false;
         var owner = root.boundController();
         if(owner instanceof BlockEntity entity && com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(

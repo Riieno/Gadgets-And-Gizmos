@@ -125,7 +125,7 @@ public class ContraptionNetworkLinkerScreen extends WindowScreen {
 
     // Initialize the contraption network linker
     public ContraptionNetworkLinkerScreen(InteractionHand hand, ItemStack stack) {
-        super(Component.translatable("item.createthrusters.contraption_network_linker"));
+        super(stack.getHoverName());
         this.hand = hand;
         this.controllerSave = null;
         this.stackSnapshot = stack.copy();

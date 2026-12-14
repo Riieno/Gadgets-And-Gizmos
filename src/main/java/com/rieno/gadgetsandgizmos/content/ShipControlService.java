@@ -93,6 +93,10 @@ interface ShipControlService{
     SplineRouteTraversal refreshApproachMovement(String key, ShipDockRegistry.Dock dock, Vec3 position,
             List<AABB> hull, List<DockTrafficGeometry.Obstacle> obstacles);
     UUID dockRequestOwnerId();
+    default com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture.Observation tickDockCapture(
+            String id, ShipDockRegistry.Dock dock, int index, UUID owner, double percentage, double speed){
+        return com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture.Observation.rejected();
+    }
     boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx);
     boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId);
     boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx, UUID ownerId, double speed);

@@ -9,6 +9,7 @@ package com.rieno.gadgetsandgizmos.compat.flightcontrol;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicsBodyApi;
+import com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlNativeAccess;
 import ace.flight.api.WrenchContributor;
 import ace.flight.block.*;
 import ace.flight.item.NavigationProfileItem;
@@ -84,6 +85,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     private Set<String> availableTypes = Set.of();
     private boolean easyIntegration;
     private List<BlockEntity> physicalComponents = List.of();
+    private List<BlockEntity> physicalTuningComponents = List.of();
     private long lastDiscoveryTick = Long.MIN_VALUE;
     private volatile boolean mousePilotActive;
     // Last tick the SCM asked this ACC to fly a navigation command with its own navigation terminal
@@ -110,6 +112,12 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             lastDiscoveryTick = host.getLevel().getGameTime();
             var body = SableLevelApi.containing(host);
             physicalComponents = body == null ? List.of() : List.copyOf(SubLevelBlockEntityCollector.getBlockEntities(body));
+            physicalTuningComponents = physicalComponents.stream().filter(component -> {
+                var block = BuiltInRegistries.BLOCK.getKey(component.getBlockState().getBlock());
+                return "create_flight_control".equals(block.getNamespace())
+                        && com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlScmTuning.supports(block.getPath());
+            }).sorted(java.util.Comparator.<BlockEntity>comparingDouble(component -> component.getBlockPos().distSqr(host.getBlockPos()))
+                    .thenComparing(BlockEntity::getBlockPos)).toList();
             Set<String> found = new LinkedHashSet<>();
             for(BlockEntity component : physicalComponents){
                 if(component.isRemoved()) continue;
@@ -200,7 +208,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             MouseFlightControllerBlockEntity component = (MouseFlightControllerBlockEntity) mouse.blockEntity;
             component.setDefaultEnabled(true);
             ((com.rieno.gadgetsandgizmos.mixin.FlightControlMouseAccess) (Object) component).createThrusters$viewLock(true);
-            component.setLinkedMouseSeat(host.getBlockPos());
+            FlightControlNativeAccess.linkMouseSeat(component, host.getBlockPos());
             entries.put("$mouse", mouse);
         }
         if((!mouseRequested || explicitMouse) && entries.containsKey("$mouse")) removeEntry(entries.remove("$mouse"));
@@ -303,7 +311,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             }
             if(!host.isShipControlInitializing() && host.getLevel().getGameTime() % 10L == 0L){
                 for(Entry entry : entries.values()){
-                    if(entry.blockEntity instanceof FlightControlComputerBlockEntity nativeComputer){
+                    if(entry.physicalSource != entry.blockEntity && entry.blockEntity instanceof FlightControlComputerBlockEntity nativeComputer){
                         synchronizeScmGeometry(nativeComputer);
                     }
                 }
@@ -311,7 +319,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
         }
         else if(host.getLevel().getGameTime() % 10L == 0L){
             for(Entry entry : List.copyOf(entries.values())){
-                if(entry.blockEntity instanceof FlightControlComputerBlockEntity nativeComputer){
+                if(entry.physicalSource != entry.blockEntity && entry.blockEntity instanceof FlightControlComputerBlockEntity nativeComputer){
                     if(nativeComputer.ctrlActiveCount > 0) discoverEngines(nativeComputer);
                     else releaseEngines(nativeComputer);
                 }
@@ -352,7 +360,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
         List<MouseFlightControllerBlockEntity> res = new ArrayList<>();
         for(Entry entry : physicsEntries){
             MouseFlightControllerBlockEntity mouse = mouseController(entry);
-            if(mouse != null) res.add(mouse);
+            if(mouse != null && FlightControlIntegration.hostedComponentHost(mouse) != null) res.add(mouse);
         }
         return List.copyOf(res);
     }
@@ -370,6 +378,32 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     public boolean nodeAvailable(String type){
         if((FlightControlNodes.PREFIX + "creative_flight_control_computer").equals(type)) return availableTypes.contains(type);
         return "createthrusters:flight_control_hud_projector".equals(type) || easyIntegration || availableTypes.contains(type);
+    }
+
+    // Read native GUI gains after graph reconciliation, including unbound blocks on the same body
+    public com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning scmTuning(){
+        var tuning = new com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning();
+        if(closed || host.getLevel() == null) return tuning;
+        Set<BlockEntity> sources = new LinkedHashSet<>();
+        entries.values().forEach(entry -> sources.add(entry.blockEntity));
+        sources.addAll(physicalTuningComponents);
+        for(BlockEntity component : sources){
+            if(component.isRemoved()) continue;
+            BlockEntity owner = BlockEntityBindings.host(component);
+            if(owner != null && owner != host) continue;
+            var block = BuiltInRegistries.BLOCK.getKey(component.getBlockState().getBlock());
+            if(!"create_flight_control".equals(block.getNamespace())
+                    || !com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlScmTuning.supports(block.getPath())) continue;
+            var spec = FlightControlNodes.get(FlightControlNodes.PREFIX + block.getPath());
+            if(spec == null) continue;
+            Map<String, GraphValue> settings = new LinkedHashMap<>(FlightControlBlockSettings.read(component, spec));
+            if(component instanceof WrenchContributor contributor && contributor.isContributing()
+                    || component instanceof CreativeFlightControlComputerBlockEntity creative && creative.isComputerEnabled())
+                settings.put("enabled", GraphValue.bool(true));
+            com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlScmTuning.append(tuning, spec.path(),
+                    settings, FlightControlIntegration.orientation(host));
+        }
+        return tuning;
     }
 
     // Mouse stabilization is requested only by an interacting pilot or an active graph signal
@@ -397,22 +431,22 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     // Get a navigation terminal placed in the running graph
     private NavigationTerminalBlockEntity graphNavigationTerminal(){
         for(var pair : entries.entrySet()){
-            if(!pair.getKey().startsWith("$") && pair.getValue().enabled
-                    && pair.getValue().blockEntity instanceof NavigationTerminalBlockEntity terminal) return terminal;
+            if(!pair.getKey().startsWith("$") && pair.getValue().blockEntity instanceof NavigationTerminalBlockEntity terminal
+                    && terminal.isEffectivelyEnabled()) return terminal;
         }
         return null;
     }
 
     // Only running nodes authorize their corresponding native controller logic
     public boolean contributes(BlockEntity component){
-        return physicsEntries.stream().anyMatch(entry -> entry.enabled && (entry.blockEntity == component
+        return physicsEntries.stream().anyMatch(entry -> (entry.blockEntity == component
                 || entry.blockEntity instanceof CreativeFlightControlComputerBlockEntity creative && creative.getFlightTerminal() == component));
     }
 
     public Set<String> translationActions(BlockEntity nativeComputer){
         Set<String> res = new LinkedHashSet<>();
         for(Entry entry : physicsEntries){
-            if(entry.enabled && entry.blockEntity instanceof WrenchContributor contributor
+            if(entry.blockEntity instanceof WrenchContributor contributor
                     && contributor.isLinkedTo(nativeComputer.getBlockPos()) && contributor.isContributing()){
                 res.addAll(FlightControlRequests.translationActions(entry.blockEntity));
             }
@@ -424,7 +458,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     public Set<String> rotationActions(BlockEntity nativeComputer){
         Set<String> res = new LinkedHashSet<>();
         for(Entry entry : physicsEntries){
-            if(entry.enabled && entry.blockEntity instanceof WrenchContributor contributor
+            if(entry.blockEntity instanceof WrenchContributor contributor
                     && contributor.isLinkedTo(nativeComputer.getBlockPos()) && contributor.isContributing()){
                 res.addAll(FlightControlRequests.rotationActions(entry.blockEntity));
             }
@@ -456,6 +490,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             }
         }else if(entry.blockEntity instanceof CreativeFlightControlComputerBlockEntity creative) active = creative.isComputerEnabled();
         else if(entry.blockEntity instanceof MouseFlightControllerBlockEntity mouse) active = mouse.lastTotalPowered;
+        else if(entry.blockEntity instanceof WrenchContributor contributor) active = contributor.isContributing();
         if(entry.blockEntity instanceof NavigationTerminalBlockEntity terminal){
             active = terminal.isEffectivelyEnabled();
             var task = terminal.getTaskSnapshot();
@@ -680,8 +715,8 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             configureSpecial(entry, vals);
             entry.settings = Map.copyOf(settings);
         }
-        if(entry.blockEntity instanceof MouseFlightControllerBlockEntity mouse){
-            mouse.setLinkedMouseSeat(host.getBlockPos());
+        if(entry.physicalSource != entry.blockEntity && entry.blockEntity instanceof MouseFlightControllerBlockEntity mouse){
+            FlightControlNativeAccess.linkMouseSeat(mouse, host.getBlockPos());
         }
         if(entry.blockEntity instanceof FlightControlComputerBlockEntity nativeComputer) nativeComputer.setWorking(entry.enabled);
         if(entry.blockEntity instanceof CreativeFlightControlComputerBlockEntity creative) creative.setComputerDefaultEnabled(entry.enabled);
@@ -734,7 +769,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
             MouseFlightControllerBlockEntity terminal = creative.getFlightTerminal();
             FlightControlNodes.Spec mouse = FlightControlNodes.get(FlightControlNodes.PREFIX + "mouse_flight_controller");
             applyConfig(terminal, mouse, vals, "mouse_");
-            terminal.setLinkedMouseSeat(host.getBlockPos());
+            if(entry.physicalSource != entry.blockEntity) FlightControlNativeAccess.linkMouseSeat(terminal, host.getBlockPos());
             ((com.rieno.gadgetsandgizmos.mixin.FlightControlMouseAccess) (Object) terminal)
                     .createThrusters$viewLock(vals.get("mouse_mouse_view_lock").asBoolean());
             creative.setFixedWingConfig(new ace.flight.navigation.CreativeFixedWingConfig(
@@ -814,18 +849,13 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     private static void applyConfig(BlockEntity component, FlightControlNodes.Spec spec,
             Map<String, GraphValue> vals, String prefix) throws ReflectiveOperationException{
         if(spec.config().isEmpty()) return;
-        Method setter = null;
-        for(Method method : component.getClass().getMethods()){
-            if(method.getName().equals("setConfig") && method.getParameterCount() == spec.config().size()) setter = method;
-        }
-        if(setter == null) throw new IllegalArgumentException("Unavailable native config setter " + spec.path());
-        Object[] args = new Object[setter.getParameterCount()];
-        for(int idx = 0; idx < args.length; idx++){
-            String name = spec.config().get(idx);
+        List<GraphValue> args = new ArrayList<>();
+        for(String name : spec.config()){
             var field = spec.fields().stream().filter(candidate -> name.equals(candidate.name())).findFirst().orElseThrow();
-            args[idx] = argument(vals.get(prefix + field.port()), setter.getParameterTypes()[idx]);
+            args.add(vals.get(prefix + field.port()));
         }
-        setter.invoke(component, args);
+        com.rieno.gadgetsandgizmos.lib.control.NativeBlockSettings.configure(component, "setConfig", args,
+                "mouse_flight_controller".equals(spec.path()) ? List.of("targetReticleColor", "aircraftReticleColor") : List.of());
     }
 
     // Preserve native task transitions, AFN authorization and navigation output rules
@@ -976,7 +1006,9 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
                 builder.getAfnProbeItems().setItem(1, second);
                 builder.tick();
             }
-            var capture = builder.captureAfnChannel(builder.getAfnProbeRevision(), channel.member("name").asString());
+            var capture = (NavigationProfileBuilderBlockEntity.CaptureAfnChannelResult)
+                    com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlNativeAccess.captureAfnChannel(
+                            builder, builder.getConfigRevision(), builder.getAfnProbeRevision(), channel.member("name").asString());
             if(!capture.captured()) throw new IllegalArgumentException(capture.reason());
             channels.add(capture.channel());
             entry.channels.put(channel, capture.channel());
@@ -1027,6 +1059,7 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     private void linkControllers(){
         for(Entry entry : entries.values()){
             if(!(entry.blockEntity instanceof WrenchContributor contributor)) continue;
+            if(entry.physicalSource == entry.blockEntity) continue;
             BlockEntity target = coordinatedComputer(entry, contributor);
             if(host.hasShipControlModule() && entries.get("$mouse") == entry) target = null;
             BlockPos prev = contributor.getLinkedComputerPos();
@@ -1253,19 +1286,6 @@ public final class FlightControlGraphRuntime implements AutoCloseable{
     private static MouseFlightControllerBlockEntity mouseController(Entry entry){
         if(entry.blockEntity instanceof MouseFlightControllerBlockEntity mouse) return mouse;
         return entry.blockEntity instanceof CreativeFlightControlComputerBlockEntity creative ? creative.getFlightTerminal() : null;
-    }
-
-    private static Object argument(GraphValue val, Class<?> type){
-        if(type == boolean.class) return val.asBoolean();
-        if(type == int.class) return (int) Math.clamp(Math.round(val.asNumber()), Integer.MIN_VALUE, Integer.MAX_VALUE);
-        if(type == double.class) return val.asNumber();
-        if(type.isEnum()){
-            for(Object option : type.getEnumConstants()){
-                if(((Enum<?>) option).name().equalsIgnoreCase(val.asString())) return option;
-            }
-            throw new IllegalArgumentException("Unknown " + type.getSimpleName() + ": " + val.asString());
-        }
-        throw new IllegalArgumentException("Unsupported native setting type " + type.getName());
     }
 
     private static GraphValue vectorValue(double[] val){

@@ -12,7 +12,7 @@
     "A": { "item": "create:andesite_alloy" }
   },
   "result": {
-    "id": "createthrusters:contraption_network_linker",
+    "id": "createthrusters:network_linker",
     "count": 1
   }
 }

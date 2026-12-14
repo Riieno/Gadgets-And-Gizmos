@@ -70,6 +70,10 @@ public final class AccContentRegistry{
             ? ITEMS.register("creative_advanced_contraption_controller", () -> new AdvancedContraptionControllerBlockItem(CREATIVE_ADVANCED_CONTROLLER.get(), new Item.Properties())) : null;
     public static final DeferredItem<ContraptionNetworkLinkerItem> NETWORK_LINKER = CTFeatureToggles.isItemEnabled("contraption_network_linker")
             ? ITEMS.register("contraption_network_linker", () -> new ContraptionNetworkLinkerItem(new Item.Properties().stacksTo(1))) : null;
+    public static final DeferredItem<com.rieno.gadgetsandgizmos.content.NetworkLinkerItem> CASSETTE_LINKER = ITEMS.register("network_linker",
+            () -> new com.rieno.gadgetsandgizmos.content.NetworkLinkerItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<com.rieno.gadgetsandgizmos.content.LinkerCassetteItem> CASSETTE = ITEMS.register("cassette",
+            () -> new com.rieno.gadgetsandgizmos.content.LinkerCassetteItem(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<BlockItem> SHIP_CONTROL_MODULE_ITEM = SHIP_CONTROL_MODULE != null && CTFeatureToggles.isItemEnabled("ship_control_module")
             ? ITEMS.register("ship_control_module", () -> new com.rieno.gadgetsandgizmos.content.ShipControlModuleBlockItem(SHIP_CONTROL_MODULE.get(), new Item.Properties())) : null;
 

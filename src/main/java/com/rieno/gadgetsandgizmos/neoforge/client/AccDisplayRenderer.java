@@ -682,15 +682,6 @@ public class AccDisplayRenderer implements BlockEntityRenderer<AccDisplayBlockEn
         if("camera".equals(frame.getString("Format"))){
             if(com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.isCapturing()) return;
             var ref = com.rieno.gadgetsandgizmos.lib.view.ViewReference.fromTag(frame.getCompound("ViewSource"));
-            if(ref != null && !ref.isInDimension(display.getLevel())){
-                ListTag lines = new ListTag();
-                for(var line : com.rieno.gadgetsandgizmos.lib.client.render.StyledText.wrap(font,
-                        Component.translatable("gadgetsngizmos.camera.cross_dimension").getString(),
-                        "regular", Math.max(1, width - 12)))
-                    lines.add(net.minecraft.nbt.StringTag.valueOf(line.getString()));
-                renderDisplayText(lines, 0, width, height, 0xFFADC3D4, poseStack, buffer, 1);
-                return;
-            }
             if(ref == null || !com.rieno.gadgetsandgizmos.lib.client.view.ViewSceneRenderer.drawVisible(
                     ref, width, height, CONTENT_Z, poseStack, buffer)){
                 drawCentered("Waiting for camera", width, height / 2, 0xFFADC3D4, poseStack, buffer);

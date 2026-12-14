@@ -31,7 +31,7 @@ public final class ThrusterDyeRecipe extends CustomRecipe{
         for(int slot = 0; slot < input.size(); slot++){
             var stack = input.getItem(slot);
             if(stack.isEmpty()) continue;
-            if(stack.is(CTItems.CONTRAPTION_NETWORK_LINKER.get())){
+            if(stack.is(CTItems.CONTRAPTION_NETWORK_LINKER.get()) || stack.is(CTItems.NETWORK_LINKER.get())){
                 if(linker) return Optional.empty();
                 linker = true;
             }else if(stack.is(Items.CHEST)){
@@ -61,11 +61,21 @@ public final class ThrusterDyeRecipe extends CustomRecipe{
 
     @Override public boolean canCraftInDimensions(int width, int height){ return width > 0 && height > 0 && width * height >= 2; }
 
+    @Override public NonNullList<ItemStack> getRemainingItems(CraftingInput input){
+        NonNullList<ItemStack> remaining = NonNullList.withSize(input.size(), ItemStack.EMPTY);
+        for(int slot = 0; slot < input.size(); slot++){
+            ItemStack stack = input.getItem(slot);
+            if(stack.getItem() instanceof NetworkLinkerItem) remaining.set(slot, com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.resolve(stack).copy());
+            else remaining.set(slot, stack.getCraftingRemainingItem());
+        }
+        return remaining;
+    }
+
     // Keep the base conversion visible while allowing optional dyes and glow ink in the grid
     @Override public boolean isSpecial(){ return false; }
 
     @Override public NonNullList<Ingredient> getIngredients(){
-        return NonNullList.of(Ingredient.EMPTY, Ingredient.of(CTItems.CONTRAPTION_NETWORK_LINKER.get()), Ingredient.of(Items.CHEST));
+        return NonNullList.of(Ingredient.EMPTY, Ingredient.of(CTItems.NETWORK_LINKER.get(), CTItems.CONTRAPTION_NETWORK_LINKER.get()), Ingredient.of(Items.CHEST));
     }
 
     @Override public ItemStack getResultItem(HolderLookup.Provider registries){ return new ItemStack(CTItems.THRUSTER_DYE.get()); }

@@ -92,7 +92,6 @@ import com.simibubi.create.content.equipment.clipboard.ClipboardEntry;
 import com.simibubi.create.content.equipment.clipboard.ClipboardOverrides;
 import com.simibubi.create.content.redstone.displayLink.DisplayLinkBlockEntity;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
-import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.schematic.SubLevelSchematicSerializationContext;
 import dev.simulated_team.simulated.content.blocks.altitude_sensor.AltitudeSensorBlockEntity;
 import dev.simulated_team.simulated.content.blocks.nav_table.NavTableBlockEntity;
@@ -168,7 +167,6 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.joml.Vector3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -189,7 +187,10 @@ import java.util.Set;
 import java.util.function.Function;
 
 // Handle ACC graphs, manifests, displays and SCM control
-public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source, com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.Access, com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, com.rieno.gadgetsandgizmos.lib.control.ControlComputer {
+public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source, com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.Access, com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, com.rieno.gadgetsandgizmos.lib.control.ControlComputer, com.rieno.gadgetsandgizmos.content.shipmap.ShipMapSettings {
+    private boolean xaeroMapVisible = true;
+    @Override public boolean xaeroMapVisible(){ return xaeroMapVisible; }
+    @Override public void xaeroMapVisible(boolean visible){ xaeroMapVisible = visible; }
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -248,6 +249,16 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private final ControllerStoredTargets controllerStoredTargets = new ControllerStoredTargets();
     private List<ContraptionNetworkLinkerData.LinkedTarget> linkedTargetSource;
     private long linkedTargetRevision;
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia<ContraptionNetworkLinkerData.LinkedTarget> clusterTargetMedia =
+            new com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia<>(ContraptionNetworkLinkerData::readTargets, ControllerStoredTargets::merge);
+    private final com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia<ContraptionNetworkLinkerData.LinkedArea> clusterAreaMedia =
+            new com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia<>(ContraptionNetworkLinkerData::readAreas,
+                    (first, second) -> com.rieno.gadgetsandgizmos.lib.discovery.TargetBindingCopies.merge(first, second,
+                            ContraptionNetworkLinkerData.LinkedArea::id, (saved, incoming) -> saved));
+    private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<List<ContraptionNetworkLinkerData.LinkedTarget>> allLinkedTargetCache =
+            new com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<>();
+    private long clusterTargetTick = Long.MIN_VALUE;
+    private boolean clusterTargetStateDirty, clusterMediaObserved;
     private final com.rieno.gadgetsandgizmos.lib.util.IdentityScopedCache<AdvancedGraphDocument.Node, String,
             DataTargetAccessKey, AdvancedGraphDocument.Node> dataTargetAccess = new com.rieno.gadgetsandgizmos.lib.util.IdentityScopedCache<>(2048);
     private final com.rieno.gadgetsandgizmos.lib.util.RevisionSnapshotCache<List<ContraptionNetworkLinkerData.LinkedTarget>>
@@ -257,6 +268,43 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private boolean editingStoredTargets;
 
     private AdvancedGraphDocument draftGraph = new AdvancedGraphDocument();
+    private final com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups storageNetworkSettings =
+            new com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups();
+    private int storageNetworkRevision;
+    private final Set<String> ignoredStorageNetworkGroups = new LinkedHashSet<>();
+    private boolean clientStorageNetworkInstalled;
+    private boolean serverStorageNetworkInstalled;
+    public boolean storageNetworkEditorAvailable(){
+        return level != null && level.isClientSide ? clientStorageNetworkInstalled : SmartStorageNetworks.installed(this);
+    }
+
+    public com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups storageNetworkGroups(){
+        var result = new com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups();
+        result.read(storageNetworkSettings.toTag());
+        var mediaGroups = SmartStorageNetworks.groups(getActiveStoredLinker(), level != null && level.isClientSide);
+        for(ItemStack media : com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia.stacks(getComputeModules()))
+            mediaGroups.mergeMissing(SmartStorageNetworks.groups(media, level != null && level.isClientSide));
+        ignoredStorageNetworkGroups.forEach(mediaGroups::remove); result.mergeMissing(mediaGroups);
+        return result;
+    }
+
+    public CompoundTag storageNetworksSnapshot(){
+        CompoundTag result = SmartStorageNetworks.members(this); result.put(SmartStorageNetworks.TAG, storageNetworkGroups().toTag());
+        result.putInt("NetworkFingerprint", result.getCompound(SmartStorageNetworks.TAG).hashCode());
+        result.putInt("NetworkRevision", storageNetworkRevision); result.putBoolean("NetworkInstalled", SmartStorageNetworks.installed(this)); return result;
+    }
+
+    public boolean updateStorageNetworks(CompoundTag data){
+        if(level == null || level.isClientSide || !isControllerDataAvailable() || !SmartStorageNetworks.installed(this)
+                || data.getInt("NetworkRevision") != storageNetworkRevision) return false;
+        var before = storageNetworkGroups();
+        if(!data.contains("NetworkFingerprint") || data.getInt("NetworkFingerprint") != before.toTag().hashCode()) return false;
+        try{ storageNetworkSettings.read(data.getCompound(SmartStorageNetworks.TAG)); }
+        catch(IllegalArgumentException ex){ return false; }
+        for(var group : before.groups()) if(storageNetworkSettings.get(group.id()) == null) ignoredStorageNetworkGroups.add(group.id());
+        storageNetworkRevision++; com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.invalidate();
+        saveControllerManifestNow(); setChanged(); sendData(); return true;
+    }
     // The alias graph is shared; the controller manifest and its physical bindings remain individual.
     private int graphAliasRevision = -1;
     private boolean graphAliasSaveConflict;
@@ -354,6 +402,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     // from the measured map so a rescan never silently overwrites player intent.
     private ScmConfigurationProfile scmConfigurationProfile = ScmConfigurationProfile.empty();
     private boolean scmChunkLoading;
+    private @Nullable com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.State syncedScmAttachment;
     private boolean scmIgnoreCollisionsDuringDocking;
     private @Nullable UUID shipPermissionPlacerId;
     private @Nullable UUID shipPermissionModulePlacerId;
@@ -2291,6 +2340,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     @Override
     public void initialize() {
         super.initialize();
+        if(!isControllerDataAvailable()) return;
         if (getLevel() != null && !getLevel().isClientSide
                 && !AccDisplayControllerRegistry.isStopping(getLevel())) {
             serverRuntimeInitialized = true;
@@ -2323,6 +2373,29 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     private boolean dimensionalLinkWasActive;
     @Override
     public void tick() {
+        if(!tryRestoreControllerData()) return;
+        if(level != null && !level.isClientSide){
+            boolean networkInstalled = SmartStorageNetworks.installed(this);
+            if(serverStorageNetworkInstalled != networkInstalled){ serverStorageNetworkInstalled = networkInstalled; sendData(); }
+            refreshClusterTargetMedia();
+            if(clusterTargetStateDirty && isControllerRuntimeLoaded()){
+                clusterTargetStateDirty = false;
+                graphTargetAccessCache.clear(); missingGraphTargetAccessCache.clear(); graphTargetAccessCacheTick = Long.MIN_VALUE;
+                invalidateWorkerRoutinePlans();
+                com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.invalidate();
+                boolean absent = getLinkedTargets().isEmpty();
+                for(var node : graphNodesIncludingFunctions(activeGraph)){
+                    if(hasUnavailableLinkerGraphTarget(node, absent)) clearGraphTargetSignals(node);
+                }
+                syncClusterTargetSnapshots();
+                reconcileGraphTargets();
+            }
+            var attachment = shipControlAttachment();
+            if(attachment != syncedScmAttachment){
+                syncedScmAttachment = attachment;
+                sendData();
+            }
+        }
         boolean active = dimensionalControlActive();
         if(dimensionalLinkWasActive && !active){
             try(var release = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.release(this)){
@@ -2341,23 +2414,37 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
             graphRuntime.replayTargetOutputs();
         }
     }
+    @Override public boolean hasDimensionalViewAccess(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference reference){
+        return !isRemoved() && isControllerRuntimeLoaded() && dimensionalControlActive();
+    }
+
     @Override public boolean canStreamView(ServerPlayer player, com.rieno.gadgetsandgizmos.lib.view.ViewReference reference){
-        if(player == null || isRemoved() || !isControllerRuntimeLoaded() || !dimensionalControlActive()
-                || !(player.containerMenu instanceof AnalogueContraptionControllerMenu menu)
-                || !getBlockPos().equals(menu.getContentPos())
-                || !getLevel().dimension().location().toString().equals(menu.getContentDimension())
-                || !Objects.equals(SimulatedHelper.getContainingSubLevelId(this), menu.getContentSubLevelId())) return false;
+        if(player == null || reference == null || reference.entityId() != null || level == null || isRemoved()
+                || !isControllerRuntimeLoaded()) return false;
+        UUID subLevelId = SimulatedHelper.getContainingSubLevelId(this);
+        boolean editor = player.containerMenu instanceof AnalogueContraptionControllerMenu menu
+                && getBlockPos().equals(menu.getContentPos())
+                && level.dimension().location().toString().equals(menu.getContentDimension())
+                && Objects.equals(subLevelId, menu.getContentSubLevelId());
+        if(!editor) editor = DiagnosticTabletRemoteSessions.resolve(player, getBlockPos(), subLevelId,
+                AdvancedContraptionControllerBlockEntity.class) == this;
+        boolean wornHud = !editor && (level.dimension().equals(player.level().dimension()) || dimensionalControlActive())
+                && ControllerRuntimeObserver.hasPairedGoggles(player, gogglesTrackerPairs.keySet())
+                && ControllerRuntimeObserver.hasBoundGoggles(player, getBlockPos(), subLevelId);
+        if(!editor && !wornHud) return false;
         var destination = com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.resolve(this, reference.dimension().toString());
-        if(destination == null || reference.resolve(destination) == null) return false;
-        boolean linked = getAssignableTargets().stream().anyMatch(target -> {
+        if(destination == null || reference.resolve(destination) == null
+                || !com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player,
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.root(destination), reference.subLevelId(), reference.blockPos())) return false;
+        if(wornHud) return AdvancedHudCameraSource.hasVisibleHudCamera(this, activeGraph,
+                graphRuntime.playerHudValues(player.getUUID()).inputs(), reference);
+        return getAssignableTargets().stream().anyMatch(target -> {
             String dimension = target.dimension().isBlank() ? getLevel().dimension().location().toString() : target.dimension();
             if(!dimension.equals(reference.dimension().toString()) || !Objects.equals(target.subLevelId(), reference.subLevelId())) return false;
             return reference.blockPos().equals(target.blockPos()) || ContraptionNetworkLinkerData.isFaceProxyId(target.nodeId())
                     && ContraptionNetworkLinkerData.faceOptionsForNode(target).stream().anyMatch(face ->
                     reference.blockPos().equals(target.blockPos().relative(face.face().getOpposite())));
         });
-        return linked && com.rieno.gadgetsandgizmos.lib.access.WorldAccessPolicy.canAccessLocal(player,
-                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.root(destination), reference.subLevelId(), reference.blockPos());
     }
 
     @Override public boolean dimensionalControlActive(){
@@ -2370,7 +2457,8 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         }
         com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.track(this,
                 // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_16
-                SmartContainerManifest::linkedStorage, SmartContainerManifest::storageSubLevels);
+                SmartContainerManifest::linkedStorage, SmartContainerManifest::storageSubLevels,
+                SmartContainerManifest::storageNetworkEnabled, SmartContainerManifest::storagePartitions);
                 // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_16
         super.tick();
         if(level != null && !level.isClientSide && !isRemoved()) scmLogistics.tick();
@@ -2501,7 +2589,7 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
 
     @Override
     public void onLoad(){
-        computeTearingDown = false; computeClusterTick = Long.MIN_VALUE; computeBudget.resume();
+        computeTearingDown = false; computeClusterTick = Long.MIN_VALUE; clusterTargetTick = Long.MIN_VALUE; computeBudget.resume();
         super.onLoad();
         com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.register(this);
         com.rieno.gadgetsandgizmos.lib.view.BlockShapeInteractionTarget.register(this);
@@ -2540,7 +2628,8 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
 
     private List<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link> computeModuleLinks(){
         var links = new ArrayList<com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link>();
-        for(var target : getLinkedTargets()){
+        // Seed hardware discovery from controller-owned media, avoiding a cluster/media discovery cycle.
+        for(var target : getDirectLinkedTargets()){
             if(!target.dimension().isBlank() && !target.dimension().equals(level.dimension().location().toString())) continue;
             if(target.scope().usesFaces()){
                 for(var face : target.faces()) links.add(new com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.Link(
@@ -2622,23 +2711,16 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         return true;
     }
 
-    // Check if this ACC is physically mounted on an SCM. The broader runtime
-    // attachment check intentionally accepts an ACC Display Slab for legacy
-    // control/display behaviour; the dedicated SCM editor must only appear
-    // when the controller is actually on a Ship Control Module.
-    public boolean isMountedOnShipControlModule() {
-        if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.controlModuleBelow(this,
-                getBlockState().getValue(AnalogueContraptionControllerBlock.FACING) == Direction.UP, MAX_MOUNTED_COMPUTE_MODULES) != null) return true;
-        if(getEmbeddedBlockState() != null && getEmbeddedBlockState().getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount) return true;
-        Level level = getLevel();
-        if(level == null) return false;
-        for(Direction direction : Direction.values()){
-            BlockState mounted = level.getBlockState(getBlockPos().relative(direction));
-            if(mounted.getBlock() instanceof com.rieno.gadgetsandgizmos.lib.control.ControlModuleMount module
-                    && module.supportsComputer(mounted,
-                    getBlockState().getValue(AnalogueContraptionControllerBlock.FACING), direction)) return true;
-        }
-        return false;
+    public com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.State shipControlAttachment(){
+        if(level != null && level.isClientSide && syncedScmAttachment != null) return syncedScmAttachment;
+        Direction normal = getBlockState().getValue(AnalogueContraptionControllerBlock.FACING);
+        return com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.resolve(
+                this, normal == Direction.UP, normal, MAX_MOUNTED_COMPUTE_MODULES);
+    }
+
+    public boolean isMountedOnShipControlModule(){
+        return shipControlAttachment()
+                == com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.State.SUPPORTED;
     }
 
     public @Nullable UUID shipPermissionPlacerId(){ return shipPermissionPlacerId; }
@@ -3331,6 +3413,11 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
         return shipControlRuntime.executeApproachSpline(id, values, text, controls, captureAtEntry, corridorId);
     }
 
+    com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture.Observation tickShipDockCapture(
+            String id, ShipDockRegistry.Dock dock, int index, UUID owner, double percentage, double speed){
+        return shipControlRuntime.tickDockCapture(id, dock, index, owner, percentage, speed);
+    }
+
     boolean prepareShipDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx){
         return shipControlRuntime.prepareDockManeuver(dock, connectorIdx);
     }
@@ -3407,6 +3494,8 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     }
 
     // Get the ship control graph value
+    boolean shippingControlsMovement(){ return shippingScheduleRuntime.controlsMovement(); }
+
     public AdvancedGraphDocument.Value getShipControlGraphValue(String port) {
         if (port != null && port.startsWith("shipping_")) {
             return shippingScheduleRuntime.graphValue(port);
@@ -4853,7 +4942,8 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
     @Override
     protected boolean hasControllerConfiguration(){
         loadLuaLibrary();
-        return !luaLibrary.isEmpty() || super.hasControllerConfiguration() || hasGraphContent(draftGraph)
+        return !luaLibrary.isEmpty() || !storageNetworkSettings.groups().isEmpty() || !ignoredStorageNetworkGroups.isEmpty()
+                || super.hasControllerConfiguration() || hasGraphContent(draftGraph)
                 || hasGraphContent(activeGraph) || hasGraphContent(shippingScheduleDraftGraph)
                 || hasGraphContent(shippingScheduleActiveGraph)
                 || !controllerStoredTargets.targets().isEmpty() || !controllerStoredTargets.areas().isEmpty();
@@ -4928,6 +5018,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
 
     // Bind this controller identity to one shared graph name. An existing alias supplies its graph.
     public boolean renameGraphAlias(String requestedAlias) {
+        if(!isControllerDataAvailable()) return false;
         Level level = getLevel();
         if (level == null || level.isClientSide || requestedAlias == null
                 || requestedAlias.strip().length() > 64) return false;
@@ -4965,6 +5056,7 @@ this instanceof PortableAdvancedContraptionControllerBlockEntity
 
     // Pick up edits made by another controller, including after a chunk reload.
     private void syncGraphAlias() {
+        if(!isControllerDataAvailable()) return;
         Level level = getLevel();
         if (level == null || level.isClientSide || controllerManifestId().isBlank()) return;
         ControllerSqliteStore.ControllerAliasGraph shared =
@@ -6032,22 +6124,22 @@ if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.Controlle
         if (wearer == null) {
             return GogglesTrackingSnapshot.unavailable();
         }
-        Vector3d feet = Sable.HELPER.getFeetPos(wearer, 0.0F);
-        Object subLevel = SimulatedHelper.getEntityTrackingSubLevel(wearer);
-        UUID subLevelId = SimulatedHelper.getSubLevelId(subLevel);
+        Vec3 feet = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldPosition(wearer,
+                com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.feetPosition(wearer));
+        UUID subLevelId = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.trackingId(wearer);
         String wearerType = wearer instanceof Player ? "player"
 // Consumer integration: addon_AdvancedContraptionControllerBlockEntity_21
 : wearer instanceof PlayerMannequinEntity ? "mannequin"
 // End consumer integration: addon_AdvancedContraptionControllerBlockEntity_21
 
                 : wearer instanceof ArmorStand ? "armor_stand" : "entity";
-        Vec3 facing = wearer.getLookAngle();
+        Vec3 facing = com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.toWorldDirection(wearer, wearer.getLookAngle());
         double range = wearer instanceof Player player ? Math.max(player.blockInteractionRange(), 8.0D) : 8.0D;
         Map<String, GraphValue> telemetry = EntityTelemetryApi.sample(wearer, trackingOrigin(),
                 trackingForward(), trackingUp(), getLevel().dimension().location().toString(), range);
         AdvancedGraphDocument.Value lookingAt = telemetry.get("looking_at_block").asBoolean()
                 ? GraphRuntime.fromLibraryValue(telemetry.get("look_block_position")) : emptyTrackingVector();
-        return new GogglesTrackingSnapshot(true, new Vec3(feet.x, feet.y, feet.z),
+        return new GogglesTrackingSnapshot(true, feet,
                 wearer.level().dimension().location().toString(),
                 subLevelId == null ? "" : subLevelId.toString(), wearerType,
                 wearer.getDisplayName().getString(), wearer.getUUID().toString(),
@@ -9808,7 +9900,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
 
     // Reconcile the graph targets
     private boolean reconcileGraphTargets(AdvancedGraphDocument graph) {
-        if(getStoredLinker().isEmpty() && controllerStoredTargets.targets().isEmpty() && !editingStoredTargets) return false;
+        if(getStoredLinker().isEmpty() && controllerStoredTargets.targets().isEmpty() && !editingStoredTargets && !clusterMediaObserved) return false;
         List<ControllerDiscoveryNode> linkerTargets = graphLinkerTargets(getLinkedTargets());
         boolean changed = false;
         for (AdvancedGraphDocument.Node node : graphNodesIncludingFunctions(graph)) {
@@ -10041,11 +10133,20 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     }
 
     // Keep controller-owned copies available when the removable linker is absent
+    @Override protected CompoundTag retainedLinkerBindings(){ return controllerStoredTargets.snapshot(); }
+
     public CompoundTag getStoredTargetSnapshot(){
         return controllerStoredTargets.snapshot();
     }
 
     public List<ContraptionNetworkLinkerData.LinkedTarget> getLinkedTargets(){
+        var direct = getDirectLinkedTargets();
+        refreshClusterTargetMedia();
+        return allLinkedTargetCache.get(direct, clusterTargetMedia.revision(),
+                () -> ControllerStoredTargets.merge(direct, clusterTargetMedia.snapshot()));
+    }
+
+    private List<ContraptionNetworkLinkerData.LinkedTarget> getDirectLinkedTargets(){
         ItemStack linker = getActiveStoredLinker();
         List<ContraptionNetworkLinkerData.LinkedTarget> targets = linker.isEmpty() ? List.of() : ContraptionNetworkLinkerData.readTargets(linker);
         if(linkedTargetSource != targets){ linkedTargetSource = targets; linkedTargetRevision++; }
@@ -10060,9 +10161,37 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     }
 
     public List<ContraptionNetworkLinkerData.LinkedArea> getLinkedAreas(){
-        return com.rieno.gadgetsandgizmos.lib.discovery.TargetBindingCopies.merge(
+        refreshClusterTargetMedia();
+        var direct = com.rieno.gadgetsandgizmos.lib.discovery.TargetBindingCopies.merge(
                 controllerStoredTargets.areas(), ContraptionNetworkLinkerData.readAreas(getActiveStoredLinker()),
                 ContraptionNetworkLinkerData.LinkedArea::id, (saved, incoming) -> saved);
+        return com.rieno.gadgetsandgizmos.lib.discovery.TargetBindingCopies.merge(
+                direct, clusterAreaMedia.snapshot(),
+                ContraptionNetworkLinkerData.LinkedArea::id, (saved, incoming) -> saved);
+    }
+
+    private void refreshClusterTargetMedia(){
+        if(level == null || clusterTargetTick == level.getGameTime()) return;
+        if(!level.isClientSide && level.getServer() != null && !level.getServer().isSameThread()) return;
+        clusterTargetTick = level.getGameTime();
+        long targets = clusterTargetMedia.revision(), areas = clusterAreaMedia.revision();
+        var modules = getComputeModules();
+        clusterTargetMedia.read(modules);
+        clusterAreaMedia.read(modules);
+        clusterMediaObserved |= clusterTargetMedia.hasMedia() || clusterAreaMedia.hasMedia();
+        if(!level.isClientSide && (targets != clusterTargetMedia.revision() || areas != clusterAreaMedia.revision())) clusterTargetStateDirty = true;
+    }
+
+    private void syncClusterTargetSnapshots(){
+        if(level == null || level.isClientSide || level.getServer() == null) return;
+        var media = com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia.stacks(getComputeModules());
+        for(ServerPlayer player : level.getServer().getPlayerList().getPlayers()){
+            if(!(player.containerMenu instanceof AnalogueContraptionControllerMenu menu)
+                    || !getBlockPos().equals(menu.getContentPos())
+                    || !level.dimension().location().toString().equals(menu.getContentDimension())
+                    || !Objects.equals(SimulatedHelper.getContainingSubLevelId(this), menu.getContentSubLevelId())) continue;
+            for(ItemStack stack : media) ContraptionNetworkLinkerSnapshotPayload.sendIfChanged(player, stack);
+        }
     }
 
     @Override
@@ -10075,8 +10204,13 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         if(level == null || level.isClientSide || linker.isEmpty()
                 || !ContraptionNetworkLinkerData.readAuthoritativeTargets(linker).authoritative()) return false;
         if(pull){
-            if(controllerStoredTargets.pull(linker)) storedTargetsChanged();
+            var incomingGroups = SmartStorageNetworks.groups(linker, false);
+            try{ storageNetworkSettings.merge(incomingGroups); }catch(IllegalArgumentException ex){ return false; }
+            incomingGroups.groups().forEach(group -> ignoredStorageNetworkGroups.remove(group.id())); storageNetworkRevision++;
+            controllerStoredTargets.pull(linker); storedTargetsChanged();
         }else{
+            CompoundTag root = ContraptionNetworkLinkerData.storageRootSnapshot(linker, false);
+            root.put(SmartStorageNetworks.TAG, storageNetworkGroups().toTag()); ContraptionNetworkLinkerData.writeRoot(linker, root);
             controllerStoredTargets.push(linker);
             ContraptionNetworkLinkerData.ensureClientSnapshot(linker);
             onTrackedLinkerDataUpdated();
@@ -10129,11 +10263,12 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         graphTargetAccessCacheTick = Long.MIN_VALUE;
         invalidateWorkerRoutinePlans();
         for(AdvancedGraphDocument.Node node : graphNodesIncludingFunctions(activeGraph)){
-            if(hasUnavailableLinkerGraphTarget(node, linker.isEmpty() && controllerStoredTargets.targets().isEmpty())){
+            if(hasUnavailableLinkerGraphTarget(node, linker.isEmpty() && controllerStoredTargets.targets().isEmpty() && getLinkedTargets().isEmpty())){
                 clearGraphTargetSignals(node);
             }
         }
         if(linker.isEmpty()){
+            reconcileGraphTargets(); refreshDataPorts(draftGraph); refreshDataPorts(activeGraph);
             applyGraphBindings(activeGraph);
             graphRuntime.compile(activeGraph);
             queueGraphBindingSync();
@@ -11135,6 +11270,10 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
 
     // Write the shared controller fields without building discarded client graph tags
     private void writeAdditionalControllerData(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket){
+        CompoundTag networkSettings = storageNetworkSettings.toTag(); ListTag ignoredGroups = new ListTag();
+        ignoredStorageNetworkGroups.forEach(id -> ignoredGroups.add(net.minecraft.nbt.StringTag.valueOf(id))); networkSettings.put("IgnoredGroups", ignoredGroups);
+        tag.put(SmartStorageNetworks.TAG, networkSettings); tag.putInt("StorageNetworkRevision", storageNetworkRevision);
+        if(clientPacket) tag.putBoolean("StorageNetworkInstalled", SmartStorageNetworks.installed(this));
         tag.put("ControllerStoredTargets", controllerStoredTargets.snapshot());
         if(!clientPacket){
             tag.put("AdvancedDraftGraph", graphCollaboration == null ? draftGraph.toTag() : graphCollaboration.snapshot(draftGraph.revision()));
@@ -11311,6 +11450,9 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     @Override
     protected void readAdditionalControllerManifestData(CompoundTag tag, HolderLookup.Provider provider,
                                                         String manifestKind) {
+        storageNetworkSettings.read(tag.getCompound(SmartStorageNetworks.TAG)); storageNetworkRevision = tag.getInt("StorageNetworkRevision");
+        ignoredStorageNetworkGroups.clear(); tag.getCompound(SmartStorageNetworks.TAG).getList("IgnoredGroups", Tag.TAG_STRING).forEach(value -> ignoredStorageNetworkGroups.add(value.getAsString()));
+        if(readingClientUpdatePacket) clientStorageNetworkInstalled = tag.getBoolean("StorageNetworkInstalled");
         controllerStoredTargets.read(tag.getCompound("ControllerStoredTargets"));
         plotPoints.clear();
         if (tag.contains("PlotPoints")) {
@@ -11406,7 +11548,9 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     // Write the advanced contraption controller
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
+        tag.putBoolean("XaeroVisible", xaeroMapVisible);
         super.write(tag, provider, clientPacket);
+        if(!isControllerDataAvailable()) return;
         if(clientPacket) com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.writeContext(this, tag);
         tag.put(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG, hologramPlanes.copy());
         tag.put("DisplayLinkInbox", displayLinkInbox.save());
@@ -11417,6 +11561,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         tag.remove("ShipLogisticsRuns");
         tag.remove("WirelessStockEndpoints");
         if (clientPacket) {
+            tag.putString("ScmAttachment", shipControlAttachment().name());
             tag.putInt("ScmFuelPermille", lastScmFuelPermille);
             tag.putBoolean("HasHologramWidgets", graphRuntime.presentationNodes().stream()
                     .anyMatch(node -> "acc_hologram_widget".equals(node.type())));
@@ -11444,6 +11589,19 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
     // Read the advanced contraption controller
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
+        if (!clientPacket || tag.contains("XaeroVisible") || tag.contains("ExtraUtilitiesXaeroVisible")) {
+            xaeroMapVisible = tag.contains("XaeroVisible") ? tag.getBoolean("XaeroVisible")
+                    : !tag.contains("ExtraUtilitiesXaeroVisible") || tag.getBoolean("ExtraUtilitiesXaeroVisible");
+        }
+        try{ readAdvancedControllerData(tag, provider, clientPacket); }
+        catch(RuntimeException | LinkageError ex){ preserveControllerReadFailure(tag, ex); }
+    }
+
+    private void readAdvancedControllerData(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket){
+        if(clientPacket && tag.contains("ScmAttachment", Tag.TAG_STRING)){
+            try{ syncedScmAttachment = com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.State.valueOf(tag.getString("ScmAttachment")); }
+            catch(IllegalArgumentException ignored){ syncedScmAttachment = null; }
+        }else if(!clientPacket) syncedScmAttachment = null;
         if(clientPacket && tag.contains("ScmFuelPermille")) clientScmFuelPermille = Math.clamp(tag.getInt("ScmFuelPermille"), -1, 1000);
         if(tag.contains(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG, Tag.TAG_COMPOUND)){
             hologramPlanes = tag.getCompound(com.rieno.gadgetsandgizmos.lib.display.HologramPlane.TAG).copy();
@@ -11459,6 +11617,7 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
         try {
             displayLinkInbox.load(tag.getList("DisplayLinkInbox", Tag.TAG_COMPOUND));
             super.read(tag, provider, clientPacket);
+            if(!isControllerDataAvailable()) return;
             if(clientPacket) com.rieno.gadgetsandgizmos.compat.letitwalk.LetItWalkSupport.readContext(this, tag);
             com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlCompatibility.load(this, tag.getCompound("FlightControl"));
         } finally {
@@ -11554,6 +11713,8 @@ if (CTBlockEntities.THRUSTER_BEARING != null && blockEntity instanceof ThrusterB
                     shippingScheduleActiveGraph);
             ItemStack linker = getStoredLinker();
             ContraptionNetworkLinkerSnapshotPayload.sendIfChanged(serverPlayer, linker);
+            for(ItemStack media : com.rieno.gadgetsandgizmos.lib.control.ComputeTargetMedia.stacks(getComputeModules()))
+                ContraptionNetworkLinkerSnapshotPayload.sendIfChanged(serverPlayer, media);
         }
         return new AdvancedContraptionControllerMenu(containerId, playerInventory, this);
     }

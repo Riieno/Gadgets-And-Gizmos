@@ -28,6 +28,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -195,14 +196,14 @@ public final class DiagnosticTabletScmActions {
         return switch (action.actionId()) {
             case "initialize" -> command(player, controller, "ship_initialize", Map.of(), Map.of());
             case "hover" -> command(player, controller, "ship_hover", Map.of("strength", 1.0D), Map.of());
-            case "dock" -> command(player, controller, "ship_dock", Map.of(), Map.of());
+            case "dock" -> movementResult("ship_dock", TabletShipMovement.dock(player, controller, val));
             case "manual_control" -> {
                 DiagnosticTabletRemoteSessions.authorize(player, controller);
                 PacketDistributor.sendToPlayer(player, new DiagnosticTabletRemoteOpenPayload(
                         "interact", controller.getBlockPos(), SimulatedHelper.getContainingSubLevelId(controller)));
                 yield success(Component.translatable("createthrusters.text.manual_ship_control_started"));
             }
-            case "follow" -> navigate(controller, ctx, val);
+            case "follow" -> navigate(controller, ctx, val, true);
             case "climb" -> climb(player, controller, val);
             case "stop", "ground" -> command(player, controller, "ship_stop", Map.of(), Map.of());
             case "push_configured" -> pushConfigured(player, ctx, controller, val);
@@ -212,14 +213,14 @@ public final class DiagnosticTabletScmActions {
                     ? success(Component.translatable("createthrusters.text.shipping_schedule_opened"))
                     : failure(Component.translatable("createthrusters.text.a_live_pilot_with_a_shipping_schedule_is_required"));
             case "request_items" -> sendControllerEvent(controller, action.actionId(), val);
-            case "route" -> navigate(controller, ctx, val);
+            case "route" -> navigate(controller, ctx, val, false);
             case "metrics" -> metrics(controller);
             case "add_waypoint" -> saveTarget(ctx, "waypoint", val, Component.translatable("createthrusters.text.waypoint_saved"));
             case "remove_waypoint" -> DiagnosticTabletAppStorage.removeWorkspaceTarget(
                     player.server, ctx.sourceTabletId(), DiagnosticTabletData.appId("scm"),
                     "waypoint", val)
                     ? success(Component.translatable("createthrusters.text.waypoint_removed")) : failure(Component.translatable("createthrusters.text.waypoint_not_found"));
-            case "navigate" -> navigate(controller, ctx, val);
+            case "navigate" -> navigate(controller, ctx, val, false);
             default -> sendControllerEvent(controller, action.actionId(), val);
         };
     }
@@ -230,10 +231,9 @@ public final class DiagnosticTabletScmActions {
                                                      String val) {
         try {
             double y = Double.parseDouble(val.strip());
-            return command(player, controller, "ship_navigate", Map.of(
-                    "x", controller.getShipControlGraphValue("x").asNumber(), "y", y,
-                    "z", controller.getShipControlGraphValue("z").asNumber(),
-                    "speed", 1.0D, "speed_fraction", 1.0D, "tolerance", 0.75D, "avoid_collisions", 1.0D), Map.of());
+            if(!Double.isFinite(y)) throw new NumberFormatException();
+            return command(player, controller, "ship_climb", Map.of("y", y,
+                    "speed", 1.0D, "speed_fraction", 1.0D, "avoid_collisions", 1.0D), Map.of());
         } catch (NumberFormatException err) {
             return failure(Component.translatable("createthrusters.text.enter_a_y_level"));
         }
@@ -313,24 +313,30 @@ public final class DiagnosticTabletScmActions {
         return success(Component.translatable("createthrusters.text.1_s_control_response_s_tested_2_s_changed_state", probes.size(), changed));
     }
 
-    // Navigate the diagnostic tablet SCM actions
     private static TabletActionHandler.Result navigate(
-            AdvancedContraptionControllerBlockEntity controller, TabletActionContext ctx,
-            String val) {
+            AdvancedContraptionControllerBlockEntity controller, TabletActionContext ctx, String val, boolean follow){
         ServerPlayer player = ctx.player();
-        Selection destination = parseSelection(val);
-        if (destination == null) {
-            DiagnosticTabletAppStorage.WorkspaceTarget stored =
-                    DiagnosticTabletAppStorage.workspaceTarget(player.server,
-                            ctx.sourceTabletId(), DiagnosticTabletData.appId("scm"),
-                            "waypoint", val);
-            if (stored != null) destination = new Selection(stored.name(), stored.pos());
+        var position = com.rieno.gadgetsandgizmos.lib.navigation.NavigationDestinations.parseCoordinates(val);
+        if(position.isEmpty()){
+            var stored = DiagnosticTabletAppStorage.workspaceTarget(player.server,
+                    ctx.sourceTabletId(), DiagnosticTabletData.appId("scm"), "waypoint", val);
+            if(stored != null) position = java.util.Optional.of(stored.pos().getCenter());
         }
-        if (destination == null) return failure(Component.translatable("createthrusters.text.enter_a_waypoint_name_or_coordinates"));
-        BlockPos pos = destination.pos();
-        return command(player, controller, "ship_navigate", Map.of(
-                "x", pos.getX() + 0.5D, "y", pos.getY() + 0.5D, "z", pos.getZ() + 0.5D,
-                "speed", 1.0D, "speed_fraction", 1.0D, "tolerance", 1.0D, "avoid_collisions", 1.0D), Map.of());
+        if(position.isEmpty()){
+            Selection destination = parseSelection(val);
+            if(destination != null) position = java.util.Optional.of(destination.pos().getCenter());
+        }
+        if(position.isEmpty() && !follow && controller.getLevel() instanceof ServerLevel level){
+            Vec3 origin = new Vec3(controller.getShipControlGraphValue("x").asNumber(),
+                    controller.getShipControlGraphValue("y").asNumber(), controller.getShipControlGraphValue("z").asNumber());
+            position = com.rieno.gadgetsandgizmos.lib.shipping.NamedDockingOperation.findNamed(
+                    ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location()), val,
+                    ShipDockRegistry.Dock::name, dock -> true, dock -> origin.distanceToSqr(dock.approach()))
+                    .map(ShipDockRegistry.Dock::approach);
+        }
+        if(position.isEmpty()) return failure(Component.translatable("createthrusters.text.enter_a_waypoint_name_or_coordinates"));
+        return movementResult(follow ? "ship_follow" : "ship_navigate",
+                TabletShipMovement.navigate(player, controller, position.get(), follow));
     }
 
     // Get the metrics
@@ -347,8 +353,10 @@ public final class DiagnosticTabletScmActions {
     private static TabletActionHandler.Result command(
             ServerPlayer player, AdvancedContraptionControllerBlockEntity controller,
             String command, Map<String, Double> numbers, Map<String, String> text) {
-        boolean accepted = controller.executeShipControlGraphCommand(
-                "tablet_" + player.getUUID() + "_" + command, command, numbers, text);
+        return movementResult(command, TabletShipMovement.command(player, controller, command, numbers, text));
+    }
+
+    static TabletActionHandler.Result movementResult(String command, boolean accepted){
         return accepted ? success(Component.translatable("createthrusters.text.1_s_accepted", commandName(command)))
                 : failure(Component.translatable("createthrusters.text.1_s_was_rejected", commandName(command)));
     }
@@ -361,6 +369,8 @@ public final class DiagnosticTabletScmActions {
             case "ship_dock" -> Component.translatable("createthrusters.text.dock");
             case "ship_stop" -> Component.translatable("createthrusters.navigation_table.button.stop");
             case "ship_navigate" -> Component.translatable("createthrusters.text.navigate");
+            case "ship_follow" -> Component.translatable("createthrusters.text.follow");
+            case "ship_climb" -> Component.translatable("createthrusters.text.climb_to_y");
             default -> Component.literal(command);
         };
     }

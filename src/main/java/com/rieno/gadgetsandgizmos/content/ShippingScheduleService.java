@@ -25,6 +25,7 @@ interface ShippingScheduleService{
     @Nullable Schedule scheduleCopy();
     ItemStack remove();
     boolean hasSchedule();
+    default boolean controlsMovement(){ return false; }
     boolean hasBlazeBurnerPilot();
     boolean requiresControlAfterLoad();
     void detachPilotForSchematicImport();

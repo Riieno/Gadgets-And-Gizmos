@@ -228,7 +228,7 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
         // Check if the item is valid
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker)) {
+            if (!com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.canInstall(stack)) {
                 return false;
             }
             ServerLevel serverLevel = SableLevelApi.serverLevel(level);
@@ -286,6 +286,10 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
     private int ometerOutputSignal;
     // Current controller manifest id
     private String controllerManifestId = "";
+    private @Nullable CompoundTag pendingControllerManifest;
+    private static final String CONTROLLER_RECOVERY_DATA = "ControllerRecoveryData";
+    private boolean controllerDataUnavailable;
+    private long nextControllerRecoveryTick;
     // Current controller manifest revision
     private int controllerManifestRevision;
     // Current controller manifest hash
@@ -463,6 +467,7 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
     @Override
     public void initialize() {
         super.initialize();
+        if(!isControllerDataAvailable()) return;
         com.rieno.gadgetsandgizmos.lib.view.BlockShapeInteractionTarget.register(this);
         if (level != null && !level.isClientSide) {
             if (!finalizePendingControllerSchematicImport()) {
@@ -500,6 +505,7 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
     // Update the analogue contraption controller
     @Override
     public void tick() {
+        if(!tryRestoreControllerData()) return;
         if (!isControllerRuntimeLoaded()) {
             return;
         }
@@ -565,7 +571,28 @@ public class AnalogueContraptionControllerBlockEntity extends com.rieno.gadgetsa
 
     // Check if the controller runtime is loaded
     protected boolean isControllerRuntimeLoaded() {
-        return com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isBlockEntityLoaded(this);
+        return isControllerDataAvailable() && com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces.isBlockEntityLoaded(this);
+    }
+
+    public final boolean isControllerDataAvailable(){ return !controllerDataUnavailable; }
+
+    protected final void preserveControllerReadFailure(CompoundTag saved, Throwable error){
+        pendingControllerManifest = saved.copy();
+        controllerDataUnavailable = true;
+        if(ControllerManifestStore.hasControllerMetadata(saved)) readManifestMeta(saved);
+        com.mojang.logging.LogUtils.getLogger().error("Cannot initialize controller {} at {}; original saved data has been preserved",
+                controllerManifestId, worldPosition, error);
+    }
+
+    // Retry retained references without letting a failed load become a new default program.
+    protected final boolean tryRestoreControllerData(){
+        if(isControllerDataAvailable()) return true;
+        if(level == null || level.isClientSide || pendingControllerManifest == null || level.getGameTime() < nextControllerRecoveryTick) return false;
+        nextControllerRecoveryTick = level.getGameTime() + 100;
+        read(pendingControllerManifest.copy(), level.registryAccess(), false);
+        if(!isControllerDataAvailable()) return false;
+        initialize(); setChanged(); sendData();
+        return true;
     }
 
     // Send the runtime data
@@ -2897,6 +2924,13 @@ if (level == null || level.isClientSide
     public ItemStack prepareControllerDrop(){
         if(destructiveRemovalPending && !retainedControllerDrop.isEmpty()) return retainedControllerDrop.copy();
         retainedControllerDrop = ItemStack.EMPTY;
+        if(pendingControllerManifest != null && level != null && !level.isClientSide){
+            CompoundTag data = pendingControllerManifest.copy();
+            AnalogueContraptionControllerBlockItem.stripEmbeddedSupportData(data);
+            data.put(ControllerPhysicalState.TAG_KEY, new CompoundTag());
+            retainedControllerDrop = BlockEntityItemDrops.create(this, data);
+            return retainedControllerDrop.copy();
+        }
         if(level == null || level.isClientSide || pendingAssemblyBindingRemap
                 || !hasControllerConfiguration()) return ItemStack.EMPTY;
         ControllerManifestStore.ManifestSnapshot snapshot = saveControllerManifest(level.registryAccess());
@@ -3063,6 +3097,7 @@ if (level == null || level.isClientSide
     @Override
     public void writeSafe(CompoundTag tag, HolderLookup.Provider provider){
         super.writeSafe(tag, provider);
+        if(pendingControllerManifest != null){ tag.merge(pendingControllerManifest.copy()); return; }
         CompoundTag physical = new CompoundTag();
         writeControllerPhysicalState(physical, provider);
         tag.put(ControllerPhysicalState.TAG_KEY, physical);
@@ -3101,6 +3136,15 @@ if (level == null || level.isClientSide
                     com.rieno.gadgetsandgizmos.lib.blockentity.EmbeddedBlockEntities.snapshot(child, true));
         }
         tag.put(ControllerPhysicalState.TAG_KEY, physical);
+        if(clientPacket) tag.putBoolean("ControllerDataUnavailable", controllerDataUnavailable);
+        if(controllerDataUnavailable){
+            if(!clientPacket && pendingControllerManifest != null){
+                tag.merge(pendingControllerManifest.copy());
+                if(!pendingControllerManifest.contains(ControllerPhysicalState.TAG_KEY, Tag.TAG_COMPOUND))
+                    tag.put(ControllerPhysicalState.TAG_KEY, physical);
+            }
+            return;
+        }
         SubLevelSchematicSerializationContext schematicContext =
                 (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null);
         if(!clientPacket && pendingControllerSchematicEnvelope != null){
@@ -3119,8 +3163,14 @@ if (level == null || level.isClientSide
             ControllerManifestStore.ManifestSnapshot snapshot = saveControllerManifest(provider);
             if (snapshot != null) {
                 ControllerManifestStore.writeControllerMetadata(tag, snapshot);
-            } else if (controllerManifestId != null && !controllerManifestId.isBlank()) {
-                tag.putString(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID, controllerManifestId);
+            } else {
+                if(controllerManifestId != null && !controllerManifestId.isBlank())
+                    tag.putString(ControllerManifestStore.TAG_CONTROLLER_MANIFEST_ID, controllerManifestId);
+                CompoundTag retained = new CompoundTag();
+                writeControllerBody(retained, provider);
+                writeAdditionalControllerManifestData(retained, provider);
+                try{ tag.putByteArray(CONTROLLER_RECOVERY_DATA, com.rieno.gadgetsandgizmos.lib.nbt.CompressedTagCodec.encode(retained)); }
+                catch(java.io.IOException ex){ throw new IllegalStateException("Refusing to save a controller without its program", ex); }
             }
             return;
         }
@@ -3309,6 +3359,7 @@ if (level == null || level.isClientSide
 
     // Save the controller manifest
     private @Nullable ControllerManifestStore.ManifestSnapshot saveControllerManifest(HolderLookup.Provider provider) {
+        if(!isControllerDataAvailable()) return null;
         CompoundTag manifestData = new CompoundTag();
         writeControllerBody(manifestData, provider);
         writeAdditionalControllerManifestData(manifestData, provider);
@@ -3366,24 +3417,13 @@ if (level == null || level.isClientSide
         if (snapshot == null) {
             return false;
         }
-        applyControllerManifestSnapshot(snapshot);
-        String manifestKind = snapshot.kind();
         CompoundTag physical = new CompoundTag();
         writeControllerPhysicalState(physical, provider);
-        CompoundTag controllerData = snapshot.controllerData();
-        if (!snapshot.draftGraph().isEmpty()) {
-            controllerData.put("AdvancedDraftGraph", snapshot.draftGraph());
-        }
-        if (!snapshot.activeGraph().isEmpty()) {
-            controllerData.put("AdvancedActiveGraph", snapshot.activeGraph());
-        }
-        CompoundTag remappedControllerData = (com.rieno.gadgetsandgizmos.lib.compat.MixinCompatibility.isModLoaded("sable") ? SubLevelSchematicSerializationContext.getCurrentContext() : null) == null
-                ? controllerData
-                : SchematicSubLevelReferenceRemapper.remappedCopy(controllerData);
-        remappedControllerData = ControllerPhysicalState.recoverProgram(remappedControllerData, physical);
-        readControllerBody(remappedControllerData, provider);
-        readAdditionalControllerManifestData(remappedControllerData, provider, manifestKind);
-        invalidateControllerRuntimeProgram();
+        CompoundTag saved = new CompoundTag();
+        ControllerManifestStore.writeControllerMetadata(saved, snapshot);
+        saved.put(ControllerPhysicalState.TAG_KEY, physical);
+        read(saved, provider, false);
+        if(!isControllerDataAvailable()) return false;
         onControllerManifestReloaded();
         return true;
     }
@@ -3429,6 +3469,8 @@ if (level == null || level.isClientSide
 
     // Reset the manifest id
     private void resetManifestId() {
+        pendingControllerManifest = null;
+        controllerDataUnavailable = false;
         controllerManifestId = "";
         controllerManifestRevision = 0;
         controllerManifestHash = "";
@@ -3582,6 +3624,15 @@ if (level == null || level.isClientSide
     // Read the analogue contraption controller
     @Override
     protected void read(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket) {
+        try{ readControllerData(tag, provider, clientPacket); }
+        catch(RuntimeException | LinkageError ex){ preserveControllerReadFailure(tag, ex); }
+    }
+
+    private void readControllerData(CompoundTag tag, HolderLookup.Provider provider, boolean clientPacket){
+        if(clientPacket){
+            controllerDataUnavailable = tag.getBoolean("ControllerDataUnavailable");
+            if(controllerDataUnavailable) return;
+        }
         if(!clientPacket && isVirtual() && (level == null || level.isClientSide)
                 && ControllerManifestStore.hasControllerMetadata(tag)
                 && !tag.contains(ControllerSchematicPayload.BLOCK_ENTITY_TAG, Tag.TAG_COMPOUND))
@@ -3638,9 +3689,22 @@ if (level == null || level.isClientSide
             pendingControllerSchematicPayload = schematicPayload.copy();
             pendingControllerSchematicImport = placedSchematic || schematicPayload.getBoolean(
                     ControllerSchematicPayload.PLACEMENT_PREPARED_TAG);
+        } else if(!clientPacket && tag.contains(CONTROLLER_RECOVERY_DATA, Tag.TAG_BYTE_ARRAY)){
+            readManifestMeta(tag);
+            pendingControllerManifest = tag.copy();
+            controllerDataUnavailable = true;
+            try{ controllerData = com.rieno.gadgetsandgizmos.lib.nbt.CompressedTagCodec.decode(tag.getByteArray(CONTROLLER_RECOVERY_DATA)); }
+            catch(java.io.IOException ex){
+                com.mojang.logging.LogUtils.getLogger().error("Cannot read controller emergency save {}; original data has been preserved", controllerManifestId, ex);
+                return;
+            }
+            manifestKind = controllerManifestKind();
         } else if (!clientPacket && ControllerManifestStore.hasControllerMetadata(tag)) {
             readManifestMeta(tag);
+            pendingControllerManifest = tag.copy();
+            controllerDataUnavailable = true;
             ControllerManifestStore.ManifestSnapshot snapshot = ControllerManifestStore.loadControllerFromMetadata(tag, level);
+            if(snapshot == null) return;
             if (snapshot != null) {
                 applyControllerManifestSnapshot(snapshot);
                 manifestKind = snapshot.kind();
@@ -3656,42 +3720,48 @@ if (level == null || level.isClientSide
             pendingControllerSchematicPayload = null;
             pendingControllerSchematicImport = false;
         }
-        controllerData = schematicPayload == null
-                ? ControllerPhysicalState.readSavedBlock(controllerData, tag)
-                : ControllerPhysicalState.readSchematicBlock(controllerData, tag);
-        // Detached safe-NBT conversion retains the portable payload without constructing its graph runtime.
-        if(isVirtual() && schematicPayload != null){
-            readControllerBody(ControllerPhysicalState.materialData(controllerData), provider);
-            return;
-        }
-        // ------------------------------------REFERENCE REMAP------------------------------------
-        CompoundTag remappedControllerData = schematicPayload != null
-                || schematicContext == null
-                ? controllerData
-                : SchematicSubLevelReferenceRemapper.remappedCopy(controllerData);
-        if (schematicPayload != null
-                && !schematicPayload.contains(
-                ControllerSchematicPayload.LINKER_DATA_TAG, Tag.TAG_COMPOUND)) {
-            remappedControllerData.remove("LinkerSlot");
-        }
-        readControllerBody(remappedControllerData, provider);
-        if (schematicPayload != null
-                && schematicPayload.contains(
-                ControllerSchematicPayload.LINKER_DATA_TAG, Tag.TAG_COMPOUND)) {
-            ItemStack linker = getStoredLinker();
-            if (ContraptionNetworkLinkerData.installSchematicCopy(
-                    linker,
-                    schematicPayload.getCompound(
-                            ControllerSchematicPayload.LINKER_DATA_TAG))) {
-                syncFromInsertedLinker();
+        try{
+            controllerData = schematicPayload == null
+                    ? ControllerPhysicalState.readSavedBlock(controllerData, tag)
+                    : ControllerPhysicalState.readSchematicBlock(controllerData, tag);
+            // Detached safe-NBT conversion retains the portable payload without constructing its graph runtime.
+            if(isVirtual() && schematicPayload != null){
+                readControllerBody(ControllerPhysicalState.materialData(controllerData), provider);
+                return;
             }
-        }
-        // ------------------------------------ADDITIONAL DATA------------------------------------
-        readAdditionalControllerManifestData(remappedControllerData, provider, manifestKind);
-        if (schematicPayload != null) {
-            readAdditionalControllerSchematicPayload(schematicPayload, provider);
-        }
-        invalidateControllerRuntimeProgram();
+            // ------------------------------------REFERENCE REMAP------------------------------------
+            CompoundTag remappedControllerData = schematicPayload != null
+                    || schematicContext == null
+                    ? controllerData
+                    : SchematicSubLevelReferenceRemapper.remappedCopy(controllerData);
+            if (schematicPayload != null
+                    && !schematicPayload.contains(
+                    ControllerSchematicPayload.LINKER_DATA_TAG, Tag.TAG_COMPOUND)) {
+                remappedControllerData.remove("LinkerSlot");
+            }
+            readControllerBody(remappedControllerData, provider);
+            if (schematicPayload != null
+                    && schematicPayload.contains(
+                    ControllerSchematicPayload.LINKER_DATA_TAG, Tag.TAG_COMPOUND)) {
+                ItemStack linker = getStoredLinker();
+                if (ContraptionNetworkLinkerData.installSchematicCopy(
+                        linker,
+                        schematicPayload.getCompound(
+                                ControllerSchematicPayload.LINKER_DATA_TAG))) {
+                    syncFromInsertedLinker();
+                }
+            }
+            // ------------------------------------ADDITIONAL DATA------------------------------------
+            readAdditionalControllerManifestData(remappedControllerData, provider, manifestKind);
+            if (schematicPayload != null) {
+                readAdditionalControllerSchematicPayload(schematicPayload, provider);
+            }
+            invalidateControllerRuntimeProgram();
+            if(!clientPacket){
+                pendingControllerManifest = null;
+                controllerDataUnavailable = false;
+            }
+        }catch(RuntimeException ex){ preserveControllerReadFailure(tag, ex); }
     }
 
     // Let specialised controllers detach runtime identities before loading a copied program
@@ -3938,6 +4008,7 @@ if (level == null || level.isClientSide
 
     // Check if the player can use this
     public boolean canPlayerUse(Player player) {
+        if(!isControllerDataAvailable()) return false;
         if(isVirtual() && level != null && level.isClientSide) return true;
         return level != null
                 && level.getBlockEntity(worldPosition) == this
@@ -4088,6 +4159,8 @@ if (level == null || level.isClientSide
         return ContraptionNetworkLinkerData.toDiscoveryNodes(linker);
     }
 
+    protected CompoundTag retainedLinkerBindings(){ return new CompoundTag(); }
+
     // Sync the inserted linker
     private void syncFromInsertedLinker() {
         // Keep virtual schematic and preview controllers from changing live linker bindings
@@ -4101,7 +4174,16 @@ if (level == null || level.isClientSide
         if (!pendingAssemblyBindingRemap) {
             clearRemovedLinkerOutputs(linker);
         }
-        if (linker.isEmpty()) {
+        CompoundTag effective = retainedLinkerBindings();
+        CompoundTag live = ContraptionNetworkLinkerData.storageRootSnapshot(linker, false);
+        var retainedCustom = ContraptionNetworkLinkerData.readCustomEntryBindings(effective);
+        effective.merge(live);
+        var mergedCustom = com.rieno.gadgetsandgizmos.lib.discovery.TargetBindingCopies.merge(retainedCustom,
+                ContraptionNetworkLinkerData.readCustomEntryBindings(live), tag -> tag.getString("Id"), (saved, incoming) -> incoming);
+        if(!mergedCustom.isEmpty()){
+            ListTag tags = new ListTag(); mergedCustom.forEach(tag -> tags.add(tag.copy())); effective.put("CustomEntryBinds", tags);
+        }
+        if (linker.isEmpty() && effective.isEmpty()) {
             clearLinkerFaceBindings();
             clearLinkerBoundCustomEntries();
             invalidateControllerRuntimeProgram();
@@ -4109,7 +4191,7 @@ if (level == null || level.isClientSide
             return;
         }
 
-        Map<String, ContraptionNetworkLinkerData.ChannelBind> binds = ContraptionNetworkLinkerData.readChannelBindings(linker);
+        Map<String, ContraptionNetworkLinkerData.ChannelBind> binds = ContraptionNetworkLinkerData.readChannelBindings(effective);
         clearLinkerFaceBindings();
         for (String channelId : channels.keySet()) {
             ContraptionNetworkLinkerData.ChannelBind bind = binds.get(channelId);
@@ -4120,10 +4202,10 @@ if (level == null || level.isClientSide
             inputTargets.put(channelId, sanitizeDirectTarget(bind.inputTarget()));
         }
 
-        List<CompoundTag> customBindTags = ContraptionNetworkLinkerData.readCustomEntryBindings(linker);
+        List<CompoundTag> customBindTags = ContraptionNetworkLinkerData.readCustomEntryBindings(effective);
         clearLinkerBoundCustomEntries();
         if (!customBindTags.isEmpty()) {
-            loadLinkerBindings(linker);
+            loadLinkerBindings(effective);
         }
         invalidateControllerRuntimeProgram();
         onInsertedLinkerSynchronized(linker);
@@ -4162,7 +4244,7 @@ if (level == null || level.isClientSide
     }
 
     // Load the linker bindings
-    private void loadLinkerBindings(ItemStack linker) {
+    private void loadLinkerBindings(CompoundTag linker) {
         if (level == null) {
             return;
         }

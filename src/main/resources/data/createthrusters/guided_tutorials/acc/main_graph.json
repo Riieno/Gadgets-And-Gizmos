@@ -12,7 +12,7 @@
     "demo": {
       "items": [
         {
-          "item": "createthrusters:contraption_network_linker",
+          "item": "createthrusters:linker",
           "count": 1,
           "slot": 40
         },
@@ -153,7 +153,7 @@
     {
       "id": "step_fb0ea1ef",
       "title": "Computer Resources",
-      "body": "Resources can be extended by adding a `Compute Module` and filling it with CPU/RAM/SSD upgrades.\n\nYou can stack `Compute Modules` anywhere to form a `Compute Cluster` which can be used by multiple ACC's by adding the cluster to the ACC using the `Contraption Network Linker`.",
+      "body": "Resources can be extended by adding a `Compute Module` and filling it with CPU/RAM/SSD upgrades.\n\nYou can stack `Compute Modules` anywhere to form a `Compute Cluster` which can be used by multiple ACC's by adding the cluster to the ACC using the `Linker`.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [
@@ -781,8 +781,8 @@
     },
     {
       "id": "step_c8f7bb1b",
-      "title": "Linker",
-      "body": "Click here to open the Linker modal.",
+      "title": "Cassette",
+      "body": "Click here to open the Cassette panel.",
       "interaction": "highlighted",
       "advance": "auto",
       "highlights": [
@@ -816,8 +816,8 @@
     },
     {
       "id": "step_8859dd5d",
-      "title": "Linker Modal",
-      "body": "This is the Linker modal where you insert your `Contraption Network Linker` and bind your `Smart Glasses` or `Pilot Hat` for HUD nodes.",
+      "title": "Cassette Panel",
+      "body": "Use this panel to insert your `Cassette` and bind your `Smart Glasses` or `Pilot Hat` for HUD nodes. Existing legacy linkers are also supported.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [],
@@ -873,8 +873,8 @@
     },
     {
       "id": "step_a48c759a",
-      "title": "Linker Slot and binding Goggles",
-      "body": "With a `Contraption Network Linker` inserted into the `Linker` slot, all targets stored in the linker will be availible to the nodes in the node graph.\n\nYou can \"PULL\" the targets out of the linker to copy them to the Computer, this will allow you to remove and re-use the linker.\n\nYou can \"PUSH\" targets from the Computer into a Linker to duplicate them for use in a different Computer.",
+      "title": "Cassette Slot and binding Goggles",
+      "body": "With a `Cassette` inserted into the `Cassette` slot, its stored targets are available to the graph nodes.\\n\\nUse PULL to copy the targets to the controller so the cassette can be removed and reused. Use PUSH to copy controller targets onto the cassette for another controller.\\n\\nRight-click the controller while holding a cassette to insert it into an empty slot. Aim at the visible cassette and right-click to remove it. Legacy linkers still work in this slot.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [
@@ -895,7 +895,7 @@
       "demo": {
         "items": [
           {
-            "item": "createthrusters:contraption_network_linker",
+            "item": "createthrusters:linker",
             "count": 1,
             "slot": 40
           }

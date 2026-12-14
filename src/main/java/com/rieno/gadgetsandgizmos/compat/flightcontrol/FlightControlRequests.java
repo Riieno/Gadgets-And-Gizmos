@@ -107,6 +107,7 @@ public final class FlightControlRequests{
     }
 
     public static boolean allows(BlockEntity component){
+        if(FlightControlIntegration.hostedComponentHost(component) == null) return true;
         var host = COORDINATOR.get();
         if(host == null) host = host(component);
         if(host == null) return true;
@@ -139,7 +140,7 @@ public final class FlightControlRequests{
         if(component instanceof ace.flight.block.MouseFlightControllerBlockEntity mouse){
             var host = host(component);
             var runtime = host == null ? null : FlightControlIntegration.runtime(host);
-            if(runtime == null || !runtime.mouseRequested(mouse)) return Set.of();
+            if(FlightControlIntegration.hostedComponentHost(mouse) != null && (runtime == null || !runtime.mouseRequested(mouse))) return Set.of();
             return Set.of("ship_yaw", "ship_pitch", "ship_roll");
         }
         if(component instanceof ace.flight.block.AttitudeHoldBlockEntity){

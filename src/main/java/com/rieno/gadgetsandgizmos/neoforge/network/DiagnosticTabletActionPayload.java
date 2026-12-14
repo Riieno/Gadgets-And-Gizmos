@@ -131,6 +131,16 @@ public record DiagnosticTabletActionPayload(boolean placed, InteractionHand hand
                     && !com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.contextualOffered(blockTablet, payload.appId())) {
                 return;
             }
+            if(com.rieno.gadgetsandgizmos.content.DiagnosticTabletFriendDatabase.APP.equals(payload.appId())
+                    && "map_tile".equals(payload.actionId())){
+                if(state.app().equals(payload.appId())){
+                    DiagnosticTabletApps.dispatch(player, stack, state,
+                            new TabletAction(payload.appId(), payload.tabId(), "map_tile", Map.of("value", payload.value())),
+                            blockTablet != null, state.tabletId(), blockTablet == null ? null : payload.tabletSubLevelId(),
+                            blockTablet == null ? null : payload.tabletPos());
+                }
+                return;
+            }
             boolean backgroundRefresh = "background_refresh".equals(payload.actionId());
             boolean backgroundMedia = DiagnosticTabletData.appId("media").equals(payload.appId())
                     && java.util.Set.of("background_previous", "background_pause", "background_next").contains(payload.actionId());

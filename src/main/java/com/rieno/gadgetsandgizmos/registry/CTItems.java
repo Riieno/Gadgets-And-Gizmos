@@ -20,6 +20,8 @@ import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockItem
 import com.rieno.gadgetsandgizmos.content.CTTooltipBlockItem;
 import com.rieno.gadgetsandgizmos.content.ClawBlockItem;
 import com.rieno.gadgetsandgizmos.content.ContraptionNetworkLinkerItem;
+import com.rieno.gadgetsandgizmos.content.NetworkLinkerItem;
+import com.rieno.gadgetsandgizmos.content.LinkerCassetteItem;
 import com.rieno.gadgetsandgizmos.content.ConfigurationClipboardItem;
 import com.rieno.gadgetsandgizmos.content.DiagnosticTabletItem;
 import com.rieno.gadgetsandgizmos.content.EntityLauncherItem;
@@ -300,6 +302,8 @@ public final class CTItems {
             CTItems::createPhysicsStaffItem);
     @Nullable
     public static final DeferredItem<ContraptionNetworkLinkerItem> CONTRAPTION_NETWORK_LINKER = AccContentRegistry.NETWORK_LINKER;
+    public static final DeferredItem<NetworkLinkerItem> NETWORK_LINKER = AccContentRegistry.CASSETTE_LINKER;
+    public static final DeferredItem<LinkerCassetteItem> CASSETTE = AccContentRegistry.CASSETTE;
     @Nullable
     public static final DeferredItem<Item> CONFIGURATION_CLIPBOARD = register("configuration_clipboard",
             () -> new ConfigurationClipboardItem(new Item.Properties().stacksTo(1)));

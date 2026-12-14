@@ -3,6 +3,7 @@ package com.rieno.gadgetsandgizmos.mixin;
 import ace.flight.block.MouseFlightControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.compat.flightcontrol.client.FlightControlClient;
 import com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlIntegration;
+import com.rieno.gadgetsandgizmos.compat.flightcontrol.FlightControlRequests;
 import net.minecraft.core.BlockPos;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,7 +41,7 @@ public abstract class FlightControlHostedMouseClientMixin{
 
     @org.spongepowered.asm.mixin.Unique
     private static float createThrusters$scaleMouse(float val){
-        return active != null && FlightControlIntegration.componentHost(active) != null
+        return active != null && FlightControlIntegration.hostedComponentHost(active) != null
                 ? (float) (val * Math.clamp(active.mouseSensitivity / 0.12D, 0.1D, 8.0D)) : val;
     }
 
@@ -55,7 +56,23 @@ public abstract class FlightControlHostedMouseClientMixin{
     @WrapOperation(method = "resolveAircraftFrame", at = @At(value = "INVOKE", target =
             "Lace/flight/block/MouseFlightControllerBlockEntity;getBlockPos()Lnet/minecraft/core/BlockPos;"))
     private static BlockPos createThrusters$aimOrigin(MouseFlightControllerBlockEntity component, Operation<BlockPos> original){
-        var host = FlightControlIntegration.componentHost(component);
+        var host = FlightControlIntegration.hostedComponentHost(component);
         return host == null ? original.call(component) : host.getBlockPos();
+    }
+
+    // Match the native nose reticle and camera reset to the craft frame used by SCM steering.
+    @WrapOperation(method = "resolveAircraftFrame", at = @At(value = "INVOKE", target =
+            "Lace/flight/physics/AttitudeTargetUtil;rotateBodyToWorld(Ljava/lang/Object;Lorg/joml/Vector3d;)Lorg/joml/Vector3d;"))
+    private static org.joml.Vector3d createThrusters$aircraftForward(Object body, org.joml.Vector3d direction,
+            Operation<org.joml.Vector3d> original, MouseFlightControllerBlockEntity controller){
+        return original.call(FlightControlRequests.frame(controller, body), direction);
+    }
+
+    // Earlier Flight Control versions resolve follow-nose aiming through a separate render-pose path.
+    @WrapOperation(method = "resolveAircraftRenderForward", require = 0, at = @At(value = "INVOKE", target =
+            "Lace/flight/physics/AttitudeTargetUtil;rotateRenderBodyToWorld(Ljava/lang/Object;Lorg/joml/Vector3d;)Lorg/joml/Vector3d;"))
+    private static org.joml.Vector3d createThrusters$renderForward(Object body, org.joml.Vector3d direction,
+            Operation<org.joml.Vector3d> original, MouseFlightControllerBlockEntity controller){
+        return original.call(FlightControlRequests.frame(controller, body), direction);
     }
 }

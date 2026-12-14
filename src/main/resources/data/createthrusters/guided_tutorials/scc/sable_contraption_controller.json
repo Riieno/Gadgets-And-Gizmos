@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "title": "Sable Contraption Controller",
+  "title": "Basic Control Computer",
   "screen": "gadgetsngizmos:screen/com/rieno/gadgetsandgizmos/neoforge/client/analoguecontraptioncontrollerconfigscreen",
   "block": "createthrusters:analogue_contraption_controller",
   "trigger": "first_open",
@@ -21,8 +21,8 @@
   "steps": [
     {
       "id": "step_1",
-      "title": "Sable Contraption Controller",
-      "body": "Welcome to the Sable Contraption Controller tutorial.",
+      "title": "Basic Control Computer",
+      "body": "Welcome to the Basic Control Computer tutorial.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [],
@@ -131,8 +131,8 @@
     },
     {
       "id": "step_d3cfaff5",
-      "title": "Linker Slot",
-      "body": "Your `Contraption Network Linker` goes into this slot.\n\nIt must remain inside the controller in order for the targets to be used.\n\n\nYou can remove it to modify the targets.",
+      "title": "Cassette Slot",
+      "body": "Insert a `Cassette` containing targets saved with the `Network Linker`.\\n\\nIt must remain in the controller for its targets to be available. Right-click the controller with a cassette to insert it into an empty slot, or aim at the visible cassette and right-click to remove it.\\n\\nExisting legacy linkers are also supported.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [
@@ -614,7 +614,7 @@
     {
       "id": "step_4c0d940a",
       "title": "Complete",
-      "body": "That concludes the Sable Contraption Controller tutorial.",
+      "body": "That concludes the Basic Control Computer tutorial.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [],

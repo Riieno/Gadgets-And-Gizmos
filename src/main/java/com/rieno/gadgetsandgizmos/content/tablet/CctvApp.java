@@ -14,17 +14,32 @@ import com.rieno.gadgetsandgizmos.lib.text.UserMessageException;
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.content.CameraBlockEntity;
 import com.rieno.gadgetsandgizmos.content.DiagnosticTabletAppStorage;
+import com.rieno.gadgetsandgizmos.content.DiagnosticTabletBlockEntity;
+import com.rieno.gadgetsandgizmos.content.DiagnosticTabletData;
+import com.rieno.gadgetsandgizmos.content.DiagnosticTabletItem;
+import com.rieno.gadgetsandgizmos.lib.tablet.TabletAppAccess;
+import com.rieno.gadgetsandgizmos.lib.tablet.TabletAppPurchaseScope;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletAction;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletActionContext;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletStorageApi;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlInput;
 import com.rieno.gadgetsandgizmos.lib.view.ViewControlSessions;
 import com.rieno.gadgetsandgizmos.lib.view.ViewReference;
+import com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams;
 import com.rieno.gadgetsandgizmos.lib.view.ViewSourceBindings;
+import com.rieno.gadgetsandgizmos.registry.CTFeatureToggles;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 // Bind loaded cameras to a tablet and authorize their individual controls
 final class CctvApp{
@@ -113,7 +128,18 @@ final class CctvApp{
                 return tag;
             });
         }
-        PaidTabletApps.snapshot(ctx, action.appId(), snapshot(ctx, bindings, selected));
+        CompoundTag snapshot = snapshot(ctx, bindings, selected);
+        var sources = new java.util.LinkedHashSet<ViewReference>();
+        for(Tag raw : snapshot.getList("Cameras", Tag.TAG_COMPOUND)){
+            CompoundTag camera = (CompoundTag)raw;
+            if(camera.getBoolean("Available")){
+                var ref = ViewReference.fromTag(camera);
+                if(ref != null) sources.add(ref);
+            }
+        }
+        ViewSceneStreams.authorize(ctx.player(), ctx.sourceTabletId(), sources, new CameraFeedAccess(ctx.sourceTabletId(),
+                ctx.player().level().dimension(), ctx.placed(), ctx.sourceSubLevelId(), ctx.sourceBlockPos()));
+        PaidTabletApps.snapshot(ctx, action.appId(), snapshot);
         return "";
     }
     /*--------------------------------------------------------##---------------------------------------------------------
@@ -154,5 +180,37 @@ final class CctvApp{
     private static ViewSourceBindings.Entry requireBinding(ViewSourceBindings bindings, String key){
         return bindings.entries().stream().filter(entry -> entry.key().equals(key)).findFirst()
                 .orElseThrow(() -> new UserMessageException(Component.translatable("createthrusters.text.this_camera_is_not_bound_to_the_tablet")));
+    }
+
+    // Recheck the live tablet and binding when a visible feed renews between app snapshots.
+    private record CameraFeedAccess(UUID tabletId, ResourceKey<Level> dimension, boolean placed,
+                                    @Nullable UUID subLevel, @Nullable BlockPos pos) implements ViewSceneStreams.Access{
+        @Override public boolean canStreamView(ServerPlayer player, ViewReference reference){
+            var app = PaidTabletApps.CCTV;
+            if(!dimension.equals(player.level().dimension()) || !CTFeatureToggles.isItemEnabled("diagnostic_tablet")
+                    || !hasTablet(player) || !TabletAppAccess.canUse(app, TabletAppPurchaseScope.PLAYER, player.getUUID(), tabletId)
+                    || !TabletStorageApi.storage().installedApps(tabletId).contains(app.id())) return false;
+            var data = DiagnosticTabletAppStorage.data(player.server, tabletId, app.id());
+            for(Tag raw : data.getList("CameraSources", Tag.TAG_COMPOUND)){
+                if(reference.equals(ViewReference.fromTag((CompoundTag)raw))) return true;
+            }
+            return false;
+        }
+
+        private boolean hasTablet(ServerPlayer player){
+            if(!placed) return matches(player.getMainHandItem()) || matches(player.getOffhandItem());
+            if(pos == null || !(SimulatedHelper.findLoadedBlockEntityExact(player.level(), subLevel, pos)
+                    instanceof DiagnosticTabletBlockEntity tablet) || !matches(tablet.state())) return false;
+            var center = SimulatedHelper.toGlobalWorldPosition(tablet, pos.getCenter());
+            return center != null && player.distanceToSqr(center) <= 256.0D;
+        }
+
+        private boolean matches(ItemStack stack){
+            return stack.getItem() instanceof DiagnosticTabletItem && matches(DiagnosticTabletData.read(stack));
+        }
+
+        private boolean matches(DiagnosticTabletData.State state){
+            return tabletId.equals(state.tabletId()) && PaidTabletApps.CCTV.id().equals(state.app());
+        }
     }
 }

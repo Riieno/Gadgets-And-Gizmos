@@ -64,7 +64,7 @@ import com.rieno.gadgetsandgizmos.lib.navigation.CruiseAltitudeEscape;
 import com.rieno.gadgetsandgizmos.lib.navigation.ReactiveCollisionAvoidance;
 import com.rieno.gadgetsandgizmos.lib.navigation.TrafficCoordinator;
 import com.rieno.gadgetsandgizmos.lib.navigation.FleetSnapshot;
-import com.rieno.gadgetsandgizmos.lib.navigation.SurveyNavigation;
+import com.rieno.gadgetsandgizmos.lib.navigation.TerrainFlightNavigation;
 import com.rieno.gadgetsandgizmos.lib.hologram.WorldSurvey;
 import com.rieno.gadgetsandgizmos.lib.hologram.WorldSurveyApi;
 import com.rieno.gadgetsandgizmos.lib.physics.SablePhysicalConnectionApi;
@@ -197,7 +197,11 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 // Map the ship and handle pilot, graph and schedule control
-public final class ShipControlModuleRuntime implements ShipControlService {
+public final class ShipControlModuleRuntime implements ShipControlService, com.rieno.gadgetsandgizmos.content.shipmap.ShipMapSource {
+    @Override public AdvancedContraptionControllerBlockEntity mapController(){ return controller; }
+    @Override public Map<String, ?> mapCommands(){ return activeCommands; }
+    @Override public Set<String> mapCompletedCommands(){ return completedCommands; }
+    @Override public boolean mapManualControl(){ return hasManualControlInputs(); }
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -430,6 +434,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     // Ship control module controller
     private final AdvancedContraptionControllerBlockEntity controller;
     private final NamedShipDockRuntime namedDocking;
+    private final ShipDockCapture dockCapture;
     private final com.rieno.gadgetsandgizmos.lib.shipping.RefuelingDiversion<PendingDockMovement, UUID> fuelDiversion =
             new com.rieno.gadgetsandgizmos.lib.shipping.RefuelingDiversion<>();
     private PendingDockMovement graphTransitRequest;
@@ -578,6 +583,9 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     private @Nullable String steeringDelegatedCommand;
     // Raised cruising altitudes held by blocked flight commands
     private final Map<String, CruiseHold> cruiseHolds = new HashMap<>();
+    private final Map<String, Vec3> cruiseRecoveryOrigins = new HashMap<>();
+    private final Map<String, TerrainFlightNavigation.Guidance> terrainFlightPlans = new HashMap<>();
+    private long terrainFlightPlanTick = Long.MIN_VALUE;
     // Last tick each command passed a head-on ship on its right
     private final Map<String, Long> headOnPassingTicks = new HashMap<>();
     // Next tick each command may search for a cruising altitude again
@@ -814,6 +822,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             new LinkedHashMap<>();
     // Final merged SCM demand retained for the operator brain snapshot.
     private @Nullable TimedAutopilotControlDemand autopilotControlDemand;
+    private @Nullable AutopilotDebugSnapshot.Section autopilotLiftAllocation;
+    private long autopilotLiftAllocationTick = Long.MIN_VALUE;
     private ScmControlTelemetry goggleControlTelemetry = ScmControlTelemetry.IDLE;
     // A connected/live-preview SCM brain node keeps debug capture active without enabling the world overlay.
     private long autopilotGraphDebugRequestedUntil = Long.MIN_VALUE;
@@ -1005,6 +1015,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     public ShipControlModuleRuntime(AdvancedContraptionControllerBlockEntity controller) {
         this.controller = controller;
         this.namedDocking = new NamedShipDockRuntime(controller, this);
+        this.dockCapture = new ShipDockCapture(controller, this);
         LIVE_RUNTIMES.add(this);
     }
 
@@ -1404,12 +1415,16 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                         primary.modeDemand().speedPlan()));
                 sections.add(autopilotControlSection(
                         primary.modeDemand().output()));
+                if(primary.modeDemand().verticalDebug() != null)
+                    sections.add(primary.modeDemand().verticalDebug());
             }
         }
         if (autopilotControlDemand != null
                 && gameTime - autopilotControlDemand.gameTime()
                 <= LIVE_PATHFINDER_DEBUG_STALE_TICKS) {
             sections.add(autopilotFinalDemandSection(autopilotControlDemand));
+            if(autopilotLiftAllocation != null && autopilotLiftAllocationTick == autopilotControlDemand.gameTime())
+                sections.add(autopilotLiftAllocation);
         }
         if(!speedControlBranches.isEmpty()) sections.add(autopilotSpeedOutputsSection());
         if(isControlMode(ScmBuiltinControlModes.IK_ID) && !ikDebugEntries.isEmpty()){
@@ -2349,7 +2364,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         }
         Map<UUID, FleetSnapshot.Telemetry> telemetry = new LinkedHashMap<>();
         Map<UUID, WorldSurvey> surveys = new LinkedHashMap<>();
-        Set<UUID> surveyVehicles = fleet.stream().filter(vehicle -> vehicle.movable() && vehicle.lane() == null)
+        Set<UUID> surveyVehicles = fleet.size() < 2 ? Set.of() : fleet.stream().filter(vehicle -> vehicle.movable() && vehicle.lane() == null)
                 .map(vehicle -> vehicle.participant().vehicleId()).collect(java.util.stream.Collectors.toSet());
         var knownDocks = ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location());
         for(var entry : hosts.entrySet()){
@@ -2374,7 +2389,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                     new FleetSnapshot.Fuel(fuel.ratio(), fuel.remainingTicks(), fuel.infinite()),
                     ctx == null ? Set.of(entry.getKey()) : ctx.excludedSubLevelIds(), runtime.compatibleFuelDocks));
             if(surveyVehicles.contains(entry.getKey()))
-                surveys.put(entry.getKey(), WorldSurveyApi.captureNavigation(level, current.position(), 9));
+                surveys.put(entry.getKey(), WorldSurveyApi.captureTerrain(level, current.position(), 9));
         }
         var scheduler = ShipDockScheduler.get(level.getServer());
         Set<UUID> movedBlockers = new HashSet<>();
@@ -2825,9 +2840,10 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                         query -> hull.worldBoundsAt(query.start(), 0.0D, false),
                         0.0D, SABLE_ROUTE_COLLISION_BUDGET,
                         query -> query.start().distanceToSqr(origin) <= 1.0E-8D);
+                state.obstacleDetourSafety = sableRouteSafety(hull, false);
             }
             SablePathfinder.Validator validator = state.obstacleDetourValidator;
-            SablePathfinder.Safety safety = sableRouteSafety(hull, false);
+            SablePathfinder.Safety safety = state.obstacleDetourSafety;
             try(TickWorkBudget.Slice work = OBSTACLE_DETOUR_WORK_BUDGET.claim(gameTime)){
                 state.queuedObstacleDetour.advancePending((start, end) -> canTranslateDetour(end.subtract(start))
                         ? validator.validate(new SablePathfinder.Query(ctx.level(), start, end, safety,
@@ -3800,10 +3816,12 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     }
 
     public void tick() {
+        com.rieno.gadgetsandgizmos.content.shipmap.ShipMapTracker.track(this);
         simulatedWorkRunning = false;
         Level level = controller.getLevel();
         if(shutdownPrepared || level == null || level.isClientSide || !controller.isControllerRuntimeLoaded()) return;
         if(!pidTuningLoaded) refreshPidTuning();
+        pidController.externalTuning(com.rieno.gadgetsandgizmos.lib.scm.ScmTuningSourceRegistry.sample(controller));
         pidController.beginTick(level.getGameTime());
         if(com.rieno.gadgetsandgizmos.lib.control.ComputeOverclocking.shutdown(controller.getComputeModules())){
             if(!computeThermalShutdown){
@@ -4507,6 +4525,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             completeCommand(stopped);
             return true;
         }
+        if(!isModuleAttached()) return false;
         if ("ship_initialize".equals(nodeType)) {
             return initializeControlModule(
                     commandId, InitializationFilters.fromParameters(parameters),
@@ -4546,6 +4565,21 @@ public final class ShipControlModuleRuntime implements ShipControlService {
         Map<String, String> textValues =
                 textParameters == null ? Map.of() : textParameters;
         String normalizedId = normalizeCommandId(commandId, nodeType);
+        boolean namedDock = "ship_dock".equals(nodeType) && textValues.containsKey("dock");
+        if("ship_dock".equals(nodeType) && !namedDock
+                && (!values.containsKey("x") || !values.containsKey("y") || !values.containsKey("z"))) return false;
+        String dockName = namedDock ? textValues.get("dock").strip() : "";
+        if(namedDock && dockName.isEmpty() && normalizedId.startsWith("tablet_")){
+            dockName = namedDocking.nearestDockName();
+            if(dockName.isEmpty()) return false;
+            textValues = Map.of("dock", dockName);
+        }
+        if(namedDock && !namedDocking.retains(normalizedId, dockName) && namedDocking.resolve(dockName).isEmpty()) return false;
+        if(!normalizedId.startsWith("graph_dock:") && !isScheduleCommand(normalizedId)
+                && (isTranslationTarget(nodeType) || "ship_climb".equals(nodeType))
+                && controller.shippingControlsMovement()){
+            if(!controller.executeShippingScheduleGraphCommand("shipping_pause")) return false;
+        }
         if(!normalizedId.startsWith("graph_dock:") && !isScheduleCommand(normalizedId) && isTrafficTransitType(nodeType)){
             PendingDockMovement request = new PendingDockMovement(normalizedId, nodeType, Map.copyOf(values), Map.copyOf(textValues));
             if(fuelDiversion.active()){
@@ -4568,6 +4602,7 @@ public final class ShipControlModuleRuntime implements ShipControlService {
             PendingDockMovement pending = new PendingDockMovement(normalizedId, nodeType, Map.copyOf(values), Map.copyOf(textValues));
             if(pendingDockMovement != null){ pendingDockMovement = pending; return true; }
             NamedShipDockRuntime.Departure departure = namedDocking.departure(!isScheduleCommand(normalizedId));
+            if(namedDock && departure != null && dockName.equalsIgnoreCase(departure.dock().name().strip())) departure = null;
             if(departure != null && departure.dock().approachPath().configured()){
                 cancelDockDepartureMovement();
                 pendingDockMovement = pending;
@@ -4580,8 +4615,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                 namedDocking.beginDeparture();
             }
         }
-        if("ship_dock".equals(nodeType) && textValues.containsKey("dock")){
-            return namedDocking.start(normalizedId, textValues.get("dock"), values.getOrDefault("speed", 0.35D), submission);
+        if(namedDock){
+            return namedDocking.start(normalizedId, dockName, values.getOrDefault("speed", 0.35D), submission);
         }
         ActiveShipCommand command;
         // -----------------------------------------------------COMMAND BUILD-----------------------------------------------------
@@ -4905,14 +4940,16 @@ public final class ShipControlModuleRuntime implements ShipControlService {
                 targetFacing, dock.connectorUp(), ScmDockingOrientation.ROLL_STEP_DEGREES);
         Quaterniond orientation = SplineConstraintFrame.orientation(targetFacing, targetUp)
                 .mul(SplineConstraintFrame.orientation(facing, up).conjugate()).normalize();
-        return hull.geometry().relativeBoundsAt(anchor, orientation, 0.25D);
+        return SubLevelParticleOcclusion.sideClearanceBounds(
+                hull.geometry().relativeBoundsAt(anchor, orientation, 0), 0.25D, 1.0E-3D);
     }
 
     private List<AABB> approachHull(ShipDockRegistry.Dock dock){
         Telemetry current = telemetry();
         Vec3 anchor = approachAnchor(dock);
         CollisionScanContext ctx = collisionScanContext();
-        if(ctx != null) return cachedShipHullBounds(current.position(), ctx).worldBoundsAt(current.position(), 0.25D)
+        if(ctx != null) return SubLevelParticleOcclusion.sideClearanceBounds(
+                cachedShipHullBounds(current.position(), ctx).worldBoundsAt(current.position(), 0), 0.25D, 1.0E-3D)
                 .stream().map(box -> box.move(anchor.scale(-1))).toList();
         var envelope = controller.getShipEnvelope();
         double radius = envelope == null ? 1 : envelope.horizontalRadius();
@@ -5104,6 +5141,18 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     }
 
     // Retain the arrival crossing and protect the hull's final docking translation
+    @Override public com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture.Observation tickDockCapture(
+            String id, ShipDockRegistry.Dock dock, int index, UUID owner, double percentage, double speed){
+        return dockCapture.tick(id, dock, index, owner, percentage, speed);
+    }
+
+    boolean hasDockCaptureControl(String id){ return activeCommands.containsKey(commandKey(id, "ship_dock")); }
+
+    boolean prepareDockCapture(ShipDockRegistry.Dock dock, int index, UUID owner, double speed){
+        if(dockSlot(dock).equals(maneuverSlot) && maneuverConnectorIdx == index && !departurePrepared && !maneuverBerthReleased) return true;
+        return prepareDockManeuver(dock, index, owner, speed);
+    }
+
     public boolean prepareDockManeuver(ShipDockRegistry.Dock dock, int connectorIdx){
         return prepareDockManeuver(dock, connectorIdx, controller.getShippingSchedulePilotId());
     }
@@ -6266,23 +6315,8 @@ public final class ShipControlModuleRuntime implements ShipControlService {
     }
 
     // Check if this is module attached
-    public boolean isModuleAttached() {
-        if(controller.isMountedOnShipControlModule()) return true;
-        if (CTBlocks.SHIP_CONTROL_MODULE == null) {
-            return false;
-        }
-        var module = CTBlocks.SHIP_CONTROL_MODULE.get();
-        if (controller.getEmbeddedBlockState() != null
-                && controller.getEmbeddedBlockState().is(module)) {
-            return true;
-        }
-        Level level = controller.getLevel();
-        if (level == null) {
-            return false;
-        }
-        BlockState support = level.getBlockState(controller.getBlockPos().below());
-        return support.is(module) || CTBlocks.ACC_DISPLAY_SLAB != null
-                && support.is(CTBlocks.ACC_DISPLAY_SLAB.get());
+    public boolean isModuleAttached(){
+        return controller.isMountedOnShipControlModule();
     }
 
     // Check if this is initializing
@@ -6462,6 +6496,10 @@ public final class ShipControlModuleRuntime implements ShipControlService {
 
     // Get the initialization status
     public String initializationStatus() {
+    if(controller.shipControlAttachment()
+            == com.rieno.gadgetsandgizmos.lib.control.ControlModuleAttachments.State.UNSUPPORTED){
+        return Component.translatable("createthrusters.controller.scm.unsupported_mount").getString();
+    }
         if(resumePoseHoldAfterLoad && !resumePoseHoldStatus.isEmpty()) return resumePoseHoldStatus;
         return status == null ? "" : status;
     }
@@ -11257,6 +11295,18 @@ if (display != null
             driveForce = driveForce.subtract(applied);
             driveTorque = driveTorque.subtract(unit.rootPosition().subtract(liveCenterOfMass).cross(applied));
         }
+        if(autopilotDebugCollectionRequested(levelTime())){
+            autopilotLiftAllocationTick = levelTime();
+            autopilotLiftAllocation = debugSection("Lift allocation (predicted)",
+                    debugEntry("Assembly mass", debugDecimal(dynamics.mass())),
+                    debugEntry("Gravity support Y force",
+                            debugDecimal(rootDirectionToWorld(demand.gravitySupport().physicalForce()).y)),
+                    debugEntry("Requested Y force", debugDecimal(rootDirectionToWorld(physicalFlightForce).y)),
+                    debugEntry("Independent thruster Y force",
+                            debugDecimal(rootDirectionToWorld(physicalFlightForce.subtract(driveForce)).y)),
+                    debugEntry("Allocation residual", debugDecimal(allocation.residual())));
+            invalidateAutopilotDebugSnapshot();
+        }
         applyAccelerationControls(liveMap, demand, topology, driveForce, driveTorque);
         // Scalar Deceleration and Brake controls are applied after every
         // propulsion path and never participate in direction allocation.
@@ -14210,7 +14260,20 @@ if (display != null
                     output.compensateGravity(), output.uprightStabilization(),
                     output.driveDirection(), output.driveStrength());
         }
-        return new ModeControlDemand(output, speedPlan);
+        AutopilotDebugSnapshot.Section verticalDebug = null;
+        if(autopilotDebugCollectionRequested(levelTime())){
+            double upwardAuthority = adaptiveStateModel == null ? 0
+                    : adaptiveStateModel.authority(new Vec3(0, 1, 0), false, true);
+            verticalDebug = debugSection("Vertical target control",
+                    debugEntry("Tracked-point Y", debugDecimal(telemetry.position().y)),
+                    debugEntry("Guidance target Y", debugDecimal(guidance.controlTarget().y)),
+                    debugEntry("Height error", debugDecimal(error.y)),
+                    debugEntry("Relative vertical speed", debugDecimal(relative.velocity().y)),
+                    debugEntry("Y integral", debugDecimal(integral.y)),
+                    debugEntry("Requested vertical acceleration", debugDecimal(output.force().y)),
+                    debugEntry("Spare upward acceleration", debugDecimal(upwardAuthority)));
+        }
+        return new ModeControlDemand(output, speedPlan, verticalDebug);
     }
 
     // Probe one host collision direction for the reusable reactive selector
@@ -15146,6 +15209,12 @@ if (display != null
         if (collisionSpeedLimit + 1.0E-6D < permittedSpeed) {
             permittedSpeed = collisionSpeedLimit;
             limitingFactor = "live collision clearance";
+        }
+        var terrain = terrainFlightPlanTick == controller.getLevel().getGameTime() ? terrainFlightPlans.get(commandKey) : null;
+        if(terrain != null && !guidance.splineMagnetActive() && !coordinated.managed()
+                && terrain.speedLimit() + 1.0E-6D < permittedSpeed){
+            permittedSpeed = terrain.speedLimit();
+            limitingFactor = terrain.complete() ? "terrain climb capability" : "unobserved terrain ahead";
         }
         if(coordinated.action() == TrafficCoordinator.Action.MOVE_ASIDE && collisionSpeedLimit <= 0.05D
                 && coordinated.motion() != null && controller.getLevel().getGameTime() - coordinated.motion().startedTick() > 20L
@@ -19724,22 +19793,40 @@ if (display != null
         return tick != null && controller.getLevel() != null && controller.getLevel().getGameTime() - tick <= 1L;
     }
 
-    // Hold a raised cruising altitude until the destination can be reached directly again
+    // Use the same terrain planner from the main control path and auxiliary guidance queries
+    private @Nullable TerrainFlightNavigation.Guidance terrainFlightPlan(String key, Telemetry current,
+            ActiveShipCommand command, Vec3 target){
+        if(!cruiseTerrainAllowed(command) || !canTranslateDetour(new Vec3(0, 1, 0))
+                || current.position().distanceTo(target) <= Math.max(0, command.tolerance())) return null;
+        var state = navigationPathStates.get(key);
+        if(state != null && state.precomputedScheduleRoute && !state.hasTemporaryRoutePrefix()) return null;
+        var ctx = collisionScanContext();
+        if(ctx == null) return null;
+        ServerLevel server = SableLevelApi.serverLevel(ctx.level());
+        if(server == null) return null;
+        long tick = ctx.level().getGameTime();
+        if(terrainFlightPlanTick != tick){ terrainFlightPlans.clear(); terrainFlightPlanTick = tick; }
+        var cached = terrainFlightPlans.get(key);
+        if(cached != null) return cached;
+        Vec3 position = current.position();
+        HullBounds hull = cachedShipHullBounds(position, ctx);
+        List<AABB> relative = hull.relativeBounds();
+        Vec3 up = new Vec3(0, 1, 0);
+        boolean measured = adaptiveStateModel != null && adaptiveStateModel.available();
+        double climb = measured ? adaptiveStateModel.authority(up, false, true) : NAVIGATION_BRAKING_ACCELERATION;
+        double verticalBraking = measured ? adaptiveStateModel.authority(up, false, false) : NAVIGATION_BRAKING_ACCELERATION;
+        Vec3 horizontal = new Vec3(target.x - position.x, 0, target.z - position.z);
+        var motion = new TerrainFlightNavigation.Motion(current.velocity(), command.targetSpeed(), climb,
+                verticalBraking, navigationBrakingAcceleration(horizontal));
+        double clearance = scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmMinimumCruiseHeight.get() : 20;
+        var plan = WorldSurveyApi.withTerrainHeights(server, heights -> TerrainFlightNavigation.planWithHeights(
+                heights, position, target, relative, motion, clearance, Math.max(8, hull.maximumSpan() * 2)));
+        terrainFlightPlans.put(key, plan);
+        return plan;
+    }
+
+    // Hold a bounded obstacle-recovery altitude until a direct continuation becomes available
     private Vec3 cruiseAltitudeTarget(String commandKey, Telemetry telemetry, ActiveShipCommand command, Vec3 targetPosition){
-        if(cruiseTerrainAllowed(command)){
-            var ctx = collisionScanContext();
-            if(ctx != null){
-                Vec3 position = telemetry.position();
-                var hull = cachedShipHullBounds(position, ctx);
-                ServerLevel server = SableLevelApi.serverLevel(ctx.level());
-                if(server == null) return targetPosition;
-                WorldSurvey survey = WorldSurveyApi.captureNavigation(server, position, 9);
-                targetPosition = SurveyNavigation.cruiseTarget(survey, position, targetPosition,
-                        hull.worldBoundsAt(position, 0).stream().map(box -> box.move(position.scale(-1))).toList(),
-                        scmTuningLoaded() ? com.rieno.gadgetsandgizmos.config.CTConfigs.COMMON.scmMinimumCruiseHeight.get() : 20,
-                        Math.max(8, hull.maximumSpan() * 2));
-            }
-        }
         CruiseHold hold = cruiseHolds.get(commandKey);
         if(hold == null) return targetPosition;
         Vec3 position = telemetry.position();
@@ -19753,6 +19840,7 @@ if (display != null
         }
         if(retarget || !cruiseAltitudeAllowed(command) || near && direct){
             cruiseHolds.remove(commandKey);
+            cruiseRecoveryOrigins.remove(commandKey);
             return targetPosition;
         }
         return new Vec3(targetPosition.x, Math.max(targetPosition.y, hold.altitude()), targetPosition.z);
@@ -19777,10 +19865,17 @@ if (display != null
         if(gameTime < cruiseProbeRetry.getOrDefault(commandKey, Long.MIN_VALUE)) return null;
         cruiseProbeRetry.put(commandKey, gameTime + CRUISE_ALTITUDE_RETRY_TICKS);
         HullBounds hull = cachedShipHullBounds(position, ctx);
+        cruiseRecoveryOrigins.keySet().retainAll(activeCommands.keySet());
+        Vec3 origin = cruiseRecoveryOrigins.computeIfAbsent(commandKey, ignored -> position);
+        if(horizontalDistance(position, targetPosition) < horizontalDistance(origin, targetPosition) - Math.max(8, hull.maximumSpan() * 2)){
+            origin = position;
+            cruiseRecoveryOrigins.put(commandKey, origin);
+        }
+        double remainingClimb = Math.max(0, origin.y + cruiseAltitudeMaxClimb() - position.y);
         double step = Math.max(2.0D, Math.min(8.0D, (hull.maxY - hull.minY) * 0.5D));
         double travel = Math.max(16.0D, hull.maximumSpan() * 4.0D);
         CruiseAltitudeEscape.Plan plan = CruiseAltitudeEscape.find(position, targetPosition,
-                cruiseAltitudeMaxClimb(), step, travel, this::collisionDistance);
+                remainingClimb, step, travel, this::collisionDistance);
         if(!plan.found()) return null;
         cruiseHolds.put(commandKey, new CruiseHold(plan.altitude(), targetPosition,
                 Math.max(8.0D, hull.maximumSpan() * 2.0D)));
@@ -19823,6 +19918,13 @@ if (display != null
         }
         NavigationGuidance coordinated = coordinatedTrafficGuidance(key, telemetry, command);
         if(coordinated != null) return coordinated;
+        if(route == null){
+            var terrain = terrainFlightPlan(key, telemetry, command, target);
+            if(terrain != null && terrain.terrainFollowing()){
+                Vec3 direction = normalize(terrain.target().subtract(telemetry.position()), Vec3.ZERO);
+                return new NavigationGuidance(direction, terrain.target(), 0.6D, false, false, true, direction, true);
+            }
+        }
         if(route == null) return liveNavigationGuidanceUnprotected(key, telemetry, command, target);
         if(controller.getShipControlMode().usesSurfaceNavigation() && !route.captured() && !route.entryAcquired()){
             Telemetry current = telemetry();
@@ -23405,6 +23507,9 @@ if (display != null
         bearingCommands.clear();
         steeringLagKey = "";
         cruiseHolds.clear();
+        cruiseRecoveryOrigins.clear();
+        terrainFlightPlans.clear();
+        terrainFlightPlanTick = Long.MIN_VALUE;
         headOnPassingTicks.clear();
 
         steeringDelegatedCommand = null;
@@ -23947,8 +24052,6 @@ if (display != null
         if(command == null || !command.avoidCollisions()) return false;
         if("ship_dock".equals(command.type()) && ignoreCollisionsDuringDocking()
                 && !command.id().equals("graph_dock:" + departureCommand + ":backout")) return false;
-        if(isDockingAxisApproach(command)
-                && !authoredDockRoutes.containsKey(commandKey(command.id(), command.type()))) return false;
         return ScmCommandRouting.allowsCollisionAvoidance(command.type(), command.avoidCollisions(),
                 hasManualControlInputs());
     }
@@ -28338,7 +28441,8 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
     // scalar Acceleration, Deceleration and Brake group values.
     private record ModeControlDemand(
             ScmControlMode.ControlOutput output,
-            NavigationSpeedPlan speedPlan
+            NavigationSpeedPlan speedPlan,
+            @Nullable AutopilotDebugSnapshot.Section verticalDebug
     ) {
     }
 
@@ -28771,6 +28875,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
         private @Nullable SablePathfinder.QueuedPlan queuedSableRoute;
         private @Nullable ObstacleDetourPlanner.QueuedPlan queuedObstacleDetour;
         private @Nullable SablePathfinder.Validator obstacleDetourValidator;
+        private @Nullable SablePathfinder.Safety obstacleDetourSafety;
         private boolean obstacleDetourQueued;
         private boolean liveObstacleRoute;
         private int obstacleDetourAttempts;
@@ -29079,6 +29184,7 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
             queuedObstacleDetour = null;
             if(obstacleDetourValidator != null) obstacleDetourValidator.release();
             obstacleDetourValidator = null;
+            obstacleDetourSafety = null;
             obstacleDetourBlocker = null;
             obstacleSplineMergeSegment = -1;
             obstacleSplineMergeFraction = 0.0D;
@@ -30525,7 +30631,10 @@ if (blockEntity instanceof ThrusterBlockEntity thruster && originalMode != null)
             @Nullable UUID dockSubLevelId,
             @Nullable ScmAngleControl.Hold angleTarget,
             double speedFraction
-    ) {
+    ) implements com.rieno.gadgetsandgizmos.content.shipmap.ShipMapCommand {
+        @Override public String mapCommandType(){ return type; }
+        @Override public Vec3 mapCommandTarget(){ return targetPosition; }
+        @Override public boolean mapCommandDisabled(){ return disabled(); }
         // Preserve absolute-speed callers and commands saved before percentage navigation
         private ActiveShipCommand(String id, String type, double amount, double strength, double targetY,
                 Vec3 targetPosition, double targetSpeed, double driveThrottle, double tolerance,

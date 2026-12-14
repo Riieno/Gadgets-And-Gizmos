@@ -447,7 +447,7 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
             if (!moveControllerStackTo(sourceStack, 0, Math.min(36, slots.size()), false)) {
                 return ItemStack.EMPTY;
             }
-        } else if (src instanceof ActivePlayerSlot && sourceStack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker) {
+        } else if (src instanceof ActivePlayerSlot && com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.canInstall(sourceStack)) {
             if (linkerIndex < 0) return ItemStack.EMPTY;
             if (!moveControllerStackTo(sourceStack, linkerIndex, linkerIndex + 1, false)) {
                 return ItemStack.EMPTY;
@@ -1323,7 +1323,7 @@ public class AnalogueContraptionControllerMenu extends com.rieno.gadgetsandgizmo
         // Check if this may place
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return stack != null && !stack.isEmpty() && stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.ControllerLinker;
+            return com.rieno.gadgetsandgizmos.lib.control.ControllerLinkers.canInstall(stack);
         }
 
         // Get the max stack size

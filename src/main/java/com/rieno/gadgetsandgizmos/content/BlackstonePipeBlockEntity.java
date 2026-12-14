@@ -1,15 +1,14 @@
 package com.rieno.gadgetsandgizmos.content;
 
 import com.rieno.gadgetsandgizmos.lib.inventory.SharedCapacityFluidTank;
+import com.rieno.gadgetsandgizmos.lib.create.CreatePipeTransport;
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.fluids.FluidPropagator;
 import com.simibubi.create.content.fluids.pipes.SmartFluidPipeBlockEntity;
-import com.simibubi.create.content.fluids.pump.PumpBlock;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.filtering.FilteringBehaviour;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -180,7 +179,7 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
         }
     }
 
-    // Follow a Create pipe line away from the run to the storage at its ends; pumps facing the run feed it instead
+    // Follow passive pipe lines; powered pumps pull through the fluid capability using their own flow rules.
     private static void line(Level level, BlockPos start, Direction entry, Set<IFluidHandler> seen, List<Output> outputs){
         record Node(BlockPos pos, Direction from, List<FilteringBehaviour> gates){}
         Set<BlockPos> visited = new HashSet<>();
@@ -190,10 +189,8 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
         while(!queue.isEmpty() && visited.size() <= MAX_LINE){
             var node = queue.removeFirst();
             var behaviour = FluidPropagator.getPipe(level, node.pos());
-            if(behaviour == null) continue;
+            if(!CreatePipeTransport.allowsPassivePush(behaviour)) continue;
             var state = level.getBlockState(node.pos());
-            Direction pumpFacing = PumpBlock.isPump(state) ? state.getValue(BlockStateProperties.FACING) : null;
-            if(pumpFacing != null && pumpFacing == node.from()) continue;
             List<FilteringBehaviour> gates = node.gates();
             if(behaviour.blockEntity instanceof SmartFluidPipeBlockEntity smart){
                 var filter = BlockEntityBehaviour.get(smart, FilteringBehaviour.TYPE);
@@ -203,7 +200,7 @@ public class BlackstonePipeBlockEntity extends AndesiteCableBlockEntity implemen
                 }
             }
             for(Direction dir : FluidPropagator.getPipeConnections(state, behaviour)){
-                if(dir == node.from() || pumpFacing != null && dir != pumpFacing) continue;
+                if(dir == node.from()) continue;
                 var next = node.pos().relative(dir);
                 if(!level.isLoaded(next) || level.getBlockState(next).getBlock() instanceof AndesiteCableBlock) continue;
                 if(FluidPropagator.getPipe(level, next) != null){

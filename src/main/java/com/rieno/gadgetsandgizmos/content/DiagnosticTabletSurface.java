@@ -10,6 +10,7 @@ package com.rieno.gadgetsandgizmos.content;
 
 import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
 import com.rieno.gadgetsandgizmos.lib.geometry.PlanarSurface;
+import com.rieno.gadgetsandgizmos.lib.geometry.BlockScreenSurfaces;
 import com.rieno.gadgetsandgizmos.lib.geometry.VoxelShapeTransforms;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -137,6 +138,15 @@ public final class DiagnosticTabletSurface {
                 [state.getValue(DiagnosticTabletBlock.HORIZONTAL_FACING).get2DDataValue()];
     }
 
+    // Resolve client model preferences without loading rendering code on the server.
+    public static PlanarSurface screen(BlockState state, net.minecraft.world.level.BlockGetter level){
+        return BlockScreenSurfaces.resolve(state, level, screen(state));
+    }
+
+    public static Quaterniond rotation(BlockState state){
+        return rotation(state.getValue(CTDirectionalBlock.FACING), state.getValue(DiagnosticTabletBlock.HORIZONTAL_FACING));
+    }
+
     // Get the selection and collision shape for the selected model
     public static VoxelShape shape(BlockState state){
         return SHAPES[state.getValue(DiagnosticTabletBlock.VIEW).ordinal()][state.getValue(CTDirectionalBlock.FACING).ordinal()]
@@ -150,7 +160,7 @@ public final class DiagnosticTabletSurface {
         Vec3 pos = Vec3.atLowerCornerOf(tablet.getBlockPos());
         Vec3 start = SimulatedHelper.toContainingLocalPosition(tablet, player.getEyePosition()).subtract(pos);
         Vec3 direction = hit.getLocation().subtract(pos).subtract(start).normalize();
-        return screen(tablet.getBlockState()).intersect(start, start.add(direction.scale(player.blockInteractionRange())));
+        return screen(tablet.getBlockState(), tablet.getLevel()).intersect(start, start.add(direction.scale(player.blockInteractionRange())));
     }
 
     /*--------------------------------------------------------##---------------------------------------------------------

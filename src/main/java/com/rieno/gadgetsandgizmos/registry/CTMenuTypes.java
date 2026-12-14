@@ -9,6 +9,7 @@ package com.rieno.gadgetsandgizmos.registry;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.CreateThrusters;
+import com.rieno.gadgetsandgizmos.content.NetworkLinkerMenu;
 import com.rieno.gadgetsandgizmos.content.AnalogueContraptionControllerMenu;
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu;
 import com.rieno.gadgetsandgizmos.content.AileronBearingMenu;
@@ -103,6 +104,8 @@ public final class CTMenuTypes {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ThrusterDyeMenu>> THRUSTER_DYE = REGISTRAR.register(
             "thruster_dye", () -> IMenuTypeExtension.create(ThrusterDyeMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<NetworkLinkerMenu>> NETWORK_LINKER = REGISTRAR.register(
+            "network_linker", () -> IMenuTypeExtension.create(NetworkLinkerMenu::new));
 
     public static final DeferredHolder<MenuType<?>, MenuType<NavigationTableMenu>> NAVIGATION_TABLE = REGISTRAR.register(
             "navigation_table", () -> IMenuTypeExtension.create(NavigationTableMenu::new));

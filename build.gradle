@@ -121,6 +121,16 @@ def bundledReplaceProperties = [
     library_nested_jar_path: "META-INF/jarjar/${library_mod_id}-${library_mod_version}.jar"
 ]
 
+def mapVisualTest = providers.gradleProperty('map_visual_test').map { it.toBoolean() }.getOrElse(false)
+if (mapVisualTest) {
+    sourceSets {
+        visualTest {
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.runtimeClasspath
+        }
+    }
+}
+
 neoForge {
     version = neoforge_version
 
@@ -132,7 +142,13 @@ neoForge {
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            if (mapVisualTest) sourceSet(sourceSets.visualTest)
         }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods[mod_id]
     }
 
     runs {
@@ -145,6 +161,7 @@ neoForge {
         client {
             client()
             gameDirectory = file('run/client')
+            if (mapVisualTest) systemProperty 'createthrusters.visualOutput', layout.buildDirectory.dir('ship-map-qa').get().asFile.absolutePath
         }
 
         server {
@@ -205,6 +222,14 @@ def validateLocalDependencies = tasks.register('validateLocalDependencies') {
 }
 
 dependencies {
+    compileOnly 'maven.modrinth:xaeros-world-map:SnQ4SoDe'
+    compileOnly files(layout.buildDirectory.file('xaero-api/xaerolib.jar')).builtBy('extractXaeroApi')
+    if (providers.gradleProperty('xaero_runtime').map { it.toBoolean() }.getOrElse(false)) {
+        runtimeOnly 'maven.modrinth:xaeros-world-map:SnQ4SoDe'
+    }
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
     compileModIds.each { id -> compileOnly(modDependency(id)) }
     runtimeModIds.each { id -> runtimeOnly(modDependency(id)) }
     if(flightControlJar.isPresent()){
@@ -229,6 +254,38 @@ dependencies {
     runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
 }
 
+configurations { xaeroApi { transitive = false } }
+dependencies { xaeroApi 'maven.modrinth:xaeros-world-map:SnQ4SoDe' }
+tasks.register('extractXaeroApi') {
+    inputs.files configurations.xaeroApi
+    def output = layout.buildDirectory.file('xaero-api/xaerolib.jar')
+    outputs.file output
+    doLast {
+        new java.util.zip.ZipFile(configurations.xaeroApi.singleFile).withCloseable { archive ->
+            def entry = archive.entries().find { it.name.startsWith('META-INF/jarjar/xaerolib-') && it.name.endsWith('.jar') }
+            if (entry == null) throw new GradleException('Xaero World Map is missing its XaeroLib API')
+            output.get().asFile.parentFile.mkdirs()
+            archive.getInputStream(entry).withCloseable { input ->
+                output.get().asFile.withOutputStream { stream -> input.transferTo(stream) }
+            }
+        }
+    }
+}
+tasks.named('test') {
+    useJUnitPlatform()
+    maxHeapSize = '3G'
+}
+
+// These optional integrations need dependencies outside the pinned unit-test environment.
+configurations.named('testRuntimeClasspath') {
+    ['navigator', 'propulsion', 'synaxis'].each { id ->
+        def dependency = modDependency(id)
+        if(dependency instanceof org.gradle.api.artifacts.ModuleDependency){
+            exclude group: dependency.group, module: dependency.name
+        }
+    }
+}
+
 sourceSets {
     docgen {
         java.srcDir 'src/docgen/java'
@@ -236,6 +293,8 @@ sourceSets {
         runtimeClasspath += output + compileClasspath
     }
 }
+
+apply from: 'gradle/controller-recovery-regression-checks.gradle'
 
 def ccDocsCatalogue = layout.projectDirectory.file(
         'src/main/resources/data/computercraft/lua/rom/modules/main/'

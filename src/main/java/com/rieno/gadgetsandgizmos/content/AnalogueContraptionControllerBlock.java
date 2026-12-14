@@ -344,6 +344,9 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     // Handle analogue contraption controller block use without an item
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if(!controllerDataAvailable(level, pos, player)) return InteractionResult.FAIL;
+        InteractionResult cassette = ControllerCassetteInteraction.interact(level, pos, player, InteractionHand.MAIN_HAND, hit);
+        if(cassette != InteractionResult.PASS) return cassette;
         if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.interact(level, pos, player, InteractionHand.MAIN_HAND, hit)) return InteractionResult.SUCCESS;
         var display = AccDisplayBlock.findDisplay(level, pos);
         if(display != null && hit.getDirection() == display.getBlockState().getValue(AccDisplayBlock.FACING)
@@ -372,6 +375,9 @@ public class AnalogueContraptionControllerBlock extends com.rieno.gadgetsandgizm
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        if(!controllerDataAvailable(level, pos, player)) return ItemInteractionResult.FAIL;
+        InteractionResult cassette = ControllerCassetteInteraction.interact(level, pos, player, hand, hit);
+        if(cassette != InteractionResult.PASS) return cassette == InteractionResult.FAIL ? ItemInteractionResult.FAIL : ItemInteractionResult.SUCCESS;
         if(com.rieno.gadgetsandgizmos.lib.control.UpgradeModuleConnections.interact(level, pos, player, hand, hit)) return ItemInteractionResult.SUCCESS;
 
         if (player.isCrouching() && stack.getItem() instanceof NameTagItem && stack.has(DataComponents.CUSTOM_NAME)) {
@@ -419,6 +425,14 @@ if (stack.getItem() instanceof PortableContraptionControllerItem portable) {
             ct$toggleClientInteractMode(controller);
         }
         return ItemInteractionResult.SUCCESS;
+    }
+
+    private static boolean controllerDataAvailable(Level level, BlockPos pos, Player player){
+        if(!(level.getBlockEntity(pos) instanceof AnalogueContraptionControllerBlockEntity controller)
+                || controller.isControllerDataAvailable()) return true;
+        if(!level.isClientSide) player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                "createthrusters.controller.data_unavailable"), true);
+        return false;
     }
 
     // Handle block placement

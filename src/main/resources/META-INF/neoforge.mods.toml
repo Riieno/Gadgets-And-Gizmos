@@ -30,6 +30,13 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
+modId="xaeroworldmap"
+type="optional"
+versionRange="[1.47.0,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.${mod_id}]]
 modId="create"
 type="required"
 versionRange="[6.0.10,)"

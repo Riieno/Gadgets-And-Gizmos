@@ -109,6 +109,12 @@ public class AnalogueContraptionControllerRenderer implements BlockEntityRendere
         }
         renderEmbeddedBlock(be, ms, bufferSource, light, overlay);
 
+        ms.pushPose();
+        try{
+            applyFacing(ms, state);
+            ControllerCassetteRenderer.render(be, ms, bufferSource, light, overlay);
+        }finally{ ms.popPose(); }
+
         if(!state.getValue(AnalogueContraptionControllerBlock.EMBEDDED_SLAB)) return;
         ms.pushPose();
         applyFacing(ms, state);

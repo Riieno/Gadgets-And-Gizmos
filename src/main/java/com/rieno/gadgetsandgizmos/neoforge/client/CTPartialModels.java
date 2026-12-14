@@ -24,6 +24,7 @@ public final class CTPartialModels {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     public static final PartialModel PHYSICS_STAFF_CORE_GLOW = item("physics_staff/core_glow");
+    // Container attachments always use the original model, independently of the tablet model switch.
     public static final PartialModel SMART_CONTAINER_TABLET = block("diagnostic_tablet");
     public static final PartialModel CAMERA_STAND = block("camera/contraption_camera_stand");
     public static final PartialModel CAMERA_HEAD = block("camera/contraption_camera");

@@ -8,24 +8,10 @@ package com.rieno.gadgetsandgizmos.neoforge.client;
 
 ------------------------------------------------------------##-----------------------------------------------------*/
 
-import com.mojang.logging.LogUtils;
-import org.slf4j.Logger;
+import com.rieno.gadgetsandgizmos.lib.client.compat.FtbLibraryScreens;
 
-import java.lang.reflect.Method;
-
-// Handle FTB Library screen input
+// Select addon screens that must not acquire FTB sidebar widgets.
 public final class FtbLibraryScreenCompat {
-    /*--------------------------------------------------------##---------------------------------------------------------
-
-    =======================================================================================================================
-                                                           Constants
-    =======================================================================================================================
-
-    ------------------------------------------------------------##-----------------------------------------------------*/
-
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String CLIENT_API = "dev.ftb.mods.ftblibrary.api.client.FTBLibraryClientApi";
-
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -38,21 +24,8 @@ public final class FtbLibraryScreenCompat {
     private FtbLibraryScreenCompat() {
     }
 
-    // Register the advanced controller screen blacklist
+    // Exclude tablet screens before offscreen initialization can acquire FTB sidebar widgets.
     public static boolean registerAdvancedControllerScreenBlacklist() {
-        try {
-            Class<?> apiClass = Class.forName(CLIENT_API);
-            Object api = apiClass.getMethod("get").invoke(null);
-            Method addBlacklist = apiClass.getMethod("addSidebarScreenBlacklist", String[].class);
-            addBlacklist.invoke(api, (Object) new String[]{
-                    AdvancedContraptionControllerScreen.class.getName()
-            });
-            return true;
-        } catch (ClassNotFoundException ignored) {
-            return false;
-        } catch (ReflectiveOperationException | LinkageError err) {
-            LOGGER.warn("[CT][Compat] Could not hide the FTB sidebar on the controller graph", err);
-            return false;
-        }
+        return FtbLibraryScreens.excludeSidebar(AdvancedContraptionControllerScreen.class, DiagnosticTabletScreen.class);
     }
 }

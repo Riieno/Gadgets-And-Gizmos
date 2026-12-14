@@ -564,7 +564,7 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
             if (!editingAction.isBlank()) renderInlineEditor(graphics, mouseX, mouseY, contentLeft, contentWidth);
             return;
         }
-        if (isBuiltInApp(app, "block360")) {
+        if (isBuiltInApp(app, "block360") && (renderer == null || !"circle".equals(activeTab(app).id()))) {
             renderBlock360NativeApp(graphics, mouseX, mouseY, app, contentLeft, contentWidth);
             if (!editingAction.isBlank()) {
                 renderInlineEditor(graphics, mouseX, mouseY, contentLeft, contentWidth);
@@ -2066,7 +2066,7 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
         if (isBuiltInApp(app, "journey")) {
             return clickJourneyNativeApp(mouseX, mouseY, app, contentLeft, contentWidth);
         }
-        if (isBuiltInApp(app, "block360")) {
+        if (isBuiltInApp(app, "block360") && (renderer == null || !"circle".equals(activeTab(app).id()))) {
             return clickBlock360NativeApp(mouseX, mouseY, app, contentLeft, contentWidth);
         }
         if (isBuiltInApp(app, "redstone_link") && renderer == null) {
@@ -2460,7 +2460,8 @@ public final class DiagnosticTabletScreen<M extends AbstractContainerMenu> exten
                 int x = panelX + idx % 2 * 130;
                 int y = top + 105 + idx / 2 * 29;
                 if (inside(mouseX, mouseY, x, y, 124, 23)) {
-                    beginAction(actions[idx]);
+                    if("dock".equals(actions[idx])) beginTextEdit("dock", LocalizedText.get("gadgetsngizmos.text.dock_name"), "");
+                    else beginAction(actions[idx]);
                     return true;
                 }
             }

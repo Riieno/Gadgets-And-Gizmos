@@ -25,6 +25,8 @@ import com.rieno.gadgetsandgizmos.lib.navigation.ScheduleRouteLoop;
 import com.rieno.gadgetsandgizmos.lib.discovery.SubLevelBlockEntityCollector;
 import com.rieno.gadgetsandgizmos.lib.seat.MountedSeatRegistry;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
+import com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture;
+import com.rieno.gadgetsandgizmos.lib.util.ExpiringExclusions;
 import com.rieno.gadgetsandgizmos.registry.CTItems;
 import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.Create;
@@ -79,7 +81,9 @@ import java.util.Collections;
 import java.util.WeakHashMap;
 
 // Drive an SCM through shipping stops while keeping pilot, docking and cargo state resumable
-public final class ShippingScheduleRuntime implements ShippingScheduleService {
+public final class ShippingScheduleRuntime implements ShippingScheduleService, com.rieno.gadgetsandgizmos.content.shipmap.ShipMapSchedule {
+    @Override public AdvancedContraptionControllerBlockEntity mapController(){ return controller; }
+    @Override public ShipDockRegistry.Dock mapTargetDock(){ return currentTargetDock(); }
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -106,21 +110,14 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private static final double FUEL_RESERVE = 0.10D;
     private static final double MAX_CRUISE_SPEED = 28.0D;
     private static final double MIN_CRUISE_SPEED = MAX_CRUISE_SPEED * 0.05D;
-    private static final double MAX_DOCKING_SPEED = 1.0D;
     private static final double CONNECTORLESS_ARRIVAL_PADDING = 2.0D;
     private static final double ROUTE_TERMINAL_MIN_STANDOFF = 12.0D;
     private static final double ROUTE_TERMINAL_CLEARANCE = 4.0D;
     private static final double ROUTE_TERMINAL_MIN_CAPTURE_RADIUS = 4.0D;
     private static final double ROUTE_TERMINAL_MAX_CAPTURE_RADIUS = 32.0D;
     private static final long UNDOCK_SETTLE_TICKS = 20L;
-    private static final long DOCKING_STALL_TICKS = 20L * 60L;
-    private static final long DOCKING_PROCEDURE_TICKS = 20L * 60L * 5L;
-    private static final int MAX_DOCKING_RETRIES_PER_CONNECTOR = 3;
-    private static final long FAILED_DOCKING_SLOT_COOLDOWN_TICKS = 600L;
     private static final long LOST_ROUTE_SLOT_COOLDOWN_TICKS = 200L;
     private static final int MAX_FAILED_DOCKING_SLOTS = 32;
-    private static final double MAGNETIC_CAPTURE_RANGE = 4.0D;
-    private static final double MAGNETIC_CAPTURE_ALIGNMENT = 0.5D;
     private static final long ROUTE_PROGRESS_STALL_TICKS = 600L;
     private static final long ROUTE_DIVERGENCE_GRACE_TICKS = 100L;
     private static final double ROUTE_PROGRESS_DISTANCE = 0.5D;
@@ -217,9 +214,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     // Last target refresh tick
     private long lastTargetRefreshTick = Long.MIN_VALUE;
     // Last docking progress tick
-    private long lastDockingProgressTick = Long.MIN_VALUE;
+    private final ConnectorCapture.Progress dockingProgress = new ConnectorCapture.Progress();
     // Current best docking distance
-    private double bestDockingDistance = Double.POSITIVE_INFINITY;
     // Tracks whether magnetic capture is active
     private boolean magneticCaptureActive;
     // Last route progress tick
@@ -304,7 +300,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     // Pending dock candidates
     private List<UUID> pendingDockCandidates = List.of();
     // Docking slots temporarily excluded after failed approaches
-    private final Map<ShipDockScheduler.DockSlot, Long> failedDockingSlots = new HashMap<>();
+    private final ExpiringExclusions<ShipDockScheduler.DockSlot> failedDockingSlots = new ExpiringExclusions<>(MAX_FAILED_DOCKING_SLOTS);
     // Current route cache revision
     private long routeCacheRevision = Long.MIN_VALUE;
     // Cached pilot
@@ -333,6 +329,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     // Initialize the shipping schedule
     public ShippingScheduleRuntime(AdvancedContraptionControllerBlockEntity controller) {
         this.controller = controller;
+        com.rieno.gadgetsandgizmos.content.shipmap.ShipMapTracker.trackSchedule(this);
         LIVE_RUNTIMES.add(this);
     }
 
@@ -419,7 +416,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         cachedPilot = null;
         invalidPilotSinceTick = Long.MIN_VALUE;
         lastTargetRefreshTick = Long.MIN_VALUE;
-        lastDockingProgressTick = Long.MIN_VALUE;
+        dockingProgress.reset();
         resetRouteProgress();
         lastDockTelemetryTick = Long.MIN_VALUE;
         lastRuntimeValidationTick = Long.MIN_VALUE;
@@ -464,7 +461,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         cachedPilot = null;
         invalidPilotSinceTick = Long.MIN_VALUE;
         lastTargetRefreshTick = Long.MIN_VALUE;
-        lastDockingProgressTick = Long.MIN_VALUE;
+        dockingProgress.reset();
         lastRuntimeValidationTick = Long.MIN_VALUE;
         lastDockHeartbeatTick = Long.MIN_VALUE;
         resetRouteProgress();
@@ -962,6 +959,10 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if(controller.isShipControlRestoringAfterLoad()) controller.cancelShipControlLoadHold();
         controller.setChanged();
         return true;
+    }
+
+    @Override public boolean controlsMovement(){
+        return schedule != null && phase != Phase.IDLE && phase != Phase.PAUSED && phase != Phase.DONE;
     }
 
     // Resume the shipping schedule
@@ -2644,12 +2645,17 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
     private ShipDockScheduler.Lease currentDockLease(List<ShipDockRegistry.Dock> candidates){
         var server = controller.getLevel().getServer();
         var scheduler = ShipDockScheduler.get(server);
-        if(!dockQueueChanged && dockQueueLease != null
-                && dockQueueRegistryRevision == ShipDockRegistry.get(server).revision()
+        if(!dockQueueNeedsRefresh(server.getTickCount(), ShipDockRegistry.get(server).revision())
                 && scheduler.touch(ShipDockScheduler.RequestKey.primary(pilotId), server.getTickCount())){
             return scheduler.lease(ShipDockScheduler.RequestKey.primary(pilotId), server.getTickCount());
         }
         return requestDockLease(candidates);
+    }
+
+    // A live queue request can still have an empty candidate list from an expired cooldown
+    boolean dockQueueNeedsRefresh(long tick, long registryRevision){
+        if(failedDockingSlots.expire(tick)) dockQueueChanged = true;
+        return dockQueueChanged || dockQueueLease == null || dockQueueRegistryRevision != registryRevision;
     }
 
     // Commit the selected berth before connector activation can overlap another ship's heartbeat
@@ -2669,7 +2675,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 ? cachedDock(currentDockId) : null;
         ShipDockScheduler.DockSlot capturedSlot = capturedDock == null ? null : schedulerSlot(capturedDock);
         long now = controller.getLevel().getServer().getTickCount();
-        purgeFailedDockingSlots(now);
+        failedDockingSlots.expire(now);
         for (ShipDockRegistry.Dock dock : candidates) {
             if (!usesPhysicalDocking(dock)) continue;
             for (ShipDockRegistry.ConnectorTarget target : dock.connectorTargets()) {
@@ -2687,7 +2693,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 .flatMap(dock -> schedulerSlots(dock).stream())
                 .filter(slot -> capturedSlot == null || capturedSlot.equals(slot))
                 .filter(slot -> slot.equals(ownedDock)
-                        || !failedDockingSlots.containsKey(slot))
+                        || !failedDockingSlots.contains(slot))
                 .toList();
         Map<ShipDockScheduler.DockSlot, ShipDockScheduler.AccessReport> access = new LinkedHashMap<>();
         for(ShipDockRegistry.Dock dock : candidates) for(var connector : dock.connectorTargets()){
@@ -2720,32 +2726,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                 envelope.horizontalRadius(), envelope.height(), envelope.bottomOffset());
     }
 
-    // Remove expired failed docking slots
-    private void purgeFailedDockingSlots(long now) {
-        failedDockingSlots.entrySet().removeIf(entry ->
-                now < 0L || entry.getValue() <= now);
-    }
-
     // Temporarily exclude one failed docking slot
     private void coolDownDockingSlot(ShipDockRegistry.Dock dock, long durationTicks) {
-        if (dock == null || controller.getLevel() == null
-                || controller.getLevel().getServer() == null) {
-            return;
-        }
-        long expires = controller.getLevel().getServer().getTickCount()
-                + Math.max(1L, durationTicks);
-        ShipDockScheduler.DockSlot slot = schedulerSlot(dock);
-        failedDockingSlots.put(slot, expires);
-        while (failedDockingSlots.size() > MAX_FAILED_DOCKING_SLOTS) {
-            ShipDockScheduler.DockSlot earliest = failedDockingSlots.entrySet().stream()
-                    .min(Map.Entry.comparingByValue())
-                    .map(Map.Entry::getKey)
-                    .orElse(null);
-            if (earliest == null) {
-                break;
-            }
-            failedDockingSlots.remove(earliest);
-        }
+        if (dock == null || controller.getLevel() == null || controller.getLevel().getServer() == null) return;
+        failedDockingSlots.exclude(schedulerSlot(dock), controller.getLevel().getServer().getTickCount(), durationTicks);
+        dockQueueChanged = true;
         connectorChoiceCache.remove(new DockConnectorChoice(dock.id(), currentEntry));
     }
 
@@ -2779,7 +2764,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             return -1L;
         }
         double speed = switch (phase) {
-            case DOCKING -> MAX_DOCKING_SPEED;
+            case DOCKING -> ScmDockingNavigation.CAPTURE_SPEED;
             case WAITING_FOR_DOCK -> Math.min(routeSpeed, 8.0D);
             case IDLE, INITIALIZING, COUPLING, PAUSED, DONE, DOCKED, WAITING -> 0.0D;
             default -> routeSpeed;
@@ -3007,8 +2992,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             waitForDockAvailability();
             return;
         }
-        boolean changed = dockQueueChanged || dockQueueLease == null
-                || dockQueueRegistryRevision != ShipDockRegistry.get(controller.getLevel().getServer()).revision();
+        var server = controller.getLevel().getServer();
+        boolean changed = dockQueueNeedsRefresh(server.getTickCount(), ShipDockRegistry.get(server).revision());
         var scheduler = ShipDockScheduler.get(controller.getLevel().getServer());
         ShipDockScheduler.Lease lease = changed ? requestDockLease(candidates)
                 : scheduler.lease(ShipDockScheduler.RequestKey.primary(pilotId), controller.getLevel().getServer().getTickCount());
@@ -3344,7 +3329,13 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             trackingApproachProgress = tracking;
             bestRouteDistance = Double.POSITIVE_INFINITY;
         }
-        return tracking ? remaining : currentPosition().distanceTo(routeProgressTarget(dock));
+        if(tracking) return remaining;
+        Vec3 target = routeProgressTarget(dock);
+        if(phase == Phase.NAVIGATING && !dock.approachPath().configured() && usesPhysicalDocking(dock)){
+            var connector = controller.getShipDockingConnector(currentShipConnectorIndex);
+            if(connector != null) return connector.worldTipPosition().distanceTo(target);
+        }
+        return currentPosition().distanceTo(target);
     }
 
     // Replan a lost coarse route without cooling down a connector which was never assigned.
@@ -3631,7 +3622,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             }
             issueNavigation(dock);
         }
-        if (!hasUsableConnectorPair(dock)) {
+        if (!usesPhysicalDocking(dock)) {
             Vec3 target = connectorlessNavigationTarget(dock);
             if (!connectorlessDockTargetReached(dock, target)) {
                 return;
@@ -3655,12 +3646,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         if (!acquireDockAtArrival(dock)) {
             return;
         }
-        if(!controller.prepareShipDockManeuver(dock, currentShipConnectorIndex, Math.min(routeSpeed, MAX_DOCKING_SPEED))){
-            status = "Waiting for docking clearance at " + dock.name();
-            return;
-        }
-        controller.setShipDockingMagneticCapture(currentShipConnectorIndex, false);
-        if (!issueDocking(dock)) {
+        var capture = tickCapture(dock);
+        if(!capture.accepted()){
             releaseDockReservation();
             resetRouteProgress();
             issueDockingRecoveryHold();
@@ -3668,12 +3655,14 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             status = "Docking control unavailable; replanning the route";
             return;
         }
-        controller.activateShipDockingConnector(currentShipConnectorIndex);
+        if(capture.waiting()){
+            status = "Waiting for docking clearance at " + dock.name();
+            return;
+        }
         phase = Phase.DOCKING;
         phaseStartedTick = now;
-        lastDockingProgressTick = now;
-        bestDockingDistance = Double.POSITIVE_INFINITY;
-        magneticCaptureActive = false;
+        dockingProgress.reset();
+        magneticCaptureActive = capture.magnetic();
         status = "Docking at " + dock.name();
         controller.setChanged();
     }
@@ -3690,97 +3679,35 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             retryOrSkipUnavailableDock(currentDockId);
             return;
         }
-        int connectorRefresh = refreshShipDockingConnector(dock);
-        if (connectorRefresh < 0) {
+        var connector = controller.getShipDockingConnector(currentShipConnectorIndex);
+        if(connector == null || !connectorSupportsDock(connector, dock)){
             cancelDockingAttempt(dock);
-            attachedDockId = null;
             releaseDockReservation();
             phase = Phase.PRE_TRANSIT;
             beginLiveDockApproach(List.of(dock));
-            status = "No compatible ship docking connector is available";
-            controller.setChanged();
-            return;
-        }
-        if (connectorRefresh > 0) {
-            cancelDockingAttempt(dock);
-            phase = Phase.NAVIGATING;
-            phaseStartedTick = controller.getLevel().getGameTime();
-            issueNavigation(dock);
             status = "Docking connector changed; aligning to " + dock.name();
             controller.setChanged();
             return;
         }
-        if (!hasUsableConnectorPair(dock)) {
-            cancelDockingAttempt(dock);
-            issueDockingRecoveryHold();
-            attachedDockId = null;
-            dockingRetryCount = 0;
-            lastDockingProgressTick = Long.MIN_VALUE;
-            bestDockingDistance = Double.POSITIVE_INFINITY;
-            releaseDockReservation();
-            List<ShipDockRegistry.Dock> candidates = pendingDockCandidates.stream()
-                    .map(this::cachedDock)
-                    .filter(java.util.Objects::nonNull)
-                    .toList();
-            if (!candidates.isEmpty()) {
-                currentDockId = null;
-                currentShipConnectorIndex = -1;
-                phase = Phase.PRE_TRANSIT;
-                beginLiveDockApproach(candidates);
-                status = "Docking connector unloaded; reserving an available connector";
-            } else {
-                phase = Phase.PRE_TRANSIT;
-                status = "Docking connector unloaded; replanning the route";
-            }
-            controller.setChanged();
+        long now = controller.getLevel().getGameTime();
+        var capture = tickCapture(dock);
+        if(!capture.accepted()){
+            recoverFromFailedDocking(dock, now);
             return;
         }
-        // ------------------------------------MAGNETIC CAPTURE------------------------------------
-        controller.activateShipDockingConnector(currentShipConnectorIndex);
-        BlockEntityPair pair = connectorPair(dock);
-        boolean magneticPowered = DockingConnectorAutomation.engage(pair.ship(), pair.dock());
-        ShipControlModuleRuntime.MappedDockingConnector mappedConnector =
-                controller.getShipDockingConnector(currentShipConnectorIndex);
-        // ------------------------------------CAPTURE TELEMETRY------------------------------------
-        double dockingDistance = mappedConnector == null
-                ? Double.POSITIVE_INFINITY
-                : mappedConnector.worldTipPosition().distanceTo(dock.dockingTarget());
-        double dockingAlignment = mappedConnector == null
-                ? -1.0D : mappedConnector.worldFacing().dot(
-                dock.connectorFacing().scale(-1.0D));
-        boolean magneticCapture = magneticPowered
-                && dockingDistance <= MAGNETIC_CAPTURE_RANGE
-                && dockingAlignment >= MAGNETIC_CAPTURE_ALIGNMENT
-                && DockingConnectorAutomation.isMagneticCapturePair(pair.ship(), pair.dock());
-        if (magneticCapture && !magneticCaptureActive) {
-            magneticCaptureActive = true;
-            controller.setShipDockingMagneticCapture(currentShipConnectorIndex, true);
-            status = "Magnetic capture at " + dock.name();
+        if(capture.magnetic() != magneticCaptureActive){
+            magneticCaptureActive = capture.magnetic();
+            status = (magneticCaptureActive ? "Magnetic capture at " : "Docking at ") + dock.name();
             controller.setChanged();
-        } else if (!magneticCapture && magneticCaptureActive) {
-            magneticCaptureActive = false;
-            controller.setShipDockingMagneticCapture(currentShipConnectorIndex, false);
-            lastTargetRefreshTick = Long.MIN_VALUE;
         }
-        // ------------------------------------DOCKING PROGRESS------------------------------------
-        long now = controller.getLevel().getGameTime();
-        if (Double.isFinite(dockingDistance)
-                && dockingDistance + 0.05D < bestDockingDistance) {
-            bestDockingDistance = dockingDistance;
-            lastDockingProgressTick = now;
-        }
-        if (!magneticCaptureActive && intervalElapsed(now, lastTargetRefreshTick, 5L)) {
-            issueDocking(dock);
-        }
-        if (DockingConnectorAutomation.isLockedPair(pair.ship(), pair.dock())) {
+        if(capture.locked()){
             failedDockingSlots.remove(schedulerSlot(dock));
             attachedDockId = dock.id();
             controller.executeShipControlGraphCommand(
                     "shipping_schedule_hold", "ship_stop", Map.of());
             phase = Phase.DOCKED;
             dockingRetryCount = 0;
-            lastDockingProgressTick = Long.MIN_VALUE;
-            bestDockingDistance = Double.POSITIVE_INFINITY;
+            dockingProgress.reset();
             magneticCaptureActive = false;
             controller.setShipDockingMagneticCapture(currentShipConnectorIndex, false);
             lastStopName = dock.name();
@@ -3789,16 +3716,8 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             controller.setChanged();
             return;
         }
-        // -----------------------------------------------------STALL CHECK-----------------------------------------------------
-        if(controller.isShipDockMovementBlocked(DOCKING_COMMAND)){
-            lastDockingProgressTick = now;
-            phaseStartedTick = now;
-            status = "Waiting for clear docking space at " + dock.name();
-            return;
-        }
-        boolean stalled = lastDockingProgressTick != Long.MIN_VALUE
-                && now - lastDockingProgressTick > DOCKING_STALL_TICKS;
-        if (stalled || now - phaseStartedTick > DOCKING_PROCEDURE_TICKS) {
+        if(capture.waiting()) status = "Waiting for clear docking space at " + dock.name();
+        if(dockingProgress.expired(now, capture, ConnectorCapture.STALL_TICKS, ConnectorCapture.PROCEDURE_TICKS)){
             recoverFromFailedDocking(dock, now);
         }
     }
@@ -3857,12 +3776,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         cancelDockingAttempt(dock);
         issueDockingRecoveryHold();
         dockingRetryCount++;
-        lastDockingProgressTick = Long.MIN_VALUE;
-        bestDockingDistance = Double.POSITIVE_INFINITY;
+        dockingProgress.reset();
         magneticCaptureActive = false;
-        if (dockingRetryCount >= MAX_DOCKING_RETRIES_PER_CONNECTOR) {
+        if (dockingRetryCount >= ConnectorCapture.RETRIES_PER_CONNECTOR) {
             dockingRetryCount = 0;
-            coolDownDockingSlot(dock, FAILED_DOCKING_SLOT_COOLDOWN_TICKS);
+            coolDownDockingSlot(dock, ConnectorCapture.RETRY_COOLDOWN_TICKS);
             releaseDockReservation();
             List<ShipDockRegistry.Dock> candidates = pendingDockCandidates.stream()
                     .map(this::cachedDock)
@@ -3958,7 +3876,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
             return false;
         }
         clearDockingRecoveryControl();
-        boolean useDockingConnector = hasUsableConnectorPair(dock);
+        boolean useDockingConnector = usesPhysicalDocking(dock) && currentShipConnectorIndex >= 0;
         Vec3 approach = navigationTarget(dock);
         if (!useDockingConnector) {
             connectorlessHoverTarget = approach;
@@ -3966,22 +3884,22 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         }
         connectorlessHoverTarget = null;
         lastTargetRefreshTick = controller.getLevel().getGameTime();
-        Map<String, Double> values = new LinkedHashMap<>(Map.of(
-                "x", approach.x, "y", approach.y, "z", approach.z,
-                "speed", routeSpeed, "tolerance", ScmDockingNavigation.ENTRY_TOLERANCE,
-                "avoid_collisions", 1.0D, "lock_rotation", 0.0D));
-        if(dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)) values.put("tolerance", 0.1D);
-        values.putAll(ScmDockingNavigation.targetParameters(
-                approach, dock.connectorFacing(), dock.connectorUp(), false));
-        if (!useDockingConnector) {
-            values.put("schedule_route_entry", (double) currentEntry);
-        }
+        var connector = controller.getShipDockingConnector(currentShipConnectorIndex);
+        var envelope = controller.getShipEnvelope();
+        boolean align = !dock.approachPath().configured() && connector != null
+                && !controller.getShipControlMode().usesSurfaceNavigation()
+                && ScmDockingNavigation.alignAtEntry(connector.worldTipPosition(), approach,
+                envelope == null ? 4 : Math.max(envelope.horizontalRadius() * 2, envelope.height()));
+        double tolerance = dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)
+                ? 0.1D : ScmDockingNavigation.ENTRY_TOLERANCE;
+        var values = ScmDockingNavigation.movementParameters(approach, dock.connectorFacing(), dock.connectorUp(),
+                align, false, routeThrottle, routeSpeed, tolerance);
         if(dock.approachPath().configured()) return controller.executeShipApproachSpline(
-                NAVIGATION_COMMAND, routeCruiseParameters(values), dockingCommandTextValues(dock),
+                NAVIGATION_COMMAND, values, dockingCommandTextValues(dock),
                 controller.selectShipApproachRoute(NAVIGATION_COMMAND, dock, false, currentPosition()), true, dock.id());
         return controller.executeShipControlGraphCommand(
                 NAVIGATION_COMMAND, "ship_navigate",
-                routeCruiseParameters(values),
+                values,
                 dockingCommandTextValues(dock));
     }
 
@@ -4091,44 +4009,13 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
         departureConnectorIdx = -1;
     }
 
-    // Issue the docking
-    private boolean issueDocking(ShipDockRegistry.Dock dock) {
-        if (controller.getLevel() == null || dock.connectorFacing() == null
-                || dock.connectorUp() == null) {
-            return false;
-        }
+    private ConnectorCapture.Observation tickCapture(ShipDockRegistry.Dock dock){
         clearDockingRecoveryControl();
-        controller.setShipDockingMagneticCapture(currentShipConnectorIndex, false);
-        Vec3 target = dock.dockingTarget();
-        Vec3 facing = dock.connectorFacing().scale(-1.0D);
-        Vec3 up = dock.connectorUp();
-        lastTargetRefreshTick = controller.getLevel().getGameTime();
-        return controller.executeShipControlGraphCommand(
-                DOCKING_COMMAND, "ship_dock",
-                routeControlParameters(Map.ofEntries(
-                        Map.entry("x", target.x), Map.entry("y", target.y),
-                        Map.entry("z", target.z),
-                        Map.entry("speed", Math.min(routeSpeed, MAX_DOCKING_SPEED)),
-                        Map.entry("tolerance", 0.18D),
-                        Map.entry("avoid_collisions", 1.0D),
-                        Map.entry("target_direction_x", facing.x),
-                        Map.entry("target_direction_y", facing.y),
-                        Map.entry("target_direction_z", facing.z),
-                        Map.entry("target_up_x", up.x),
-                        Map.entry("target_up_y", up.y),
-                        Map.entry("target_up_z", up.z))),
-                dockingCommandTextValues(dock));
+        return controller.tickShipDockCapture(DOCKING_COMMAND, dock, currentShipConnectorIndex, pilotId, routeThrottle, routeSpeed);
     }
 
-    // Identify the selected dock assembly for the SCM collision exception
     private Map<String, String> dockingCommandTextValues(ShipDockRegistry.Dock dock){
-        Map<String, String> values = new LinkedHashMap<>();
-        values.put("target_point", "docking_connector:" + currentShipConnectorIndex);
-        UUID dockBody = dock.connectorSubLevelId() == null
-                ? dock.subLevelId() : dock.connectorSubLevelId();
-        if(dockBody != null) values.put("dock_sub_level_id", dockBody.toString());
-        if(dock.connectorSubLevelId() != null) values.put("dock_reference_sub_level_id", dock.connectorSubLevelId().toString());
-        return Map.copyOf(values);
+        return ShipDockCapture.text(controller, dock, currentShipConnectorIndex);
     }
 
     // The schedule's Change Throttle value is the direct propulsion request
@@ -4143,10 +4030,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
 
     // Cruise uses the requested percentage; final docking and holding maneuvers retain physical speed limits
     private Map<String, Double> routeCruiseParameters(Map<String, Double> values){
-        Map<String, Double> routed = new LinkedHashMap<>(routeControlParameters(values));
-        routed.put("speed", routeThrottle);
-        routed.put("speed_fraction", 1.0D);
-        return Map.copyOf(routed);
+        return ScmDockingNavigation.cruiseParameters(values, routeThrottle);
     }
 
     // Update the docked
@@ -4724,11 +4608,11 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
 
     // Get the navigation target
     private Vec3 navigationTarget(ShipDockRegistry.Dock dock) {
-        if(hasUsableConnectorPair(dock) && !dock.approachPath().configured()
+        if(usesPhysicalDocking(dock) && !dock.approachPath().configured()
                 && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)){
             return ShipDockApproachHandoff.target(dock, controller.getShipDockingConnector(currentShipConnectorIndex));
         }
-        return hasUsableConnectorPair(dock) ? navigationTarget(dock, true) : connectorlessNavigationTarget(dock);
+        return usesPhysicalDocking(dock) ? navigationTarget(dock, true) : connectorlessNavigationTarget(dock);
     }
 
     // Keep native walker height independent from a stop without a physical connector pair
@@ -4825,6 +4709,7 @@ public final class ShippingScheduleRuntime implements ShippingScheduleService {
                     !DockingConnectorAutomation.hasConnectionState(pair.dock())
                             || DockingConnectorAutomation.isMagneticCapturePair(pair.ship(), pair.dock()) ? pair.dock() : null);
         }
+        dockingProgress.reset();
         magneticCaptureActive = false;
         controller.setShipDockingMagneticCapture(currentShipConnectorIndex, false);
         controller.activateShipDockingConnector(-1);

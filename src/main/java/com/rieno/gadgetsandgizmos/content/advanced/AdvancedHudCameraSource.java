@@ -63,15 +63,37 @@ public final class AdvancedHudCameraSource{
             for(var raw : node.data().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND)){
                 CompoundTag elm = (CompoundTag)raw;
                 if(!TYPE.equals(elm.getString("Type"))) continue;
-                ViewReference ref = reference(controller, node, elm, port -> {
-                    var val = inputs.get(node.id() + ":" + port);
-                    return val == null ? AdvancedGraphDocument.Value.fromTag(
-                            node.data().getCompound("Defaults").getCompound(port)) : val;
-                });
+                ViewReference ref = reference(controller, node, elm, port -> inputValue(node, inputs, port));
                 inputs.put(node.id() + ":" + runtimePort(elm), AdvancedGraphDocument.Value.target(
                         ref == null ? new CompoundTag() : ref.toTag()));
             }
         }
+    }
+
+    public static boolean hasVisibleHudCamera(AdvancedContraptionControllerBlockEntity controller,
+            AdvancedGraphDocument graph, Map<String, AdvancedGraphDocument.Value> inputs, ViewReference ref){
+        for(var node : graph.nodes()){
+            if(!"advanced_hud_element".equals(node.type())) continue;
+            var visible = inputValue(node, inputs, "visible");
+            if(visible != null && !visible.asBoolean()) continue;
+            for(var raw : node.data().getList("WidgetElements", net.minecraft.nbt.Tag.TAG_COMPOUND)){
+                CompoundTag elm = (CompoundTag)raw;
+                if(!TYPE.equals(elm.getString("Type"))) continue;
+                Function<String, AdvancedGraphDocument.Value> values = port -> inputValue(node, inputs, port);
+                if(AdvancedHudElementBinding.bool(elm, "Visible", !elm.contains("Visible") || elm.getBoolean("Visible"), values)
+                        && ref.equals(reference(controller, node, elm, values))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static @Nullable AdvancedGraphDocument.Value inputValue(AdvancedGraphDocument.Node node,
+            Map<String, AdvancedGraphDocument.Value> inputs, String port){
+        var value = inputs.get(node.id() + ":" + port);
+        if(value != null) return value;
+        var defaults = node.data().getCompound("Defaults");
+        return defaults.contains(port, net.minecraft.nbt.Tag.TAG_COMPOUND)
+                ? AdvancedGraphDocument.Value.fromTag(defaults.getCompound(port)) : null;
     }
 
     // Override the saved camera through the same linker lookup used by Target input ports

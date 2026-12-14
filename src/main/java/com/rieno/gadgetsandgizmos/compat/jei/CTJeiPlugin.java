@@ -150,7 +150,7 @@ public class CTJeiPlugin implements IModPlugin {
     @Override
     public void registerExtraIngredients(IExtraIngredientRegistration registration) {
         registration.addExtraItemStacks(SupporterHeads.allStacks());
-        if (!CTFeatureToggles.isItemEnabled("thruster")) {
+        if (!CTFeatureToggles.isItemObtainable("thruster")) {
             return;
         }
         ItemStack ionThruster = IonThrusterStacks.create();
@@ -331,7 +331,7 @@ public class CTJeiPlugin implements IModPlugin {
             registration.addRecipeCategories(fuelCategory);
         }
         THRUSTER_CATEGORIES.clear();
-        if(!CTFeatureToggles.isItemEnabled("thruster")) return;
+        if(!CTFeatureToggles.isItemObtainable("thruster")) return;
         for(ThrusterProcessingDisplays.Mode mode : ThrusterProcessingDisplays.Mode.values()){
             ThrusterJeiCategory category = new ThrusterJeiCategory(mode,
                     registration.getJeiHelpers().getGuiHelper());
@@ -432,7 +432,7 @@ public class CTJeiPlugin implements IModPlugin {
         List<ResourceLocation> restored = new ArrayList<>();
         for (Map.Entry<ResourceLocation, List<ItemStack>> entry : REMOVED_ITEM_STACKS.entrySet()) {
             if (!isHiddenItem(entry.getKey())
-                    && CTFeatureToggles.isItemEnabled(entry.getKey().getPath())) {
+                    && CTFeatureToggles.isItemObtainable(entry.getKey().getPath())) {
                 runtime.getIngredientManager().addIngredientsAtRuntime(VanillaTypes.ITEM_STACK, entry.getValue());
                 restored.add(entry.getKey());
             }
@@ -441,7 +441,7 @@ public class CTJeiPlugin implements IModPlugin {
 
         for (Map.Entry<ResourceLocation, List<ItemStack>> entry : KNOWN_ITEM_STACKS.entrySet()) {
             if ((!isHiddenItem(entry.getKey())
-                    && CTFeatureToggles.isItemEnabled(entry.getKey().getPath()))
+                    && CTFeatureToggles.isItemObtainable(entry.getKey().getPath()))
                     || REMOVED_ITEM_STACKS.containsKey(entry.getKey())) {
                 continue;
             }
@@ -473,7 +473,7 @@ public class CTJeiPlugin implements IModPlugin {
     // Check if this has disabled items
     private static boolean hasDisabledItems() {
         return CTFeatureToggles.itemDefaults().keySet().stream()
-                .anyMatch(itemId -> !CTFeatureToggles.isItemEnabled(itemId));
+                .anyMatch(itemId -> !CTFeatureToggles.isItemObtainable(itemId));
     }
 
     // Hide the disabled output recipes
@@ -518,10 +518,10 @@ public class CTJeiPlugin implements IModPlugin {
         if(WorkerEnergyBatteryItem.isInternal(stack)
                 || stack.getItem() instanceof CustomMannequinItem) return true;
         if (SupporterHeads.isSupporterHead(stack)) {
-            return !CTFeatureToggles.isItemEnabled("player_mannequin");
+            return !CTFeatureToggles.isItemObtainable("player_mannequin");
         }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return isModItem(id) && !CTFeatureToggles.isItemEnabled(id.getPath());
+        return isModItem(id) && !CTFeatureToggles.isItemObtainable(id.getPath());
     }
 
     // Check if this is a mod item

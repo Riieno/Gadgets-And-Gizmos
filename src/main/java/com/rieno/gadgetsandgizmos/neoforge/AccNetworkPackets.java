@@ -134,7 +134,7 @@ registrar.playToServer(ShippingManifestUsesPayload.TYPE, ShippingManifestUsesPay
         registrar.playToServer(ShippingRouteEditPayload.TYPE,
                                 ShippingRouteEditPayload.STREAM_CODEC,
                                 ShippingRouteEditPayload::handle);
-        registrar.playToServer(ContraptionNetworkLinkerSyncPayload.TYPE, ContraptionNetworkLinkerSyncPayload.STREAM_CODEC,
+        CTPayloadTransfers.CHANNEL.playToServer(registrar, ContraptionNetworkLinkerSyncPayload.TYPE, ContraptionNetworkLinkerSyncPayload.STREAM_CODEC,
                                 ContraptionNetworkLinkerSyncPayload::handle);
         registrar.playToServer(ContraptionNetworkLinkerAreaAdjustPayload.TYPE,
                                 ContraptionNetworkLinkerAreaAdjustPayload.STREAM_CODEC,

@@ -24,9 +24,7 @@ public abstract class FlightControlHostedSyncMixin{
     private void createThrusters$hostedSync(CallbackInfo ci){
         BlockEntity component = (BlockEntity) (Object) this;
         if(HostedBlockEntities.notifyHostData(component, true)){ ci.cancel(); return; }
-        if(BlockEntityBindings.host(component) != null){
-            BlockEntityDataSync.enqueue(component);
-            ci.cancel();
-        }
+        BlockEntity host = BlockEntityBindings.host(component);
+        if(host != null) BlockEntityDataSync.enqueue(host);
     }
 }

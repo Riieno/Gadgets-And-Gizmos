@@ -16,7 +16,7 @@ public abstract class FlightControlMouseParticipationMixin{
     @Inject(method = "isContributing", at = @At("HEAD"), cancellable = true)
     private void createThrusters$mouseParticipation(CallbackInfoReturnable<Boolean> cir){
         if(!((Object) this instanceof MouseFlightControllerBlockEntity mouse) || mouse.getLevel() == null || mouse.getLevel().isClientSide) return;
-        if(FlightControlIntegration.componentHost(mouse) instanceof AdvancedContraptionControllerBlockEntity host){
+        if(FlightControlIntegration.hostedComponentHost(mouse) instanceof AdvancedContraptionControllerBlockEntity host){
             var runtime = FlightControlIntegration.runtime(host);
             if(runtime == null || !runtime.mouseRequested(mouse)) cir.setReturnValue(false);
         }

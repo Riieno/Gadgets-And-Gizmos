@@ -43,6 +43,27 @@ public final class SmartContainerManifest{
         return acc.linkedStorage().stream().filter(target -> !manifestEnabled(target)).toList();
     }
 
+    public static boolean storageNetworkEnabled(BlockEntity source){
+        return !com.rieno.gadgetsandgizmos.config.CTConfigs.smartStorageRequiresEnderLink()
+                || source instanceof com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source controller
+                && controller.dimensionalControlActive();
+    }
+
+    public static String storageIdentity(BlockEntity storage){
+        return storage.getLevel().dimension().location() + "|" + SableLevelApi.containingId(storage) + "|"
+                + com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageIdentity.position(storage.getLevel(), storage.getBlockPos()).asLong();
+    }
+
+    public static List<com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups.Partition<BlockEntity>> storagePartitions(
+            BlockEntity source, List<BlockEntity> members){
+        if(source instanceof AdvancedContraptionControllerBlockEntity acc){
+            var groups = acc.storageNetworkGroups();
+            for(var group : groups.groups()) groups.members(group.id(), group.members().stream().map(id -> SmartStorageNetworks.normalize(acc, id)).toList());
+            return groups.partition(members, SmartContainerManifest::storageIdentity);
+        }
+        return List.of(new com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups.Partition<>(members, false));
+    }
+
     // Manifested containers stay worker targets without joining the smart container network
     private static boolean manifestEnabled(BlockEntity target){
         if(SmartContainerTablets.supports(target)) return false;

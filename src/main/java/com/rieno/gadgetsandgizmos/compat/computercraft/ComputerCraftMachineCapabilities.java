@@ -185,16 +185,6 @@ final class ComputerCraftMachineCapabilities{
         registerAeroworksServo(evt, "aeroworks:mechanical_servo");
         registerAeroworksServo(evt, "aeroworks:stepper_servo");
 
-        // ------------------------------------GENERIC CREATE MACHINES------------------------------------
-        BuiltInRegistries.BLOCK_ENTITY_TYPE.forEach(type -> {
-            ResourceLocation id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
-            if (id != null && "create_connected".equals(id.getNamespace())) {
-                evt.registerBlockEntity(PeripheralCapability.get(), (BlockEntityType) type,
-                        (be, side) -> be instanceof BlockEntity blockEntity
-                                ? new CreateConnectedPeripheral(blockEntity)
-                                : null);
-            }
-        });
     }
 
     // Register the external machine

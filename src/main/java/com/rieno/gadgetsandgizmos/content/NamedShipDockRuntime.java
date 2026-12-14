@@ -11,6 +11,8 @@ package com.rieno.gadgetsandgizmos.content;
 import com.rieno.gadgetsandgizmos.lib.scm.ScmDockingNavigation;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphDocument;
 import com.rieno.gadgetsandgizmos.lib.shipping.NamedDockingOperation;
+import com.rieno.gadgetsandgizmos.lib.shipping.ConnectorCapture;
+import com.rieno.gadgetsandgizmos.lib.util.ExpiringExclusions;
 import com.rieno.gadgetsandgizmos.lib.shipping.ShipDockScheduler;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -30,7 +32,7 @@ import java.util.UUID;
 final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShipDockRuntime.Target>{
     private final AdvancedContraptionControllerBlockEntity controller;
     private final ShipControlModuleRuntime runtime;
-    private final NamedDockingOperation<Target> operation = new NamedDockingOperation<>(this, 600);
+    private final NamedDockingOperation<Target> operation = new NamedDockingOperation<>(this, ConnectorCapture.PROCEDURE_TICKS);
     private String commandId = "";
     private double speed = 0.35D;
     private long lastCommandTick = Long.MIN_VALUE;
@@ -59,7 +61,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     }
     boolean start(String id, String name, double requestedSpeed, com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission submission){
         String requested = name == null ? "" : name.trim();
-        double nextSpeed = Double.isFinite(requestedSpeed) ? Math.max(0.01D, Math.min(1.0D, requestedSpeed)) : 0.35D;
+        double nextSpeed = Double.isFinite(requestedSpeed) ? Math.max(0.0D, Math.min(1.0D, requestedSpeed)) : 0.35D;
         if(submission == com.rieno.gadgetsandgizmos.lib.graph.CommandSubmission.REFRESH
                 && handles(id, "ship_dock") && requested.equalsIgnoreCase(operation.name())
                 && (operation.pending() || operation.complete())){
@@ -70,7 +72,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             return true;
         }
         // A graph movement request takes over from an installed schedule only after its destination is validated
-        if(controller.getShipControlGraphValue("shipping_active").asBoolean()){
+        if(controller.shippingControlsMovement()){
             if(resolve(requested).isEmpty() || !controller.executeShippingScheduleGraphCommand("shipping_pause")) return false;
         }
         if(!operation.start(requested)) return false;
@@ -81,6 +83,16 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         runtime.beginNamedDockMovement(movementId("approach"));
         operation.tick(tickTime());
         return operation.pending() || operation.complete();
+    }
+
+    String nearestDockName(){
+        ServerLevel level = level();
+        if(level == null) return "";
+        Vec3 origin = position();
+        return ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location()).stream()
+                .filter(dock -> !dock.name().isBlank() && !choices(dock).isEmpty())
+                .min(Comparator.comparingDouble(dock -> origin.distanceToSqr(dock.approach())))
+                .map(ShipDockRegistry.Dock::name).orElse("");
     }
 
     boolean startAt(String id, ShipDockRegistry.Dock dock, double requestedSpeed){
@@ -167,7 +179,10 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
 
     record Departure(ShipDockRegistry.Dock dock, int connectorIdx){}
 
-    void tick(){ operation.tick(tickTime()); }
+    void tick(){
+        operation.tick(tickTime());
+        com.rieno.gadgetsandgizmos.content.shipmap.ShipMapTracker.trackDock(controller, operation);
+    }
     void cancel(){ operation.cancel(); }
     void cancelForMovement(){
         boolean docked = complete();
@@ -175,6 +190,9 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         if(docked) controller.activateShipDockingConnector(-1);
     }
     boolean handles(String id, String type){ return "ship_dock".equals(type) && !commandId.isBlank() && commandId.equals(id); }
+    boolean retains(String id, String name){
+        return handles(id, "ship_dock") && name.equalsIgnoreCase(operation.name()) && (operation.pending() || operation.complete());
+    }
     boolean pending(){ return operation.pending(); }
     boolean complete(){ return operation.complete(); }
     AdvancedGraphDocument.Value value(String port){
@@ -213,7 +231,6 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             ShipDockRegistry.Dock target = dock.withConnector(connector);
             if(!target.hasDockingConnector() || target.connectorUp() == null) continue;
             BlockEntity station = DockingConnectorAutomation.resolve(level(), target.connectorSubLevelId(), target.connectorPos());
-            if(station == null) continue;
             var ship = controller.getShipDockingConnectors().stream().filter(candidate ->
                     DockingConnectorAutomation.isMagneticCapturePair(DockingConnectorAutomation.resolve(
                             level(), candidate.subLevelId(), candidate.blockPosition()), station)).findFirst().orElse(null);
@@ -259,6 +276,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             owner = new ShipDockScheduler.RequestKey(runtime.dockRequestOwnerId(), "scm_graph_dock");
         }
         selected = target;
+        target.failures.expire(level.getServer().getTickCount());
         Set<ShipDockScheduler.DockSlot> occupied = new HashSet<>();
         for(ShipDockRegistry.Dock dock : ShipDockRegistry.get(level.getServer()).allIn(level.dimension().location())){
             for(ShipDockRegistry.ConnectorTarget connector : dock.connectorTargets()){
@@ -281,7 +299,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         }
         var lease = ShipDockScheduler.get(level.getServer()).requestPreferred(level.getServer(), owner,
                 committed && target.choice != null ? List.of(slot(target.choice.dock))
-                        : target.choices.stream().map(choice -> slot(choice.dock)).toList(),
+                        : target.choices.stream().map(choice -> slot(choice.dock)).filter(slot -> !target.failures.contains(slot)).toList(),
                 occupied, owned, new ShipDockScheduler.RequestPriority(distance, -1, committed), vessel, access);
         target.holdingPlacement = lease.holdingPlacement();
         if(!lease.granted()) return NamedDockingOperation.Reservation.WAITING;
@@ -316,7 +334,7 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
             target.engaged = false;
             target.departed = true;
         }
-        return issue(target, false);
+        return issueApproach(target);
     }
 
     // Wait outside berth and approach corridors while retaining the reservation request
@@ -365,52 +383,55 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     }
 
     @Override public boolean dock(Target target){
-        if(!runtime.prepareDockManeuver(target.choice.dock, target.choice.shipIndex, owner == null ? null : owner.ownerId(), Math.min(requestedSpeed(), 1.0D))) return true;
-        var ship = controller.getShipDockingConnector(target.choice.shipIndex);
-        BlockEntity station = DockingConnectorAutomation.resolve(level(), target.choice.dock.connectorSubLevelId(), target.choice.dock.connectorPos());
-        BlockEntity onboard = ship == null ? null : DockingConnectorAutomation.resolve(level(), ship.subLevelId(), ship.blockPosition());
-        if(ship == null || station == null || onboard == null) return false;
-        controller.activateShipDockingConnector(ship.index());
-        target.engaged = DockingConnectorAutomation.engage(onboard, station);
-        boolean capture = target.engaged && ship.worldTipPosition().distanceTo(target.choice.dock.dockingTarget()) <= 4
-                && ship.worldFacing().dot(target.choice.dock.connectorFacing().scale(-1)) >= 0.5
-                && DockingConnectorAutomation.isMagneticCapturePair(onboard, station);
-        controller.setShipDockingMagneticCapture(ship.index(), capture);
-        return target.engaged && (capture || issue(target, true));
+        target.capture = runtime.tickDockCapture(movementId("capture"), target.choice.dock, target.choice.shipIndex,
+                owner == null ? null : owner.ownerId(), speed, requestedSpeed());
+        target.engaged |= target.capture.powered();
+        return target.capture.accepted();
+    }
+
+    @Override public ConnectorCapture.Observation captureObservation(Target target){ return target.capture; }
+
+    @Override public boolean retryDocking(Target target){
+        disengage(target);
+        controller.activateShipDockingConnector(-1);
+        if(++target.retries >= ConnectorCapture.RETRIES_PER_CONNECTOR){
+            target.failures.exclude(slot(target.choice.dock), level().getServer().getTickCount(), ConnectorCapture.RETRY_COOLDOWN_TICKS);
+            target.retries = 0;
+            target.choice = null;
+        }
+        return true;
     }
 
     // Scale the authored percentage against the saved ceiling while preserving unrestricted docking speeds
     private double requestedSpeed(){ return controller.getShipSpeedLimit().percentage(speed, 28.0D); }
 
-    private boolean issue(Target target, boolean docking){
-        var phase = docking ? NamedDockingOperation.Phase.DOCKING : NamedDockingOperation.Phase.NAVIGATING;
+    private boolean issueApproach(Target target){
+        var phase = NamedDockingOperation.Phase.NAVIGATING;
         if(lastCommandPhase == phase && tickTime() - lastCommandTick < 5) return true;
         ShipDockRegistry.Dock dock = target.choice.dock;
-        Vec3 destination = docking ? dock.dockingTarget() : dock.approach();
-        if(!docking && !dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)){
+        Vec3 destination = dock.approach();
+        if(!dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)){
             var connector = controller.getShipDockingConnector(target.choice.shipIndex);
             if(connector == null) return false;
             destination = ShipDockApproachHandoff.target(dock, connector);
         }
-        Map<String, Double> values = new LinkedHashMap<>(ScmDockingNavigation.targetParameters(
-                destination, dock.connectorFacing(), dock.connectorUp(), docking));
-        values.put("speed", docking ? Math.min(requestedSpeed(), 1.0D) : requestedSpeed());
-        values.put("drive_throttle", speed);
-        values.put("tolerance", docking ? 0.18D : ScmDockingNavigation.ENTRY_TOLERANCE);
-        if(!docking && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock))
-            values.put("tolerance", dock.approachPath().configured() ? 0.1D : ScmDockingNavigation.ENTRY_TOLERANCE);
-        values.put("avoid_collisions", 1.0D);
-        Map<String, String> text = new LinkedHashMap<>();
-        text.put("target_point", "docking_connector:" + target.choice.shipIndex);
-        UUID body = dock.connectorSubLevelId() == null ? dock.subLevelId() : dock.connectorSubLevelId();
-        if(body != null) text.put("dock_sub_level_id", body.toString());
-        if(dock.connectorSubLevelId() != null) text.put("dock_reference_sub_level_id", dock.connectorSubLevelId().toString());
+        var connector = controller.getShipDockingConnector(target.choice.shipIndex);
+        var envelope = controller.getShipEnvelope();
+        boolean align = !dock.approachPath().configured() && connector != null
+                && !controller.getShipControlMode().usesSurfaceNavigation()
+                && ScmDockingNavigation.alignAtEntry(connector.worldTipPosition(), destination,
+                envelope == null ? 4 : Math.max(envelope.horizontalRadius() * 2, envelope.height()));
+        double tolerance = dock.approachPath().configured() && ShipDockApproachHandoff.applies(controller.getShipControlMode(), dock)
+                ? 0.1D : ScmDockingNavigation.ENTRY_TOLERANCE;
+        Map<String, Double> values = ScmDockingNavigation.movementParameters(destination, dock.connectorFacing(),
+                dock.connectorUp(), align, false, speed, requestedSpeed(), tolerance);
+        Map<String, String> text = ShipDockCapture.text(controller, dock, target.choice.shipIndex);
         boolean accepted;
-        if(!docking && dock.approachPath().configured()){
+        if(dock.approachPath().configured()){
             List<Vec3> controls = runtime.selectApproachRoute(movementId("approach"), dock, false, position());
             if(controls.size() < 2) return true;
             accepted = runtime.executeApproachSpline(movementId("approach"), values, text, controls, true, dock.id());
-        }else accepted = runtime.execute(movementId(docking ? "capture" : "approach"), docking ? "ship_dock" : "ship_navigate", values, text);
+        }else accepted = runtime.execute(movementId("approach"), "ship_navigate", values, text);
         if(!accepted) return false;
         lastCommandPhase = phase;
         lastCommandTick = tickTime();
@@ -429,7 +450,8 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
     }
 
     @Override public boolean waitingForClearance(Target target){
-        return runtime.dockingMovementBlocked(movementId("capture"));
+        return target.capture.waiting() || runtime.dockingMovementBlocked(movementId("capture")) || target.choice != null
+                && DockingConnectorAutomation.resolve(level(), target.choice.dock.connectorSubLevelId(), target.choice.dock.connectorPos()) == null;
     }
 
     @Override public void stopMovement(){
@@ -483,6 +505,9 @@ final class NamedShipDockRuntime implements NamedDockingOperation.Host<NamedShip
         private Choice choice;
         private boolean engaged;
         private boolean departed;
+        private int retries;
+        private final ExpiringExclusions<ShipDockScheduler.DockSlot> failures = new ExpiringExclusions<>(32);
+        private ConnectorCapture.Observation capture = ConnectorCapture.Observation.unavailable();
         private ShipDockScheduler.DockSlot holdingSlot;
         private ShipDockScheduler.HoldingPlacement holdingPlacement = new ShipDockScheduler.HoldingPlacement(16, -10, 0);
         private Target(String name, List<Choice> choices, UUID exactDock){ this.name = name; this.choices = choices; this.exactDock = exactDock; }

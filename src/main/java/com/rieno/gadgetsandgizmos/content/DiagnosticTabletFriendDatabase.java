@@ -13,17 +13,25 @@ import com.rieno.gadgetsandgizmos.lib.tablet.TabletActionContext;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletActionHandler;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletStorageApi;
 import com.rieno.gadgetsandgizmos.lib.tablet.TabletAppRegistry;
-import com.rieno.gadgetsandgizmos.compat.simulated.SimulatedHelper;
+import com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess;
+import com.rieno.gadgetsandgizmos.lib.navigation.GeneratedWorldMapTerrain;
+import com.rieno.gadgetsandgizmos.lib.navigation.LoadedWorldMapTerrain;
+import com.rieno.gadgetsandgizmos.lib.navigation.WorldMapTile;
+import com.rieno.gadgetsandgizmos.lib.physics.WorldSpaces;
+import com.rieno.gadgetsandgizmos.lib.scm.ShipPermission;
 import com.rieno.gadgetsandgizmos.neoforge.network.DiagnosticTabletAppSnapshotPayload;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -51,6 +59,8 @@ public final class DiagnosticTabletFriendDatabase {
     ------------------------------------------------------------##-----------------------------------------------------*/
 
     private static final String DATABASE_NAME = "tablet_friends.db";
+    public static final ResourceLocation APP = DiagnosticTabletData.appId("block360");
+    private static final ResourceLocation SHIP_CONTROL = DiagnosticTabletData.appId("scm");
     private static final System.Logger LOGGER = System.getLogger(
             DiagnosticTabletFriendDatabase.class.getName());
     private static final Map<UUID, List<FriendRef>> FRIENDS = new LinkedHashMap<>();
@@ -106,12 +116,16 @@ public final class DiagnosticTabletFriendDatabase {
     public static TabletActionHandler.Result handle(TabletActionContext ctx, TabletAction action) {
         ServerPlayer player = ctx.player();
         String targetName = action.arguments().getOrDefault("value", "").trim();
+        if("map_tile".equals(action.actionId())){
+            sendMapTile(ctx, targetName);
+            return success(Component.empty());
+        }
         TabletActionHandler.Result res = switch (action.actionId()) {
             case "add_friend" -> request(player, targetName);
             case "accept_friend" -> accept(player, targetName);
             case "remove_friend" -> remove(player, targetName);
             case "navigate_friend" -> navigateToFriend(ctx, targetName);
-            case "refresh" -> success(Component.translatable("createthrusters.text.block360_refreshed"));
+            case "refresh" -> success(Component.empty());
             default -> TabletActionHandler.Result.failure(Component.translatable("createthrusters.text.unknown_block360_action"));
         };
         sendSnapshot(ctx);
@@ -126,46 +140,68 @@ public final class DiagnosticTabletFriendDatabase {
 
     ------------------------------------------------------------##-----------------------------------------------------*/
 
-    // Navigate the friend
-    private static TabletActionHandler.Result navigateToFriend(TabletActionContext ctx,
-                                                                String friendId) {
+    // Send a bound ship through Ship Control using the friend's current world-space position.
+    private static TabletActionHandler.Result navigateToFriend(TabletActionContext ctx, String selection) {
         UUID tabletId = ctx.sourceTabletId();
         if (tabletId == null) return failure(Component.translatable("createthrusters.text.the_tablet_identity_is_not_available"));
-        ensureLoaded(ctx.player().server);
-        FriendRef match;
-        synchronized (DiagnosticTabletFriendDatabase.class) {
-            match = FRIENDS.getOrDefault(ctx.player().getUUID(), List.of()).stream()
-                    .filter(friend -> friend.uuid().toString().equals(friendId)
-                            || friend.name().equalsIgnoreCase(friendId))
+        String[] parts = selection.split("\\|", 2);
+        ServerPlayer friend = onlineFriend(ctx.player(), parts[0]);
+        if (friend == null) return failure(Component.translatable("createthrusters.text.that_friend_is_not_online"));
+        var bindings = DiagnosticTabletAppStorage.bindings(ctx.player().server, tabletId, SHIP_CONTROL);
+        DiagnosticTabletData.Binding binding = parts.length == 1
+                ? DiagnosticTabletAppStorage.selectedBinding(ctx.player().server, tabletId, SHIP_CONTROL)
+                : bindings.stream().filter(candidate -> DiagnosticTabletAppStorage.key(candidate).equals(parts[1])).findFirst().orElse(null);
+        if (binding == null) return failure(Component.translatable("createthrusters.text.select_a_ship_in_ship_control_first"));
+        var ship = resolveShip(ctx.player(), binding);
+        if(ship == null) return failure(Component.translatable("createthrusters.text.that_ship_target_is_unavailable"));
+        if(!friend.level().dimension().equals(ship.getLevel().dimension())){
+            return failure(Component.translatable("createthrusters.block360.ship_dimension"));
+        }
+        if(!ShipPermissions.allows(ctx.player(), ship, ShipPermission.INTERACT)){
+            return failure(Component.translatable("createthrusters.text.ship_interaction_permission_denied"));
+        }
+        return DiagnosticTabletScmActions.movementResult("ship_navigate",
+                TabletShipMovement.navigate(ctx.player(), ship, WorldSpaces.toWorldPosition(friend, friend.position()), false));
+    }
+
+    private static @Nullable AdvancedContraptionControllerBlockEntity resolveShip(ServerPlayer player,
+                                                                              DiagnosticTabletData.Binding binding){
+        var level = DimensionalControlAccess.loadedDimension(player.level(), binding.dimension());
+        return level != null && DiagnosticTabletApps.resolveBoundTarget(level, binding)
+                instanceof AdvancedContraptionControllerBlockEntity ship && DimensionalControlAccess.canReach(player.level(), ship)
+                ? ship : null;
+    }
+
+    private static @Nullable ServerPlayer onlineFriend(ServerPlayer player, String value){
+        ensureLoaded(player.server);
+        FriendRef friend;
+        synchronized(DiagnosticTabletFriendDatabase.class){
+            friend = FRIENDS.getOrDefault(player.getUUID(), List.of()).stream()
+                    .filter(candidate -> candidate.uuid().toString().equals(value) || candidate.name().equalsIgnoreCase(value))
                     .findFirst().orElse(null);
         }
-        ServerPlayer friend = match == null ? null
-                : ctx.player().server.getPlayerList().getPlayer(match.uuid());
-        if (friend == null) return failure(Component.translatable("createthrusters.text.that_friend_is_not_online"));
-        CompoundTag location = new CompoundTag();
-        location.putUUID("Player", friend.getUUID());
-        location.putString("Name", friend.getGameProfile().getName());
-        location.putString("Dimension", friend.level().dimension().location().toString());
-        location.putInt("X", friend.blockPosition().getX());
-        location.putInt("Y", friend.blockPosition().getY());
-        location.putInt("Z", friend.blockPosition().getZ());
-        TabletStorageApi.storage().updateShared(tabletId,
-                TabletAppRegistry.definition(DiagnosticTabletData.appId("block360")),
-                "friend_location", prev -> location);
-        DiagnosticTabletData.Binding binding = DiagnosticTabletAppStorage.selectedBinding(
-                ctx.player().server, tabletId, DiagnosticTabletData.appId("scm"));
-        if (binding == null) return failure(Component.translatable("createthrusters.text.select_a_ship_in_ship_control_first"));
-        net.minecraft.world.level.block.entity.BlockEntity target =
-                SimulatedHelper.findLoadedBlockEntityExact(ctx.player().level(),
-                        binding.subLevelId(), binding.pos());
-        TabletActionContext shipContext = new TabletActionContext(ctx.player(), ctx.tablet(),
-                binding.subLevelId(), binding.pos(), ctx.placedSource(), tabletId,
-                ctx.sourceSubLevelId(), ctx.sourceBlockPos());
-        return DiagnosticTabletScmActions.execute(shipContext,
-                new TabletAction(DiagnosticTabletData.appId("scm"), "ships", "navigate",
-                        Map.of("value", friend.blockPosition().getX() + ","
-                                + friend.blockPosition().getY() + ","
-                                + friend.blockPosition().getZ())), target);
+        return friend == null ? null : player.server.getPlayerList().getPlayer(friend.uuid());
+    }
+
+    private static void sendMapTile(TabletActionContext ctx, String value){
+        if(ctx.sourceTabletId() == null) return;
+        String[] parts = value.split("\\|", 5);
+        if(parts.length != 5) return;
+        ServerPlayer anchor = "self".equals(parts[0]) ? ctx.player() : onlineFriend(ctx.player(), parts[0]);
+        if(anchor == null) return;
+        try{
+            var tile = new WorldMapTile(anchor.level().dimension().location(), Integer.parseInt(parts[1]),
+                    Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+            GeneratedWorldMapTerrain.request(ctx.player(), anchor.serverLevel(), tile, Integer.parseInt(parts[4]), result -> {
+                var current = "self".equals(parts[0]) ? ctx.player() : onlineFriend(ctx.player(), parts[0]);
+                if(current == null || !tile.dimension().equals(current.level().dimension().location())) return;
+                var data = new CompoundTag();
+                data.put("MapTile", result);
+                PacketDistributor.sendToPlayer(ctx.player(), new DiagnosticTabletAppSnapshotPayload(APP, ctx, data));
+            });
+        }catch(IllegalArgumentException invalid){
+            // Ignore out-of-range map addresses before sampling any terrain.
+        }
     }
 
     // Request the diagnostic tablet friend database
@@ -317,24 +353,50 @@ public final class DiagnosticTabletFriendDatabase {
     // Send the snapshot
     public static void sendSnapshot(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new DiagnosticTabletAppSnapshotPayload(
-                DiagnosticTabletData.appId("block360"), snapshot(player)));
+                APP, snapshot(player)));
     }
 
     // Send the snapshot
     private static void sendSnapshot(TabletActionContext ctx) {
         CompoundTag snapshot = snapshot(ctx.player());
-        if (ctx.sourceTabletId() != null) {
+        UUID tabletId = ctx.sourceTabletId();
+        if (tabletId != null) {
             snapshot.put("Settings", DiagnosticTabletAppStorage.data(ctx.player().server,
-                    ctx.sourceTabletId(), DiagnosticTabletData.appId("block360"))
+                    tabletId, APP)
                     .getCompound("Settings").copy());
+            snapshot.put("Ships", shipChoices(ctx.player(), tabletId));
+            var sharedFriends = snapshot.getList("Friends", net.minecraft.nbt.Tag.TAG_COMPOUND).copy();
+            for(var raw : sharedFriends){
+                var row = (CompoundTag)raw;
+                row.remove("Health");
+                row.remove("MaxHealth");
+                row.remove("Hunger");
+            }
             CompoundTag shared = new CompoundTag();
-            shared.put("Friends", snapshot.getList("Friends", net.minecraft.nbt.Tag.TAG_COMPOUND).copy());
-            TabletStorageApi.storage().updateShared(ctx.sourceTabletId(),
-                    TabletAppRegistry.definition(DiagnosticTabletData.appId("block360")),
+            shared.put("Friends", sharedFriends);
+            TabletStorageApi.storage().updateShared(tabletId,
+                    TabletAppRegistry.definition(APP),
                     "friend_location", prev -> shared);
         }
         PacketDistributor.sendToPlayer(ctx.player(), new DiagnosticTabletAppSnapshotPayload(
-                DiagnosticTabletData.appId("block360"), ctx, snapshot));
+                APP, ctx, snapshot));
+    }
+
+    private static ListTag shipChoices(ServerPlayer player, UUID tabletId){
+        var selected = DiagnosticTabletAppStorage.selectedBinding(player.server, tabletId, SHIP_CONTROL);
+        ListTag ships = new ListTag();
+        for(var binding : DiagnosticTabletAppStorage.bindings(player.server, tabletId, SHIP_CONTROL)){
+            if("dock".equals(binding.type())) continue;
+            var ship = resolveShip(player, binding);
+            CompoundTag row = new CompoundTag();
+            row.putString("Key", DiagnosticTabletAppStorage.key(binding));
+            row.putString("Name", ship == null ? binding.label() : ship.getDisplayName().getString());
+            row.putBoolean("Selected", binding.equals(selected));
+            row.putBoolean("Ready", ship != null && ShipPermissions.allows(player, ship, ShipPermission.INTERACT));
+            row.putString("Dimension", ship == null ? binding.dimension() : ship.getLevel().dimension().location().toString());
+            ships.add(row);
+        }
+        return ships;
     }
 
     // Get the snapshot
@@ -363,16 +425,31 @@ public final class DiagnosticTabletFriendDatabase {
                     : online.getGameProfile().getName());
             row.putBoolean("Online", online != null);
             if (online != null) {
-                row.putString("Dimension", online.level().dimension().location().toString());
-                row.putInt("X", online.blockPosition().getX());
-                row.putInt("Y", online.blockPosition().getY());
-                row.putInt("Z", online.blockPosition().getZ());
+                putLocation(row, online);
+                row.putFloat("Health", online.getHealth());
+                row.putFloat("MaxHealth", online.getMaxHealth());
+                row.putInt("Hunger", online.getFoodData().getFoodLevel());
             }
             friends.add(row);
         }
         snapshot.put("Pending", pending);
         snapshot.put("Friends", friends);
+        var own = new CompoundTag();
+        own.putString("Uuid", player.getUUID().toString());
+        own.putString("Name", player.getGameProfile().getName());
+        own.putBoolean("Online", true);
+        putLocation(own, player);
+        snapshot.put("Self", own);
+        snapshot.putInt("MapRadius", LoadedWorldMapTerrain.radius(player.server));
         return snapshot;
+    }
+
+    private static void putLocation(CompoundTag tag, ServerPlayer player){
+        var pos = BlockPos.containing(WorldSpaces.toWorldPosition(player, player.position()));
+        tag.putString("Dimension", player.level().dimension().location().toString());
+        tag.putInt("X", pos.getX());
+        tag.putInt("Y", pos.getY());
+        tag.putInt("Z", pos.getZ());
     }
 
     // Ensure the loaded

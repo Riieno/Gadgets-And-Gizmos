@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["AAA", "RPR", "AAA"],
+  "key": {
+    "A": { "item": "minecraft:iron_nugget" },
+    "R": { "item": "minecraft:redstone" },
+    "P": { "item": "minecraft:paper" }
+  },
+  "result": { "id": "createthrusters:cassette", "count": 1 }
+}

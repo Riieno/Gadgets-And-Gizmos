@@ -208,6 +208,13 @@ public final class CTPlayerEvents {
     // Handle the right click block event
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        InteractionResult cassette = com.rieno.gadgetsandgizmos.content.ControllerCassetteInteraction.interact(
+                event.getLevel(), event.getPos(), event.getEntity(), event.getHand(), event.getHitVec());
+        if(cassette != InteractionResult.PASS){
+            event.setCancellationResult(cassette);
+            event.setCanceled(true);
+            return;
+        }
         if(com.rieno.gadgetsandgizmos.content.SmartContainerTablets.interact(event.getLevel(), event.getPos(), event.getEntity(), event.getHand(), event.getHitVec())){
             event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
             event.setCanceled(true);

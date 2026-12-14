@@ -52,7 +52,8 @@ public final class ScmDockingAccess{
         if(dock == null) return Pool.EMPTY;
         var target = SimulatedHelper.findLoadedBlockEntityExact(level, dock.subLevelId(), dock.pos());
         return target instanceof ShipDockBlockEntity
-                ? com.rieno.gadgetsandgizmos.lib.inventory.ContainerNetworkAccess.pool(target) : Pool.EMPTY;
+                ? com.rieno.gadgetsandgizmos.lib.inventory.ContainerNetworkAccess.pool(target,
+                com.rieno.gadgetsandgizmos.lib.inventory.ContainerStorageNetworks.Purpose.LOGISTICS) : Pool.EMPTY;
         // End consumer integration: addon_ScmDockingAccess_1
     }
 

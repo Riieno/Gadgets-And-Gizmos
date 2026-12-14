@@ -1163,11 +1163,9 @@
         "nativeName": "mode",
         "defaultVal": "level_no_yaw",
         "options": [
-          "OFF",
-          "LEVEL",
-          "LEVEL_NO_YAW",
-          "HOLD_CURRENT",
-          "CUSTOM"
+          "level",
+          "level_no_yaw",
+          "hold_current"
         ]
       },
       {

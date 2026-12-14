@@ -64,7 +64,6 @@ final class AdvancedControllerLuaEditor{
 
     static List<AdvancedGraphDocument.Node> nodes(AdvancedGraphDocument graph){
         if(graph == null) return List.of();
-        AdvancedLuaFunctions.synchronize(graph);
         return graph.luaFunctions().stream().map(AdvancedLuaFunctions::prototype).toList();
     }
 

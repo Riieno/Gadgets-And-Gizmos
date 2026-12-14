@@ -1,0 +1,7 @@
+{
+  "parent": "createthrusters:block/diagnostic_tablet_neg_22_5",
+  "loader": "gadgetsngizmos:configurable",
+  "choice": "createthrusters:advanced_controller_model",
+  "legacy": { "parent": "createthrusters:block/diagnostic_tablet_neg_22_5" },
+  "alternate": { "parent": "createthrusters:block/smart_tablet_neg_22_5" }
+}

@@ -9,6 +9,9 @@ package com.rieno.gadgetsandgizmos.content;
 ------------------------------------------------------------##-----------------------------------------------------*/
 
 import com.rieno.gadgetsandgizmos.registry.CTBlockEntities;
+import com.simibubi.create.api.schematic.requirement.SpecialBlockItemRequirement;
+import com.simibubi.create.content.schematics.requirement.ItemRequirement;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import com.rieno.gadgetsandgizmos.lib.physics.SubLevelBlockAttachment;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +33,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 // Add selectable linker faces which relay their configured redstone signal
-public class ContraptionNetworkLinkerPlaneBlock extends Block implements com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface, net.minecraft.world.level.block.EntityBlock, SubLevelBlockAttachment {
+public class ContraptionNetworkLinkerPlaneBlock extends Block implements com.rieno.gadgetsandgizmos.lib.control.ControllerLinkerSurface, net.minecraft.world.level.block.EntityBlock, SubLevelBlockAttachment, SpecialBlockItemRequirement{
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -216,6 +219,12 @@ public class ContraptionNetworkLinkerPlaneBlock extends Block implements com.rie
     // Copy the contraption network linker plane block with the plane
     public static BlockState withPlane(BlockState state, Direction dir, boolean present) {
         return state.setValue(property(dir), present);
+    }
+
+    // Linker planes are generated helper blocks and require no construction items
+    @Override
+    public ItemRequirement getRequiredItems(BlockState state, BlockEntity blockEntity){
+        return ItemRequirement.NONE;
     }
 
     // Get the property

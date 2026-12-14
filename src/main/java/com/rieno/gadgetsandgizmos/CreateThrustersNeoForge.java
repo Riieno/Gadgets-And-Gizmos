@@ -53,6 +53,9 @@ public final class CreateThrustersNeoForge {
     // Initialize the create thrusters neo forge
     public CreateThrustersNeoForge(IEventBus modEventBus, ModContainer modContainer) {
         CTConfigs.register(modContainer);
+        com.rieno.gadgetsandgizmos.config.ShipMapClientConfig.register(modContainer);
+        com.rieno.gadgetsandgizmos.content.shipmap.ShipMapTracker.register();
+        modEventBus.addListener(com.rieno.gadgetsandgizmos.neoforge.network.ShipMapPackets::register);
         com.rieno.gadgetsandgizmos.lib.tutorial.TutorialCommands.addRoot("gizmos");
         com.rieno.gadgetsandgizmos.lib.config.ConfigScreenLabels.register(CreateThrusters.MOD_ID);
         if(net.neoforged.fml.ModList.get().isLoaded("simulated")){

@@ -65,6 +65,12 @@ public final class DiagnosticTabletClientAppData {
                                           CompoundTag data) {
         if (appId != null) {
             SnapshotKey key = new SnapshotKey(appId, placedSource, sourceTabletId, sourceSubLevelId, sourceBlockPos);
+            if(appId.equals(com.rieno.gadgetsandgizmos.content.DiagnosticTabletFriendDatabase.APP)
+                    && data != null && data.contains("MapTile")){
+                var snapshot = SNAPSHOTS.computeIfAbsent(key, ignored -> new CompoundTag());
+                snapshot.put("MapTile", data.getCompound("MapTile").copy());
+                return;
+            }
             if(data != null && data.contains("Error") && com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.ownsId(appId)){
                 CompoundTag res = SNAPSHOTS.getOrDefault(key, new CompoundTag()).copy();
                 res.put("Error", data.get("Error").copy());
@@ -79,6 +85,10 @@ public final class DiagnosticTabletClientAppData {
                 return;
             }
             CompoundTag next = data == null ? new CompoundTag() : data.copy();
+            if(appId.equals(com.rieno.gadgetsandgizmos.content.DiagnosticTabletFriendDatabase.APP)){
+                var previous = SNAPSHOTS.get(key);
+                if(previous != null && previous.contains("MapTile")) next.put("MapTile", previous.getCompound("MapTile"));
+            }
             if(appId.equals(com.rieno.gadgetsandgizmos.content.tablet.PaidTabletApps.BLOCKMATES.id())
                     && !next.hasUUID("RequestResponseId")){
                 CompoundTag previous = SNAPSHOTS.get(key);

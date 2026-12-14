@@ -55,6 +55,10 @@ import java.util.function.Predicate;
 
 // Encode stable linker targets and keep old item formats readable while the network moves
 public final class ContraptionNetworkLinkerData {
+    public static CompoundTag storageRootSnapshot(ItemStack stack, boolean client){
+        CompoundTag root = client ? clientRootTag(stack) : rootTag(stack, false);
+        return root == null ? new CompoundTag() : root.copy();
+    }
     /*--------------------------------------------------------##---------------------------------------------------------
 
     =======================================================================================================================
@@ -631,6 +635,7 @@ public final class ContraptionNetworkLinkerData {
         removeClientEditSource(incoming);
 
         CompoundTag stackTag = stackCustomDataTag(stack);
+        if(hasSource && !ControllerManifestStore.hasLinkerMetadata(stackTag)) return null;
         if (stackTag.contains(TAG_ROOT, Tag.TAG_COMPOUND)) {
             return sanitizeAndMergeClientEdit(incoming, stackTag.getCompound(TAG_ROOT));
         }
@@ -678,7 +683,7 @@ public final class ContraptionNetworkLinkerData {
         ControllerManifestStore.writeLinkerMetadata(stackTag, snapshot);
         writeClientSnapshot(stackTag, snapshot.linkerData(), snapshot);
         if (changed) {
-            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stackTag));
+            com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.write(stack, stackTag);
         }
         return changed;
     }
@@ -716,7 +721,7 @@ public final class ContraptionNetworkLinkerData {
         cleanLinkerStackTag(stackTag);
         ControllerManifestStore.writeLinkerMetadata(stackTag, snapshot);
         writeClientSnapshot(stackTag, root, snapshot);
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stackTag));
+        com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.write(stack, stackTag);
         return true;
     }
 
@@ -760,7 +765,7 @@ public final class ContraptionNetworkLinkerData {
         }
         CompoundTag stackTag = stackCustomDataTag(stack);
         installSchematicCopyData(stackTag, linkerData);
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stackTag));
+        com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.write(stack, stackTag);
         return true;
     }
 
@@ -2237,6 +2242,8 @@ public final class ContraptionNetworkLinkerData {
         if (existingRoot.hasUUID(TAG_LINKER_ID) && !mergedRoot.hasUUID(TAG_LINKER_ID)) {
             mergedRoot.putUUID(TAG_LINKER_ID, existingRoot.getUUID(TAG_LINKER_ID));
         }
+        if(existingRoot.contains("StorageNetworks", Tag.TAG_COMPOUND) && !mergedRoot.contains("StorageNetworks", Tag.TAG_COMPOUND))
+            mergedRoot.put("StorageNetworks", existingRoot.getCompound("StorageNetworks").copy());
         if (existingRoot.contains(TAG_STORED_GRAPHS, Tag.TAG_LIST)
                 && !mergedRoot.contains(TAG_STORED_GRAPHS, Tag.TAG_LIST)) {
             mergedRoot.put(TAG_STORED_GRAPHS, existingRoot.getList(TAG_STORED_GRAPHS, Tag.TAG_COMPOUND).copy());
@@ -2280,6 +2287,12 @@ public final class ContraptionNetworkLinkerData {
                 TargetMode.byId(incoming.getString(TAG_TARGET_MODE)));
         CompoundTag serverRoot = existingRoot == null ? new CompoundTag() : existingRoot;
         CompoundTag mergedRoot = serverRoot.copy();
+        if(incoming.contains("StorageNetworks", Tag.TAG_COMPOUND)){
+            var groups = new com.rieno.gadgetsandgizmos.lib.inventory.StorageNetworkGroups();
+            try{ groups.read(incoming.getCompound("StorageNetworks")); }
+            catch(IllegalArgumentException ex){ return null; }
+            mergedRoot.put("StorageNetworks", groups.toTag());
+        }
         mergedRoot.putString(TAG_MODE, editableRoot.getString(TAG_MODE));
         mergedRoot.putString(TAG_TARGET_MODE, editableRoot.getString(TAG_TARGET_MODE));
         mergedRoot.put(TAG_TARGETS, editableRoot.getList(TAG_TARGETS, Tag.TAG_COMPOUND).copy());
@@ -3742,6 +3755,7 @@ public final class ContraptionNetworkLinkerData {
         snapshot.putString(TAG_TARGET_MODE, TargetMode.byId(src.getString(TAG_TARGET_MODE)).id());
         snapshot.put(TAG_TARGETS, src.getList(TAG_TARGETS, Tag.TAG_COMPOUND).copy());
         snapshot.put(TAG_AREAS, src.getList(TAG_AREAS, Tag.TAG_COMPOUND).copy());
+        if(src.contains("StorageNetworks", Tag.TAG_COMPOUND)) snapshot.put("StorageNetworks", src.getCompound("StorageNetworks").copy());
         if(src.contains(TAG_AREA_START, Tag.TAG_LONG)){
             snapshot.putLong(TAG_AREA_START, src.getLong(TAG_AREA_START));
             if(src.hasUUID(TAG_AREA_SUBLEVEL)) snapshot.putUUID(TAG_AREA_SUBLEVEL, src.getUUID(TAG_AREA_SUBLEVEL));
@@ -3832,7 +3846,7 @@ public final class ContraptionNetworkLinkerData {
         cleanLinkerStackTag(stackTag);
         ControllerManifestStore.writeLinkerMetadata(stackTag, snapshot);
         writeClientSnapshot(stackTag, snapshot.linkerData(), snapshot);
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stackTag));
+        com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.write(stack, stackTag);
     }
 
     // Get the root tag
@@ -3882,7 +3896,7 @@ public final class ContraptionNetworkLinkerData {
 
     // Write the root to stack
     private static void writeRootToStack(ItemStack stack, CompoundTag root) {
-        if (stack == null || stack.isEmpty()) {
+        if (com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.resolve(stack).isEmpty()) {
             return;
         }
         CompoundTag stackTag = stackCustomDataTag(stack);
@@ -3899,7 +3913,7 @@ public final class ContraptionNetworkLinkerData {
             cleanLinkerStackTag(stackTag);
             ControllerManifestStore.writeLinkerMetadata(stackTag, snapshot);
             writeClientSnapshot(stackTag, root, snapshot);
-            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(stackTag));
+            com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.write(stack, stackTag);
         }
     }
 
@@ -3923,13 +3937,13 @@ public final class ContraptionNetworkLinkerData {
 
     // Get the stack custom data tag
     private static CompoundTag stackCustomDataTag(ItemStack stack) {
-        return ((CustomData) stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)).copyTag();
+        return com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.read(stack);
     }
 
     // Get the stack custom data tag view
     @SuppressWarnings("deprecation")
     private static CompoundTag stackCustomDataTagView(ItemStack stack) {
-        return ((CustomData) stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)).getUnsafe();
+        return com.rieno.gadgetsandgizmos.lib.item.ItemStorageData.view(stack);
     }
 
     // Store the client snapshot key

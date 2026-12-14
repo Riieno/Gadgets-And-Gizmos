@@ -24,7 +24,6 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -92,7 +91,7 @@ public final class DiagnosticTabletGuiProjection {
         Minecraft minecraft = Minecraft.getInstance();
         if (tablet == null || minecraft.player == null || minecraft.level == null) return false;
         Session session = BLOCK_SESSIONS.computeIfAbsent(tablet, ignored -> new Session());
-        PlanarSurface surface = DiagnosticTabletSurface.screen(tablet.getBlockState());
+        PlanarSurface surface = DiagnosticTabletSurface.screen(tablet.getBlockState(), tablet.getLevel());
         if(session.lastFrame != 0L && !session.visibility.isVisible()){
             return draw(session, surface, false, poseStack, buffers);
         }
@@ -201,7 +200,7 @@ public final class DiagnosticTabletGuiProjection {
         if (hand == null || stack == null || stack.isEmpty() || minecraft.player == null) return false;
         Session session = ITEM_SESSIONS.computeIfAbsent(hand, ignored -> new Session());
         if(session.lastFrame != 0L && !session.visibility.isVisible()){
-            return draw(session, DiagnosticTabletSurface.screen(Direction.UP), true, poseStack, buffers);
+            return draw(session, DiagnosticTabletModelClient.itemScreen(), true, poseStack, buffers);
         }
         int fingerprint = session.stateCache.sample(Util.getMillis(), FRAME_INTERVAL_MILLIS, stack,
                 () -> {
@@ -210,7 +209,7 @@ public final class DiagnosticTabletGuiProjection {
                 });
         if (!session.prepare(() -> DiagnosticTabletScreen.projectionItem(hand, stack),
                 fingerprint, session.itemState.tabletId() == null ? stack : session.itemState.tabletId())) return false;
-        return draw(session, DiagnosticTabletSurface.screen(Direction.UP), true, poseStack, buffers);
+        return draw(session, DiagnosticTabletModelClient.itemScreen(), true, poseStack, buffers);
     }
 
     // Handle projected tablet block interaction

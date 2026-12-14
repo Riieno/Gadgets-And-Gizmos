@@ -14,7 +14,6 @@ public final class ComputerCraftPeripheralManifest {
             "AnalogueJoystickPeripheral",
             "BiDirectionalGearboxPeripheral",
             "ClawPeripheral",
-            "CreateConnectedPeripheral",
             "DirectionalGearshiftPeripheral",
             "ExternalMachinePeripheral",
             "GyroscopeLinkPeripheral",
@@ -30,8 +29,7 @@ public final class ComputerCraftPeripheralManifest {
             "WorldHologramPeripheral"
     ).stream().map(name ->
             "com.rieno.gadgetsandgizmos.compat.computercraft." + name), Stream.of(
-            "com.rieno.gadgetsandgizmos.mixin.BasicNavigationTablePeripheralMixin",
-            "com.rieno.gadgetsandgizmos.mixin.PropulsionVectorThrusterPeripheralMixin"
+            "com.rieno.gadgetsandgizmos.mixin.BasicNavigationTablePeripheralMixin"
     )).toList();
 
     private ComputerCraftPeripheralManifest() {

@@ -58,6 +58,14 @@ public final class FlightControlIntegration{
                 ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"), FlightControlRequests::sample);
         com.rieno.gadgetsandgizmos.lib.scm.ScmNavigationDelegateRegistry.register(
                 ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"), new FlightControlNavigationDelegate());
+        com.rieno.gadgetsandgizmos.lib.scm.ScmTuningSourceRegistry.register(
+                ResourceLocation.fromNamespaceAndPath("createthrusters", "flight_control"), component -> {
+                    if(component instanceof AdvancedContraptionControllerBlockEntity host && host.hasShipControlModule()){
+                        var runtime = runtime(host);
+                        if(runtime != null) return runtime.scmTuning();
+                    }
+                    return new com.rieno.gadgetsandgizmos.lib.scm.ScmPidTuning();
+                });
     }
 
     public static void tick(AdvancedContraptionControllerBlockEntity host){
@@ -136,8 +144,13 @@ public final class FlightControlIntegration{
     }
 
     // Resolve the native creative computer's embedded mouse terminal through its parent
+    public static net.minecraft.world.level.block.entity.BlockEntity hostedComponentHost(net.minecraft.world.level.block.entity.BlockEntity component){
+        component = com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlNativeAccess.componentParent(component);
+        return com.rieno.gadgetsandgizmos.lib.physics.HostedBlockEntities.host(component);
+    }
+
     public static net.minecraft.world.level.block.entity.BlockEntity componentHost(net.minecraft.world.level.block.entity.BlockEntity component){
-        if(component instanceof ace.flight.block.CreativeFlightTerminal terminal) component = terminal.host();
+        component = com.rieno.gadgetsandgizmos.lib.compat.flightcontrol.FlightControlNativeAccess.componentParent(component);
         var host = com.rieno.gadgetsandgizmos.lib.physics.HostedBlockEntities.host(component);
         return host == null ? com.rieno.gadgetsandgizmos.lib.physics.BlockEntityBindings.host(component) : host;
     }
