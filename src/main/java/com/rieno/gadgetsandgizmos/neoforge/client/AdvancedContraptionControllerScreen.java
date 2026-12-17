@@ -156,7 +156,6 @@ import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerGraphSnapsh
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerProfilerPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AdvancedHudImageUploadPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.AnalogueContraptionControllerDiscoveryRequestPayload;
-import com.rieno.gadgetsandgizmos.neoforge.network.AnalogueContraptionControllerKeyPayload;
 import com.rieno.gadgetsandgizmos.neoforge.network.ShippingRouteVisibilityPayload;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.rieno.gadgetsandgizmos.config.CTConfigs;
@@ -650,7 +649,6 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     private final Map<String, AdvancedGraphDocument.Value> draftRuntimeOutputs = new LinkedHashMap<>();
     private final Map<String, Long> draftRuntimePulses = new LinkedHashMap<>();
     private final Map<String, String> draftRuntimeStatuses = new LinkedHashMap<>();
-    private final Set<Integer> draftGraphKeys = new HashSet<>();
     private ColorPickerModal graphColorPicker;
     private InlineTextEditor commentGroupLabelEditor;
     private InlineTextEditor bodyValueEditor;
@@ -1565,13 +1563,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
     @Override
     public void tutorialSuspended(){
         AnalogueContraptionControllerClientHandler.clearOpenMenuHardwareControllerInput(menu);
-        for(var bindings : activeGraphKeyBindings.values()){
-            for(String binding : bindings){
-                PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
-                        menu.getContentPos(), menu.getContentSubLevelId(), binding, false));
-            }
-        }
-        activeGraphKeyBindings.clear();
+        releaseDraftKeys();
     }
 
     // Resume normal snapshot subscriptions after the detached practice surface is discarded.
@@ -2670,7 +2662,11 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         }
         boolean editorVisible = previewScreenVisible();
         boolean draftVisible = editorVisible && (!luaTabOpen || luaEditor == null || !luaEditor.workspace().storageActive());
-        if(draftPreviewVisible != draftVisible){ draftPreviewVisible = draftVisible; sendDraftVisibility(draftVisible); }
+        if(draftPreviewVisible != draftVisible){
+            if(!draftVisible) releaseDraftKeys();
+            draftPreviewVisible = draftVisible;
+            sendDraftVisibility(draftVisible);
+        }
         if(draftVisible) tickDraftSimulation();
         if(++inspectorPreviewTicks >= 2){ inspectorPreviewTicks = 0; requestTargetPreviews(); }
         if(luaSaveTicks > 0 && --luaSaveTicks == 0) saveLuaChanges();
@@ -12342,7 +12338,7 @@ public class AdvancedContraptionControllerScreen extends AbstractContainerScreen
         if(luaEditor != null) luaEditor.workspace().blur();
         clearDraggingState();
         clearConnection();
-        for(int key : List.copyOf(activeGraphKeyBindings.keySet())) sendGraphKeyInput(key, false);
+        releaseDraftKeys();
         if(action == ViewportHelpButtons.Action.SHORTCUTS){
             var profile = scheduleGraphOverview ? AdvancedControllerShortcuts.Profile.SCHEDULE
                     : scmGraphOverview ? AdvancedControllerShortcuts.Profile.SCM
@@ -19799,29 +19795,31 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
     // Handle key released
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        boolean released = sendGraphKeyInput(keyCode, false);
         if(storageNetworkEditor != null) return true;
         if(luaTabOpen && luaEditor != null && !graphTargetPickerOpen && !helpModalOpen() && luaEditor.workspace().keyReleased(keyCode)) return true;
         if(portInspectorCanvasAvailable()) for(var bubble : renderedInspectors) if(bubble.keyReleased(keyCode)) return true;
         if(itemPickerOpen()) return true;
         if(graphTargetPickerOpen || workerTargetPickerOpen) return true;
-        if(explanationModal != null){
-            sendGraphKeyInput(keyCode, false);
-            return true;
-        }
+        if(explanationModal != null) return true;
         if(helpModalOpen()) return true;
         if(storedTargetsEditor != null){ storedTargetsEditor.keyReleased(keyCode, scanCode, modifiers); return true; }
         if (themeEditorOpen) return true;
         if (hudOpen) return true;
         if (!sharedGraphConflictName.isBlank()) return true;
         if (editingStickyNode != null) return true;
-        if (sendGraphKeyInput(keyCode, false)) return true;
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return released || super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    private void releaseDraftKeys(){
+        for(int key : List.copyOf(activeGraphKeyBindings.keySet())) sendGraphKeyInput(key, false);
     }
 
     // Send the graph key input
     private boolean sendGraphKeyInput(int keyCode, boolean pressed) {
         Set<String> bindings;
         if (pressed) {
+            if(tutorialSandbox || draft == null || !draftPreviewVisible) return false;
             if (activeGraphKeyBindings.containsKey(keyCode)) return true;
             bindings = new LinkedHashSet<>();
             for (AdvancedGraphDocument.Node node : activeNodes()) {
@@ -19830,25 +19828,20 @@ if (item instanceof com.rieno.gadgetsandgizmos.content.WorkerEnergyBatteryItem |
                 if (!binding.isBlank()) bindings.add(binding);
             }
             if (bindings.isEmpty()) return false;
+            tickDraftSimulation();
             activeGraphKeyBindings.put(keyCode, bindings);
         } else {
             bindings = activeGraphKeyBindings.remove(keyCode);
             if (bindings == null || bindings.isEmpty()) return false;
         }
-        boolean draftInput = pressed ? hasUnsavedDraft() : draftGraphKeys.remove(keyCode);
-        if(pressed && draftInput) draftGraphKeys.add(keyCode);
+        if(draftSessionRevision < 0 || Minecraft.getInstance().getConnection() == null) return false;
         for (String binding : bindings) {
-            if(draftInput){
-                CompoundTag input = new CompoundTag();
-                input.putString("DraftBinding", binding);
-                input.putBoolean("Active", pressed);
-                PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
-                        MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId()), menu.containerId,
-                        draftSessionId, draftSessionRevision, draftSessionRevision, false, input));
-                continue;
-            }
-            PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
-                    menu.getContentPos(), menu.getContentSubLevelId(), binding, pressed));
+            CompoundTag input = new CompoundTag();
+            input.putString("DraftBinding", binding);
+            input.putBoolean("Active", pressed);
+            PayloadTransferClient.send(CTPayloadTransfers.CHANNEL, new com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload(
+                    MenuConfigTarget.of(menu.getContentPos(), menu.getContentSubLevelId()), menu.containerId,
+                    draftSessionId, draftSessionRevision, draftSessionRevision, false, input));
         }
         return true;
     }
@@ -31761,13 +31754,7 @@ if(CTBlocks.ACC_DISPLAY != null) AccDisplayGuiProjection.applyHudImageCatalog(up
             if(hudColorPicker != null) hudColorPicker.cancel();
             AnalogueContraptionControllerClientHandler.clearOpenMenuHardwareControllerInput(menu);
             if (!tutorialSandbox) ControllerGraphWebServer.clearOpenGraph();
-            for (Set<String> bindings : activeGraphKeyBindings.values()) {
-                for (String binding : bindings) {
-                    PacketDistributor.sendToServer(new AnalogueContraptionControllerKeyPayload(
-                            menu.getContentPos(), menu.getContentSubLevelId(), binding, false));
-                }
-            }
-            activeGraphKeyBindings.clear();
+            releaseDraftKeys();
             if (frequencyModalOpen) closeFrequencyEditor(false);
             restoreAccGuiScale();
             scmLivePreviewRenderer.close();

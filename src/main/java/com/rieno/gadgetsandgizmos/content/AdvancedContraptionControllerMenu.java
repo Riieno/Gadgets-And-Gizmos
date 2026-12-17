@@ -129,6 +129,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     // Initialize the advanced contraption controller menu
     public AdvancedContraptionControllerMenu(int id, Inventory inventory, AdvancedContraptionControllerBlockEntity blockEntity) {
         super(CTMenuTypes.ADVANCED_CONTRAPTION_CONTROLLER.get(), id, inventory, blockEntity);
+        if(inventory.player instanceof ServerPlayer player) blockEntity.releasePlayerKeys(player);
         tabletRemoteAccess = DiagnosticTabletRemoteSessions.consumeMenuAuthorization(
                 inventory.player, blockEntity.getBlockPos(),
                 SimulatedHelper.getContainingSubLevelId(blockEntity));
@@ -143,6 +144,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
     public AdvancedContraptionControllerMenu(MenuType<?> type, int id, Inventory inventory,
                                              AdvancedContraptionControllerBlockEntity blockEntity) {
         super(type, id, inventory, blockEntity);
+        if(inventory.player instanceof ServerPlayer player) blockEntity.releasePlayerKeys(player);
         tabletRemoteAccess = DiagnosticTabletRemoteSessions.consumeMenuAuthorization(
                 inventory.player, blockEntity.getBlockPos(),
                 SimulatedHelper.getContainingSubLevelId(blockEntity));
@@ -281,6 +283,13 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
         return contentHolder instanceof AdvancedContraptionControllerBlockEntity controller ? controller : null;
     }
 
+    public void draftTerminalInput(ServerPlayer player, CompoundTag source,
+                                   com.rieno.gadgetsandgizmos.lib.script.ScriptInput input){
+        if(player.containerMenu != this || draftSession == null
+                || !com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.isReference(source)) return;
+        draftSession.terminalInput(player, source.getUUID(com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.TARGET), input);
+    }
+
     // Accept only ordered edits to the current menu's independent draft
     public void editDraftSession(net.minecraft.server.level.ServerPlayer player,
             com.rieno.gadgetsandgizmos.neoforge.network.AdvancedControllerDraftPayload payload){
@@ -333,7 +342,7 @@ public class AdvancedContraptionControllerMenu extends AnalogueContraptionContro
             return;
         }
         if(payload.patch().contains("DraftBinding")){
-            if(payload.revision() == draftSession.revision()){
+            if(payload.revision() == draftSession.revision() || !payload.patch().getBoolean("Active")){
                 draftSession.binding(payload.patch().getString("DraftBinding"), payload.patch().getBoolean("Active"));
             }
             return;

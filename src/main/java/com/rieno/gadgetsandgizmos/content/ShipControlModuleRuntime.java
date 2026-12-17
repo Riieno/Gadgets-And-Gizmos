@@ -923,6 +923,7 @@ public final class ShipControlModuleRuntime implements ShipControlService, com.r
     private @Nullable SableAssemblyTopologyApi.Topology cachedAssemblyTopology;
     // Current navigation residency
     private @Nullable SableSubLevelResidency.Lease navigationResidency;
+    private @Nullable SableSubLevelResidency.TerrainLookahead flightLookahead;
     // Current navigation residency owner
     private @Nullable UUID navigationResidencyOwner;
     // Navigation residency sync tick
@@ -3858,8 +3859,11 @@ public final class ShipControlModuleRuntime implements ShipControlService, com.r
             return;
         }
         simulatedWorkRunning = true;
-        retainNavigationRoot();
-        if(navigationResidency != null) navigationResidency.prefetchMovingChunks();
+        List<SubLevel> flightBodies = updateNavResidency(loadedRoot);
+        if(!flightBodies.isEmpty()){
+            if(flightLookahead == null) flightLookahead = new SableSubLevelResidency.TerrainLookahead();
+            flightLookahead.synchronize(flightBodies);
+        }
         tickCouplerReqs();
         tickScheduledRoutePlans();
 
@@ -4336,7 +4340,7 @@ public final class ShipControlModuleRuntime implements ShipControlService, com.r
                 serverSubLevel, reusableLocalMap,
                 java.util.Objects.requireNonNull(mapId), initializationTopology,
                 initForeignMaps);
-        retainNavigationRoot();
+        updateNavResidency(serverSubLevel);
         map = null;
         cacheSimulatedWork();
         clearDynamicConnectorRegistry();
@@ -22898,65 +22902,52 @@ if (display != null
                 .min().orElse(0.0D);
     }
 
-    // Keep a physically mounted SCM's complete ship resident.
-    private void retainNavigationRoot() {
-        if (!controller.isMountedOnShipControlModule()) {
-            releaseNavResidency();
-            return;
-        }
-        ServerSubLevel root = containingServerSubLevel();
-        if (root == null || root.isRemoved()) {
-            releaseNavResidency();
-            return;
-        }
-        updateNavResidency(root);
-    }
-
     // Apply toolbar changes immediately, including restored loading tickets
     public void refreshChunkLoadingPreference(){
         inactiveResidencyRootId = null;
         inactiveResidencyTopologyTick = Long.MIN_VALUE;
-        retainNavigationRoot();
+        updateNavResidency(containingServerSubLevel());
     }
 
     // Synchronize the SCM residency independently of map and schedule state.
-    private void updateNavResidency(ServerSubLevel root) {
+    private List<SubLevel> updateNavResidency(@Nullable ServerSubLevel root){
         if (!controller.isMountedOnShipControlModule()
                 || root == null || root.isRemoved()) {
             releaseNavResidency();
-            return;
+            return List.of();
         }
         UUID owner = controller.getScmPersistenceId();
         UUID rootId = root.getUniqueId();
         List<SubLevel> connected = connectedShipSubLevels(root);
         long topologyGeneration = connectedSubLevelsTick;
         if(!controller.isScmChunkLoading()){
-            releaseNavResidency();
+            releaseNavTickets();
             if(!Objects.equals(inactiveResidencyRootId, rootId)
                     || inactiveResidencyTopologyTick != topologyGeneration){
                 SableSubLevelResidency.release("scm/" + owner, connected);
                 inactiveResidencyRootId = rootId;
                 inactiveResidencyTopologyTick = topologyGeneration;
             }
-            return;
+            return connected;
         }
         inactiveResidencyRootId = null;
         inactiveResidencyTopologyTick = Long.MIN_VALUE;
         if (Objects.equals(navigationResidencyOwner, owner)
                 && Objects.equals(navigationResidencySyncRootId, rootId)
                 && navigationResidencySyncTick == topologyGeneration) {
-            return;
+            return connected;
         }
         navigationResidency(owner).synchronize(connected);
         navigationResidencySyncTick = topologyGeneration;
         navigationResidencySyncRootId = rootId;
+        return connected;
     }
 
     // Get the navigation residency
     private SableSubLevelResidency.Lease navigationResidency(UUID owner) {
         if (navigationResidency == null
                 || !Objects.equals(navigationResidencyOwner, owner)) {
-            releaseNavResidency();
+            releaseNavTickets();
             navigationResidency = SableSubLevelResidency.lease("scm/" + owner);
             navigationResidencyOwner = owner;
         }
@@ -22965,6 +22956,16 @@ if (display != null
 
     // Release the nav residency
     private void releaseNavResidency() {
+        releaseFlightLookahead();
+        releaseNavTickets();
+    }
+
+    private void releaseFlightLookahead(){
+        if(flightLookahead != null) flightLookahead.close();
+        flightLookahead = null;
+    }
+
+    private void releaseNavTickets(){
         if (navigationResidency != null) {
             navigationResidency.close();
         }
@@ -22976,6 +22977,7 @@ if (display != null
 
     // Detach the nav residency
     private void detachNavResidency() {
+        releaseFlightLookahead();
         if (navigationResidency != null) {
             navigationResidency.detach();
         }

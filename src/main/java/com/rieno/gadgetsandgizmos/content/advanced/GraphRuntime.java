@@ -56,6 +56,7 @@ import com.rieno.gadgetsandgizmos.lib.graph.GraphIncrementalCache;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphInputSnapshot;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphPreviewPlan;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder;
+import com.rieno.gadgetsandgizmos.lib.graph.ScmChunkLoadingNode;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerFailureReason;
 import com.rieno.gadgetsandgizmos.lib.worker.WorkerTaskRequest;
 import net.minecraft.nbt.CompoundTag;
@@ -2943,8 +2944,12 @@ public final class GraphRuntime {
         try {
             frame.bindTarget(node, operations);
             // ------------------------------------COMMANDS------------------------------------
-            if (AdvancedGraphCatalog.isShippingScheduleControlType(node.type())) {
-                boolean success = executeShippingScheduleCommand(node);
+            boolean chunkLoading = ScmChunkLoadingNode.TYPE.equals(node.type());
+            if(chunkLoading || AdvancedGraphCatalog.isShippingScheduleControlType(node.type())){
+                boolean success = chunkLoading
+                        ? !simulationOnly && controller != null && ScmChunkLoadingNode.execute(controller, incomingPort,
+                                () -> frame.value(node, "enabled", operations).asBoolean())
+                        : executeShippingScheduleCommand(node);
                 AdvancedGraphDocument.Value val = AdvancedGraphDocument.Value.bool(success);
                 state.put(shipCommandSuccessKey(node), val);
                 frame.seedOutput(node, "success", val);
@@ -4070,6 +4075,18 @@ public final class GraphRuntime {
             if(sample != null) sample.endNode();
             frame.endOutput(node, port);
         }
+    }
+
+    @Nullable String luaNode(UUID source){
+        return luaScripts == null ? null : luaScripts.keyFor(source);
+    }
+
+    boolean draftTerminalInput(String node, ServerPlayer player, com.rieno.gadgetsandgizmos.lib.script.ScriptInput input){
+        if(!simulationOnly || luaScripts == null || luaScripts.terminal(node) == null) return false;
+        var reference = luaScripts.reference(node);
+        if(reference == null) return false;
+        return com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.input(player.serverLevel().getServer(),
+                fromLibraryValue(reference).readPayload(), player, input);
     }
 
     // Close removed computers immediately when the host deletes their graph instances

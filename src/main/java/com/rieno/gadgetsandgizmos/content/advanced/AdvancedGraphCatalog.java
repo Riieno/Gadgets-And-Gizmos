@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.Locale;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphPortOrder;
+import com.rieno.gadgetsandgizmos.lib.graph.ScmChunkLoadingNode;
 
 // Define every ACC graph node and the ports exposed to the editor and runtime
 public final class AdvancedGraphCatalog {
@@ -518,6 +519,7 @@ public final class AdvancedGraphCatalog {
                 initOutputs(), true);
         register("ship_stop_initialization", "ship_control",
                 GraphPortOrder.ports("exec", "exec"), commandOutputs(), false);
+        register(ScmChunkLoadingNode.TYPE, "ship_control", ScmChunkLoadingNode.INPUTS, commandOutputs(), false);
         register("ship_status", "ship_control", GraphPortOrder.ports(), GraphPortOrder.entries(
                 Map.entry("attached", "boolean"),
                 Map.entry("initialized", "boolean"),
@@ -1064,7 +1066,7 @@ public final class AdvancedGraphCatalog {
     // graph function. Route and target commands keep their state in the root
     // graph so their completion semantics remain unambiguous.
     public static boolean isScmFunctionPrimitiveType(String type) {
-        return "ship_max_speed".equals(type) || "ship_forward".equals(type)
+        return ScmChunkLoadingNode.TYPE.equals(type) || "ship_max_speed".equals(type) || "ship_forward".equals(type)
                 || "ship_backward".equals(type)
                 || "ship_reverse".equals(type)
                 || "ship_ascend".equals(type)
@@ -1106,6 +1108,7 @@ public final class AdvancedGraphCatalog {
         Definition definition = get(type);
         return definition != null && "ship_control".equals(definition.category())
                 && !isShipControlPassiveType(type)
+                && !ScmChunkLoadingNode.TYPE.equals(type)
                 && !"ship_max_speed".equals(type)
                 && definition.inputs().containsKey("exec");
     }
@@ -1835,6 +1838,7 @@ public final class AdvancedGraphCatalog {
             // ------------------------------------SHIP / SHIPPING------------------------------------
             case "ship_initialize" -> "Initialize Control Module";
             case "ship_stop_initialization" -> "Stop Initialization";
+            case ScmChunkLoadingNode.TYPE -> "Ship Chunk Loading";
             case "ship_status" -> "Control Module Status";
             case "scm_brain_debug" -> "SCM Brain Debug";
             case "ship_flight_behavior" -> "Set Flight Behavior";

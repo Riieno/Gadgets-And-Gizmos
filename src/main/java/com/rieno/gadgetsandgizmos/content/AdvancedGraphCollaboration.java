@@ -55,6 +55,7 @@ public final class AdvancedGraphCollaboration{
 
     public void visible(UUID player, boolean visible){
         var member = members.get(player); if(member == null || member.visible == visible) return;
+        if(!visible) member.reader.releaseKeys();
         member.visible = visible; subscriptions();
     }
 

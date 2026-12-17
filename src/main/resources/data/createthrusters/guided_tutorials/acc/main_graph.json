@@ -12,7 +12,7 @@
     "demo": {
       "items": [
         {
-          "item": "createthrusters:linker",
+          "item": "createthrusters:cassette",
           "count": 1,
           "slot": 40
         },
@@ -895,7 +895,7 @@
       "demo": {
         "items": [
           {
-            "item": "createthrusters:linker",
+            "item": "createthrusters:cassette",
             "count": 1,
             "slot": 40
           }

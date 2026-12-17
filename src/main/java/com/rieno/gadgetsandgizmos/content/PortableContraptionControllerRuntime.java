@@ -99,7 +99,7 @@ public final class PortableContraptionControllerRuntime {
         if (state == null) {
             return;
         }
-        runPlayerInput(state, player, () -> state.controller.handleControllerKeyInput(channelId, pressed));
+        handlePlayerKey(state, player, channelId, pressed);
         tickActiveController(player, state);
     }
 
@@ -130,6 +130,12 @@ public final class PortableContraptionControllerRuntime {
     }
 
     // Retain the holder's identity while the portable controller queues input events
+    private static void handlePlayerKey(State state, ServerPlayer player, String channelId, boolean pressed){
+        if(state.controller instanceof AdvancedContraptionControllerBlockEntity controller){
+            controller.handleControllerKeyInput(player, channelId, pressed);
+        }else state.controller.handleControllerKeyInput(channelId, pressed);
+    }
+
     private static void runPlayerInput(State state, ServerPlayer player, Runnable action){
         if(state.controller instanceof AdvancedContraptionControllerBlockEntity controller) controller.runGraphInteraction(player, action);
         else action.run();
@@ -197,7 +203,7 @@ public final class PortableContraptionControllerRuntime {
         if (state == null || state.advanced != advanced) {
             return;
         }
-        runPlayerInput(state, player, () -> state.controller.handleControllerKeyInput(channelId, pressed));
+        handlePlayerKey(state, player, channelId, pressed);
         tickActiveLectern(player.level(), pos, state);
     }
 

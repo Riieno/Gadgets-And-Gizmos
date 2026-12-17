@@ -174,7 +174,7 @@
     {
       "id": "step_a0f088f0",
       "title": "Restrictions",
-      "body": "Currently only Thrusters are fully supported and you will be told if you are mimssing them.",
+      "body": "Currently only Thrusters are fully supported and you will be told if you are missing them.",
       "interaction": "highlighted",
       "advance": "button",
       "highlights": [

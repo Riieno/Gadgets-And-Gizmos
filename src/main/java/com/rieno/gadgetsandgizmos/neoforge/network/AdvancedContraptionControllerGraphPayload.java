@@ -173,8 +173,14 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 case "target_preview_input" -> {
                     if(context.player() instanceof ServerPlayer player){
                         var data = payload.graph();
-                        try{ com.rieno.gadgetsandgizmos.content.ControllerTargetPreview.sources(controller, player).input(player, data.getCompound("Target"),
-                                new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(data.getString("Action"), data.getDouble("X"), data.getDouble("Y"), data.getInt("Value"), data.getString("Text"))); }
+                        try{
+                            var target = data.getCompound("Target");
+                            var input = new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(data.getString("Action"),
+                                    data.getDouble("X"), data.getDouble("Y"), data.getInt("Value"), data.getString("Text"));
+                            if(input.isKeyboard() && com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.isReference(target)){
+                                if(player.containerMenu instanceof AdvancedContraptionControllerMenu menu) menu.draftTerminalInput(player, target, input);
+                            }else com.rieno.gadgetsandgizmos.content.ControllerTargetPreview.sources(controller, player).input(player, target, input);
+                        }
                         catch(IllegalArgumentException ignored){}
                     }
                 }
@@ -188,8 +194,14 @@ public record AdvancedContraptionControllerGraphPayload(MenuConfigTarget target,
                 case "lua_terminal_input" -> {
                     if(context.player() instanceof ServerPlayer player){
                         var data = payload.graph();
-                        try{ com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.input(player.serverLevel().getServer(), data.getCompound("Source"), player,
-                                new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(data.getString("Action"), data.getDouble("X"), data.getDouble("Y"), data.getInt("Value"), data.getString("Text"))); }
+                        try{
+                            var source = data.getCompound("Source");
+                            var input = new com.rieno.gadgetsandgizmos.lib.script.ScriptInput(data.getString("Action"),
+                                    data.getDouble("X"), data.getDouble("Y"), data.getInt("Value"), data.getString("Text"));
+                            if(input.isKeyboard()){
+                                if(player.containerMenu instanceof AdvancedContraptionControllerMenu menu) menu.draftTerminalInput(player, source, input);
+                            }else com.rieno.gadgetsandgizmos.lib.display.VirtualDisplaySources.input(player.serverLevel().getServer(), source, player, input);
+                        }
                         catch(IllegalArgumentException ignored){}
                     }
                 }

@@ -10,10 +10,14 @@ package com.rieno.gadgetsandgizmos.content.advanced;
 
 import com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerBlockEntity;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphDraftSession;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphHeldBindings;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphRuntimeJournal;
 import com.rieno.gadgetsandgizmos.lib.nbt.CompoundTagDelta;
+import com.rieno.gadgetsandgizmos.lib.script.ScriptInput;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayDeque;
 import java.util.UUID;
 
 // Adapt one menu's unsaved graph to the shared session and execution APIs
@@ -48,6 +52,9 @@ public final class AdvancedGraphDraftSession{
     private GraphRuntimeJournal.Update<AdvancedGraphDocument.Value> pendingChanges;
     private java.util.Set<String> observedNodes;
     private final AdvancedGraphDraftSession shared;
+    private final GraphHeldBindings<UUID> editorKeys = new GraphHeldBindings<>();
+    private record TerminalInput(ServerPlayer player, String node, ScriptInput input, long expires){}
+    private final ArrayDeque<TerminalInput> terminalInputs = new ArrayDeque<>();
     private GraphRuntime sharedReaderEngine;
     private long previewTick = Long.MIN_VALUE;
     private final java.util.Set<AdvancedGraphDraftSession> sharedProfilers = new java.util.HashSet<>();
@@ -79,7 +86,7 @@ public final class AdvancedGraphDraftSession{
         applied.retainRuntimeObservation();
         session = new GraphDraftSession<>(new GraphDraftSession.Host<>(){
             @Override public void reconcile(AdvancedGraphDocument prev, AdvancedGraphDocument next){
-                boolean follow = !profiling && applied.matchesSimulationGraph(next);
+                boolean follow = !profiling && editorKeys.isEmpty() && applied.matchesSimulationGraph(next);
                 if(follow != followingApplied){ streamId = null; sequence = 0; }
                 if(follow && !followingApplied){
                     runtime.clear();
@@ -107,7 +114,11 @@ public final class AdvancedGraphDraftSession{
                 if(followingApplied) applied.sampleRuntimePorts(AdvancedGraphDraftSession.this, null, observedNodes);
                 else runtime.tickSimulation(graph, playerId, observedNodes, AdvancedGraphDraftSession.this);
             }
-            @Override public void close(){ applied.releaseRuntimePorts(AdvancedGraphDraftSession.this); runtime.clear(); }
+            @Override public void close(){
+                editorKeys.clear();
+                applied.releaseRuntimePorts(AdvancedGraphDraftSession.this);
+                runtime.clear();
+            }
         });
         var initial = runtime.runtimeChanges(null, 0);
         streamId = initial.streamId();
@@ -143,18 +154,23 @@ public final class AdvancedGraphDraftSession{
     public void tick(long tick){
         if(shared != null){
             shared.tick(tick);
+            deliverTerminalInputs(tick);
             if(sharedReaderEngine != engine()){ sharedReaderEngine = engine(); primeReader(sharedReaderEngine); }
             return;
         }
         if(previewTick == tick) return;
         previewTick = tick;
         session.tick(tick);
+        deliverTerminalInputs(tick);
         var graph = session.graph();
         if(graph != null && session.visible()) controller.getComputeBudget().preview(this, graph.totalNodeCount(), graph.totalEdgeCount(),
                 followingApplied ? controller.graphLoadNanos() : controller.getComputeBudget().load(runtime.computeLoadNanos()));
         else controller.getComputeBudget().removePreview(this);
     }
-    public void visible(boolean val){ if(shared == null) session.visible(val); }
+    public void visible(boolean val){
+        if(!val) releaseKeys();
+        if(shared == null) session.visible(val);
+    }
     public java.util.Set<String> observedNodes(){ return observedNodes; }
     public GraphRuntime engine(){ return shared != null ? shared.engine() : followingApplied ? applied : runtime; }
     public boolean followsApplied(){ return shared != null ? shared.followsApplied() : followingApplied; }
@@ -268,11 +284,37 @@ public final class AdvancedGraphDraftSession{
     }
 
     public void binding(String id, boolean active){
-        if(shared != null){ shared.binding(id, active, playerId); return; }
-        binding(id, active, playerId);
+        if(closed || !session.visible() || session.graph() == null) return;
+        var owner = shared == null ? this : shared;
+        if(owner.editorKeys.update(playerId, id, active)) owner.applyBinding(id, active, playerId);
     }
 
-    private void binding(String id, boolean active, UUID actor){
+    public void releaseKeys(){
+        terminalInputs.clear();
+        var owner = shared == null ? this : shared;
+        for(String id : owner.editorKeys.release(playerId)) owner.applyBinding(id, false, playerId);
+    }
+
+    public void terminalInput(ServerPlayer player, UUID source, ScriptInput input){
+        if(closed || !player.getUUID().equals(playerId) || !session.visible()
+                || session.graph() == null || terminalInputs.size() >= 128) return;
+        String node = runtime.luaNode(source);
+        if(node == null) node = applied.luaNode(source);
+        if(node == null) return;
+        (shared == null ? this : shared).isolateInput();
+        terminalInputs.addLast(new TerminalInput(player, node, input, player.serverLevel().getGameTime() + 10));
+    }
+
+    private void deliverTerminalInputs(long tick){
+        while(!terminalInputs.isEmpty()){
+            var next = terminalInputs.getFirst();
+            if(tick <= next.expires() && !followsApplied()
+                    && !runtime.draftTerminalInput(next.node(), next.player(), next.input())) break;
+            terminalInputs.removeFirst();
+        }
+    }
+
+    private void isolateInput(){
         profilingFollowedApplied = false;
         if(followingApplied){
             applied.releaseRuntimePorts(this);
@@ -280,10 +322,15 @@ public final class AdvancedGraphDraftSession{
             primeReader();
             followingApplied = false;
         }
+    }
+
+    private void applyBinding(String id, boolean active, UUID actor){
+        isolateInput();
         runtime.withInteractionPlayer(actor, () -> { runtime.simulationBinding(id, active); return null; });
     }
     public void close(){
         if(closed) return;
+        releaseKeys();
         closed = true;
         if(shared != null){ profiling(false); return; }
         controller.getComputeBudget().removePreview(this);

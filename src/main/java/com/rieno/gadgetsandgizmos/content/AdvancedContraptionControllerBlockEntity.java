@@ -29,6 +29,8 @@ import com.rieno.gadgetsandgizmos.config.CTConfigs;
 import com.rieno.gadgetsandgizmos.lib.chat.ServerChatApi;
 import com.rieno.gadgetsandgizmos.lib.chat.ServerTitleApi;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphValueMirrors;
+import com.rieno.gadgetsandgizmos.lib.graph.GraphHeldBindings;
+import com.rieno.gadgetsandgizmos.lib.graph.ScmChunkLoadingNode;
 import com.rieno.gadgetsandgizmos.lib.graph.GraphFrequencyData;
 import com.rieno.gadgetsandgizmos.content.advanced.GraphSignalRange;
 import com.rieno.gadgetsandgizmos.content.advanced.AdvancedGraphTemplates;
@@ -187,7 +189,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 // Handle ACC graphs, manifests, displays and SCM control
-public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source, com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.Access, com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, com.rieno.gadgetsandgizmos.lib.control.ControlComputer, com.rieno.gadgetsandgizmos.content.shipmap.ShipMapSettings {
+public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptionControllerBlockEntity implements com.rieno.gadgetsandgizmos.lib.control.DimensionalControlAccess.Source, com.rieno.gadgetsandgizmos.lib.view.ViewSceneStreams.Access, com.rieno.gadgetsandgizmos.lib.worker.WorkerOrchestrator, com.rieno.gadgetsandgizmos.lib.control.ControlComputer, com.rieno.gadgetsandgizmos.content.shipmap.ShipMapSettings, ScmChunkLoadingNode.Control {
     private boolean xaeroMapVisible = true;
     @Override public boolean xaeroMapVisible(){ return xaeroMapVisible; }
     @Override public void xaeroMapVisible(boolean visible){ xaeroMapVisible = visible; }
@@ -324,6 +326,7 @@ public class AdvancedContraptionControllerBlockEntity extends AnalogueContraptio
     private AdvancedGraphDocument shippingScheduleActiveGraph = new AdvancedGraphDocument();
     // Graph runtime
     private final GraphRuntime graphRuntime = new GraphRuntime(this);
+    private final GraphHeldBindings<ServerPlayer> playerKeys = new GraphHeldBindings<>();
     private final com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter shipControlLoad = new com.rieno.gadgetsandgizmos.lib.graph.GraphLoadMeter(com.rieno.gadgetsandgizmos.lib.control.SimulatedComputeProfiler.LOAD_WINDOW);
     private final com.rieno.gadgetsandgizmos.acc.AccComputeBudget computeBudget = new com.rieno.gadgetsandgizmos.acc.AccComputeBudget(this);
     private final com.rieno.gadgetsandgizmos.lib.control.ComputeVolumeCache computeVolumes = new com.rieno.gadgetsandgizmos.lib.control.ComputeVolumeCache();
@@ -2699,11 +2702,12 @@ if (candidate instanceof UniversalDisplayAdapterBlockEntity adapter) {
     }
 
     // Get the SCM chunk-loading preference
-    public boolean isScmChunkLoading(){ return scmChunkLoading; }
+    @Override public boolean isScmChunkLoading(){ return scmChunkLoading; }
 
     // Keep the SCM loading preference independent of graph and calibration edits
-    public boolean setScmChunkLoading(boolean enabled){
+    @Override public boolean setScmChunkLoading(boolean enabled){
         if(!isMountedOnShipControlModule() || getLevel() == null || getLevel().isClientSide) return false;
+        if(scmChunkLoading == enabled) return true;
         scmChunkLoading = enabled;
         shipControlRuntime.refreshChunkLoadingPreference();
         setChanged();
@@ -6601,7 +6605,15 @@ if(!(stack.getItem() instanceof com.rieno.gadgetsandgizmos.lib.control.Controlle
         runGraphInteraction(player, () -> applyHardwareControllerInput(values));
     }
     public void handleControllerKeyInput(ServerPlayer player, String channelId, boolean pressed){
+        if(player == null || player.containerMenu instanceof AdvancedContraptionControllerMenu) return;
+        if(!playerKeys.update(player, channelId, pressed)) return;
         runGraphInteraction(player, () -> handleControllerKeyInput(channelId, pressed));
+    }
+
+    void releasePlayerKeys(ServerPlayer player){
+        for(String binding : playerKeys.release(player)){
+            runGraphInteraction(player, () -> handleControllerKeyInput(binding, false));
+        }
     }
 
     // Handle the HUD interaction

@@ -102,7 +102,9 @@ public final class AccContentRegistry{
     private AccContentRegistry(){}
 
     public static void register(IEventBus modEventBus){
-        com.rieno.gadgetsandgizmos.lib.control.PlayerHeldKeys.register(player -> !com.rieno.gadgetsandgizmos.content.ControllerRuntimeObserver.wornGoggles(player).isEmpty());
+        com.rieno.gadgetsandgizmos.lib.control.PlayerHeldKeys.register(player ->
+                !(player.containerMenu instanceof com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu)
+                && !com.rieno.gadgetsandgizmos.content.ControllerRuntimeObserver.wornGoggles(player).isEmpty());
         modEventBus.addListener(AccContentRegistry::registerDeviceTypes);
         BLOCKS.register(modEventBus); ITEMS.register(modEventBus); ENTITIES.register(modEventBus); MENUS.register(modEventBus);
     }

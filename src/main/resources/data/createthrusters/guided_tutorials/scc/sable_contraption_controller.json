@@ -152,7 +152,7 @@
       "demo": {
         "items": [
           {
-            "item": "createthrusters:contraption_network_linker",
+            "item": "createthrusters:cassette",
             "count": 1,
             "slot": 40
           }

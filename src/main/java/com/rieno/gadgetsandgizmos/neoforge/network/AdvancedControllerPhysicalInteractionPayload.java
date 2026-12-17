@@ -84,6 +84,8 @@ public record AdvancedControllerPhysicalInteractionPayload(
             if (!(ctx.player() instanceof ServerPlayer player)) {
                 return;
             }
+            if(player.containerMenu instanceof com.rieno.gadgetsandgizmos.content.AdvancedContraptionControllerMenu
+                    && (payload.active() || !"use".equals(payload.keyPressed()))) return;
             AdvancedContraptionControllerBlockEntity controller = DiagnosticTabletRemoteSessions.resolve(
                     player, payload.pos(), payload.subLevelId(), AdvancedContraptionControllerBlockEntity.class);
             if(controller == null && !payload.remote()) controller = SimulatedHelper.findBlockEntity(
