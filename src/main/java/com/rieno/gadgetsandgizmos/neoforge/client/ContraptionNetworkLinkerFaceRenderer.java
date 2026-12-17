@@ -328,22 +328,49 @@ public final class ContraptionNetworkLinkerFaceRenderer {
                     noEntry ? 0.16F : 0.24F);
         }
         buffers.endBatch(RenderType.lines());
-        VertexConsumer plate = buffers.getBuffer(RenderType.entityTranslucentEmissive(PLANE_TEXTURE, true));
-        VertexConsumer portLines = buffers.getBuffer(RenderType.lines());
-        for(var area : visible){
-            RenderTarget target = resolveRenderTarget(minecraft, area.subLevelId());
-            if(target == null) continue;
-            for(var port : area.ports()){
-                TargetColor col = port.role() == ContraptionNetworkLinkerData.MachinePortRole.INPUT
-                        ? MACHINE_INPUT_COLOR : MACHINE_OUTPUT_COLOR;
-                Vec3[] corners = transformCorners(target, visiblePlateCorners(port.pos(), port.face(), port.face()));
-                renderTexturedPlate(pose, plate, corners, transformDirection(target, directionVector(port.face())),
-                        col.red(), col.green(), col.blue(), 0.25F);
-                renderPlateOutline(pose, portLines, corners, col.red(), col.green(), col.blue(), 1.0F);
+        RenderType plateType = RenderType.entityTranslucentEmissive(PLANE_TEXTURE, true);
+        RenderType lineType = RenderType.lines();
+        renderPortBatches(buffers, plateType, lineType, plate -> {
+            for(var area : visible){
+                RenderTarget target = resolveRenderTarget(minecraft, area.subLevelId());
+                if(target == null) continue;
+                for(var port : area.ports()){
+                    TargetColor col = port.role() == ContraptionNetworkLinkerData.MachinePortRole.INPUT
+                            ? MACHINE_INPUT_COLOR : MACHINE_OUTPUT_COLOR;
+                    Vec3[] corners = transformCorners(target, visiblePlateCorners(port.pos(), port.face(), port.face()));
+                    renderTexturedPlate(pose, plate, corners, transformDirection(target, directionVector(port.face())),
+                            col.red(), col.green(), col.blue(), 0.25F);
+                }
             }
+        }, portLines -> {
+            for(var area : visible){
+                RenderTarget target = resolveRenderTarget(minecraft, area.subLevelId());
+                if(target == null) continue;
+                for(var port : area.ports()){
+                    TargetColor col = port.role() == ContraptionNetworkLinkerData.MachinePortRole.INPUT
+                            ? MACHINE_INPUT_COLOR : MACHINE_OUTPUT_COLOR;
+                    Vec3[] corners = transformCorners(target, visiblePlateCorners(port.pos(), port.face(), port.face()));
+                    renderPlateOutline(pose, portLines, corners, col.red(), col.green(), col.blue(), 1.0F);
+                }
+            }
+        });
+    }
+
+    static void renderPortBatches(MultiBufferSource.BufferSource buffers, RenderType plateType, RenderType lineType,
+                                  java.util.function.Consumer<VertexConsumer> drawPlates,
+                                  java.util.function.Consumer<VertexConsumer> drawLines){
+        VertexConsumer plate = buffers.getBuffer(plateType);
+        try{
+            drawPlates.accept(plate);
+        }finally{
+            buffers.endBatch(plateType);
         }
-        buffers.endBatch(RenderType.entityTranslucentEmissive(PLANE_TEXTURE, true));
-        buffers.endBatch(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(lineType);
+        try{
+            drawLines.accept(lines);
+        }finally{
+            buffers.endBatch(lineType);
+        }
     }
 
     private static Vec3[] areaCorners(WorkerArea area){

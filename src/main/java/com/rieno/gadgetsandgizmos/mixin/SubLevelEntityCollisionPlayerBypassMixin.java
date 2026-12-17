@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 // Skip Sable collision briefly while a Rope Winch unsticks the player
-@Mixin(targets = "dev.ryanhcode.sable.sublevel.entity_collision.SubLevelEntityCollision")
+@Mixin(targets = "dev.ryanhcode.sable.sublevel.entity_collision.SubLevelEntityCollision", remap = false)
 public class SubLevelEntityCollisionPlayerBypassMixin {
     /*--------------------------------------------------------##---------------------------------------------------------
 
@@ -33,10 +33,12 @@ public class SubLevelEntityCollisionPlayerBypassMixin {
 
     // Skip the ignored tracking sub levels
     @Redirect(
+            remap = false,
             method = "collide",
             at = @At(
                     value = "INVOKE",
-                    target = "Ldev/ryanhcode/sable/ActiveSableCompanion;getTrackingSubLevel(Lnet/minecraft/world/entity/Entity;)Ldev/ryanhcode/sable/sublevel/SubLevel;"
+                    target = "Ldev/ryanhcode/sable/ActiveSableCompanion;getTrackingSubLevel(Lnet/minecraft/world/entity/Entity;)Ldev/ryanhcode/sable/sublevel/SubLevel;",
+                    remap = false
             )
     )
     private static SubLevel createthrusters$skipIgnoredTrackingSubLevels(ActiveSableCompanion helper, Entity entity) {
@@ -46,10 +48,12 @@ public class SubLevelEntityCollisionPlayerBypassMixin {
 
     // Skip the ignored intersecting sub levels
     @Redirect(
+            remap = false,
             method = "collide",
             at = @At(
                     value = "INVOKE",
-                    target = "Ldev/ryanhcode/sable/ActiveSableCompanion;getAllIntersecting(Lnet/minecraft/world/level/Level;Ldev/ryanhcode/sable/companion/math/BoundingBox3dc;)Ljava/lang/Iterable;"
+                    target = "Ldev/ryanhcode/sable/ActiveSableCompanion;getAllIntersecting(Lnet/minecraft/world/level/Level;Ldev/ryanhcode/sable/companion/math/BoundingBox3dc;)Ljava/lang/Iterable;",
+                    remap = false
             )
     )
     private static Iterable<SubLevel> createthrusters$skipIgnoredIntersectingSubLevels(ActiveSableCompanion helper,

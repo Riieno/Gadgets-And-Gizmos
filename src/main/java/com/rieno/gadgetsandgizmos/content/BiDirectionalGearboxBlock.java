@@ -199,7 +199,8 @@ public class BiDirectionalGearboxBlock extends RotatedPillarKineticBlock
                 if (gearbox.isPassthroughSplitMode()) {
                     player.sendSystemMessage(Component.translatable("createthrusters.text.gearbox_kinetic_mode_passthrough_split"));
                 } else {
-                    player.sendSystemMessage(Component.translatable("createthrusters.text.gearbox_kinetic_mode_virtual_lanes_n_s_1_s_e_w_2_s_place_advanced_data_link_on_top_for_servo_ou", gearbox.getLaneMode(Direction.Axis.Z), gearbox.getLaneMode(Direction.Axis.X)));
+                    player.sendSystemMessage(BiDirectionalGearboxFeedback.laneModes(
+                            gearbox.getLaneMode(Direction.Axis.Z), gearbox.getLaneMode(Direction.Axis.X)));
                 }
             }
         }

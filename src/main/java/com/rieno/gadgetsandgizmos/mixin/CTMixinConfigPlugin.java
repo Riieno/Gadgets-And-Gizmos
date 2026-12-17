@@ -46,6 +46,7 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
     private static final AtomicBoolean CT_LOGGED_PROPULSION_CC_ANGLES = new AtomicBoolean(false);
     private static final AtomicBoolean CT_LOGGED_PROPULSION_PRECISE_THROTTLE = new AtomicBoolean(false);
     private static final AtomicBoolean CT_LOGGED_BASIC_NAVIGATION_CC = new AtomicBoolean(false);
+    private static final AtomicBoolean CT_LOGGED_SABLE_COLLISION_SKIP = new AtomicBoolean(false);
     private static final AtomicBoolean CT_LOGGED_COMPUTED_EVENTS = new AtomicBoolean(false);
     private static final AtomicBoolean CT_LOGGED_SYNAXIS_EVENTS = new AtomicBoolean(false);
     private static final AtomicBoolean CT_LOGGED_PROPULSION_PLATINUM_TANK = new AtomicBoolean(false);
@@ -89,6 +90,17 @@ public final class CTMixinConfigPlugin implements IMixinConfigPlugin {
     // Check if this should apply mixin
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".SubLevelEntityCollisionPlayerBypassMixin")) {
+            boolean supported = MixinCompatibility.canApply(targetClassName, "sable")
+                    && MixinCompatibility.hasMethod("dev.ryanhcode.sable.ActiveSableCompanion", "getTrackingSubLevel",
+                    "(Lnet/minecraft/world/entity/Entity;)Ldev/ryanhcode/sable/sublevel/SubLevel;")
+                    && MixinCompatibility.hasMethod("dev.ryanhcode.sable.ActiveSableCompanion", "getAllIntersecting",
+                    "(Lnet/minecraft/world/level/Level;Ldev/ryanhcode/sable/companion/math/BoundingBox3dc;)Ljava/lang/Iterable;");
+            if (!supported && CT_LOGGED_SABLE_COLLISION_SKIP.compareAndSet(false, true)) {
+                CT_LOGGER.warn("[G&G][Compat] Disabled rope-winch Sable collision bypass because the expected Sable API is unavailable");
+            }
+            return supported;
+        }
         if(mixinClassName.endsWith(".SwivelBearingLinkShapeMixin")) return MixinCompatibility.canApply(targetClassName, "simulated", "create");
         if(mixinClassName.endsWith(".ComputeModuleCreateContractsMixin") || mixinClassName.endsWith(".ComputeModuleBlockCreateContractsMixin"))
             return MixinCompatibility.isModLoaded("create");
